@@ -1,0 +1,16 @@
+# /etc/systemd/system/readaloud.service  (adjust paths/user)
+[Unit]
+Description=Read Aloud TTS server
+After=network-online.target
+
+[Service]
+User=youruser
+WorkingDirectory=/opt/readaloud
+Environment=TOKEN=choose-a-secret
+Environment=BASE_URL=https://yourbox.your-tailnet.ts.net
+Environment=DEFAULT_VOICE=af_heart
+ExecStart=/opt/readaloud/.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8808
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
