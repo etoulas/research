@@ -28,7 +28,14 @@ SR = 24000
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1"
 
 app = FastAPI(title="readaloud")
-kokoro = Kokoro(MODEL, VOICES)
+THREADS = int(os.environ.get("TTS_THREADS", "2"))   # keep CPU cores free for the LLM (offloaded layers need them)
+
+def make_kokoro(model=MODEL, voices=VOICES, threads=THREADS):
+    import onnxruntime as ort
+    so = ort.SessionOptions(); so.intra_op_num_threads = threads; so.inter_op_num_threads = 1
+    return Kokoro.from_session(ort.InferenceSession(model, so, providers=["CPUExecutionProvider"]), voices)
+
+kokoro = make_kokoro()
 jobs: "queue.Queue[str]" = queue.Queue()
 lock = threading.Lock()
 

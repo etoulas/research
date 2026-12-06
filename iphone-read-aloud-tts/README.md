@@ -2,6 +2,33 @@
 
 Researched 06.12.2026. Goal: share a web page from the iPhone share sheet and have it read aloud by a **good** voice, free, ideally local or on a server reached over Tailscale.
 
+## Update 06.12.2026: re-evaluated for your hardware (i5-6600K, 48 GB RAM, 4060 Ti 16 GB fully used by the LLM)
+
+**Short answer: the recommendation stays, with the voice engine on the CPU and one change in how you use it.** The GPU is out, and one model for chat plus speech is not a good idea.
+
+**1. GPU is out.** Your LLM report ([llm-4060ti-16gb](../llm-4060ti-16gb/README.md)) budgets about 15 GiB of the 16 GB for the model and cache. Kokoro is small (one vendor guide says under 2 GB VRAM, not measured), but that is still more than you have free. Shrinking the LLM context to make room would cost you more than it gains.
+
+**2. One model for chat and speech: not worth it today.**
+- Orpheus 3B is a Llama-based model that emits audio tokens, but it needs a separate audio decoder step and is tuned for speech, not for chat. Qwen3-Omni-type models can speak, but I found no confirmed llama.cpp route for their audio output. A single llama.cpp endpoint doing both is not established by what I found.
+- Even if it worked, a model that is "great at chat" and "great at speech" would not be better than your current 35B chat model plus an 82M speech model. It would be a compromise on both and would compete for the same 16 GB.
+- Reading articles does not need an LLM at all. Keep them separate. (Optional later: use your LLM to summarise or clean the text before speaking it.)
+
+**3. CPU is the right place, but it is shared.** Your LLM setup offloads part of the model to system RAM, so the i5's 4 cores are also busy during chat. Changes I made for that:
+- `TTS_THREADS` (default 2) caps the cores used for speech. I measured here that more threads barely help: 1 thread 0.52x, 2 threads 0.64x, 3 threads 0.76x, 4 threads 0.79x real-time (slow shared sandbox, int8 model). Two threads gets most of the speed and leaves two cores for the LLM.
+- `readaloud.service` now runs at low priority (`Nice=10`), so chat stays responsive.
+- 48 GB RAM is plenty. You can use the full-precision model (`kokoro-v1.0.onnx`, 310 MB) instead of int8 if it is fast enough.
+
+**4. Expect near-real-time speed, so use podcast mode as the default.** The i5-6600K is a 2015 Skylake chip with 4 cores and no AVX-512. Its per-core speed is probably better than this sandbox's 2.3 GHz Xeon slice, but I could not measure it. Plan for roughly 1x to 2x real-time with 2 threads, and live streaming needs more like 1.5x. In practice: share the article, get a notification-free queue, and listen to it a few minutes later via the podcast feed. A 10-minute article would take roughly 5 to 10 minutes to render.
+
+**Run `python bench.py` on your machine first** (it tests 1 to 4 threads). Then decide:
+- 1.5x or more at 2 threads: use the web player for live listening as well.
+- 0.7x to 1.5x: podcast mode only. Fine.
+- Below 0.7x: switch the engine to Piper. Other sources report Piper at roughly 3x faster than Kokoro on the same CPU (one Mac benchmark: 32x vs 10x), at lower naturalness. I have not built the Piper backend; say so if you want it.
+
+**Fallback that costs no CPU at all:** an on-device Kokoro app on the iPhone (Sandbook, Local TTS). The iPhone does the work and your server is not involved. The catch is the share extension, which I could not confirm.
+
+---
+
 ## Recommendation
 
 **Build a small self-hosted "Read Aloud" server, using Kokoro-82M for the voice, and trigger it from an iOS Shortcut in the share sheet.** The code is in this folder and was tested.
@@ -86,7 +113,7 @@ In your podcast app, add a show by URL: `https://yourbox.your-tailnet.ts.net/fee
 | `GET /feed.xml` | Podcast feed |
 | `GET /api/items`, `DELETE /api/items/<id>` | List and remove |
 
-Environment variables: `TOKEN`, `BASE_URL`, `DEFAULT_VOICE`, `DATA_DIR`, `KOKORO_MODEL`, `KOKORO_VOICES`.
+Environment variables: `TTS_THREADS` (default 2), `TOKEN`, `BASE_URL`, `DEFAULT_VOICE`, `DATA_DIR`, `KOKORO_MODEL`, `KOKORO_VOICES`.
 
 ## Limits and ideas for later
 
@@ -98,10 +125,13 @@ Environment variables: `TOKEN`, `BASE_URL`, `DEFAULT_VOICE`, `DATA_DIR`, `KOKORO
 
 ## Files
 
-`server.py` server, `setup.sh`, `requirements.txt`, `readaloud.service`, `notes.md` working notes, `sample-kokoro-af_heart.mp3` sample.
+`server.py` server, `bench.py` CPU speed test, `setup.sh`, `requirements.txt`, `readaloud.service`, `notes.md` working notes, `sample-kokoro-af_heart.mp3` sample.
 
 ## Sources
 
+- [Kokoro-FastAPI notes: VRAM and CPU/GPU timing (Clore.ai guide)](https://docs.clore.ai/guides/audio-and-voice/kokoro-tts)
+- [Piper vs Kokoro CPU speed (tts-bench)](https://5uck1ess.github.io/tts-bench/mac-default/speed.html)
+- [Orpheus 3B GGUF](https://huggingface.co/isaiahbjork/orpheus-3b-0.1-ft-Q4_K_M-GGUF)
 - [Best open-source self-hosted TTS models 2026 (Pinggy)](https://pinggy.io/blog/best_open_source_self_hosted_text_to_speech_models/)
 - [Open-source TTS roundup (Cekura)](https://www.cekura.ai/blogs/open-source-tts)
 - [Speech Arena leaderboard (Artificial Analysis)](https://artificialanalysis.ai/text-to-speech/leaderboard/provider-voice)

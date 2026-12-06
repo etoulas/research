@@ -11,6 +11,8 @@ Environment=BASE_URL=https://yourbox.your-tailnet.ts.net
 Environment=DEFAULT_VOICE=af_heart
 ExecStart=/opt/readaloud/.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8808
 Restart=always
+Nice=10
+Environment=TTS_THREADS=2
 
 [Install]
 WantedBy=multi-user.target
