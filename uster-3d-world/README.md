@@ -1,5 +1,10 @@
 # Uschter zu Fuss: a walkable 3D Uster
 
+<!-- AI-GENERATED-NOTE -->
+> [!NOTE]
+> This is an AI-generated research report. All text and code in this report was created by an LLM (Large Language Model). For more information on how these reports are created, see the [main research repository](https://github.com/etoulas/research).
+<!-- /AI-GENERATED-NOTE -->
+
 A first-person open world of central Uster (canton of Zurich) in the browser, about 1,9 x 1,9 km around the railway station. It is an original game built on open geodata.
 
 **Play:** https://etoulas.github.io/research/uster-3d-world/index.html (once this folder is on the main branch)

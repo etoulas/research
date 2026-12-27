@@ -1,0 +1,8 @@
+A browser-based first-person open world recreates roughly 1.9 × 1.9 km of central Uster (canton of Zurich) around the railway station, built entirely from Swiss open geodata rather than Street View imagery, whose terms forbid deriving 3D models and which lacks walkable geometry anyway. Surveyed sources supply the skeleton — 2,907 buildings from swissBUILDINGS3D, terrain from swissALTI3D, roof and ground colours from SWISSIMAGE, plus 13,704 trees with measured positions and heights, and streets, benches, hydrants and 271 shop signs from OpenStreetMap and Overture. Everything at eye level — facade colours, windows, shutters, cars, pedestrians, trains and their timetable — is invented but plausible, since no open dataset offers street-level facade photos. The result is [playable in the browser](https://etoulas.github.io/research/uster-3d-world/index.html) with walking, running, driving, a map of ten places and a time-of-day control, and the full data pipeline is reproducible from [swisstopo and Overture downloads](https://www.swisstopo.admin.ch/) via the included Python and shell tools.
+
+Key points and caveats:
+- Roofs, volumes and street layout match the real town; facades are approximations, not photorealistic.
+- Bridges and underpasses are flattened to terrain level, and station underpasses are absent.
+- The desktop build uses an 8192 px aerial texture (~350 MB of VRAM); a `?q=low` mode exists for weaker devices.
+- Only tested under headless Chromium with software rendering, so real-hardware frame rates are unmeasured.
+- Planned next: photo-projected facades for landmarks, station underpasses, interiors and buses on real routes.
