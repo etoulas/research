@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pyarrow.parquet as pq, pyarrow.dataset as ds, pyarrow.compute as pc
 from pyarrow import fs
 REL = "2026-12-16.0"
-BBOX = (8.7060, 47.3420, 8.7320, 47.3590)   # w,s,e,n
+BBOX = (8.7025, 47.3402, 8.7403, 47.3659)   # w,s,e,n: the whole map plus about 100 m
 THEMES = [("buildings","building"),("buildings","building_part"),("transportation","segment"),
           ("base","land_use"),("base","water"),("base","land"),("base","infrastructure"),("base","land_cover"),("places","place"),("addresses","address")]
 out = sys.argv[1]

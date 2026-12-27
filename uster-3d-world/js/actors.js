@@ -12,6 +12,7 @@ class Net {                                             // street graph with arc
   next(o) { const n = o.dir > 0 ? o.e.b : o.e.a, c = this.at.get(n).filter(e => e !== o.e), e = c.length ? c[rnd() * c.length | 0] : o.e; o.t -= o.e.L; o.dir = e === o.e ? -o.dir : e.a === n ? 1 : -1; o.e = e; }
 }
 
+const lane = e => Math.max(e.wd / 4, 1.05);               // distance from the middle of the road; two cars can always pass
 export class Traffic {
   constructor(w, ter, geos, n) {
     this.net = new Net(w); this.ter = ter; this.grp = new THREE.Group(); const pm = paintMat(), dm = detailMat();
@@ -22,11 +23,11 @@ export class Traffic {
     for (const b of this.lights) b.visible = night > .3;
     for (const c of this.c) {
       const far = c.e ? Math.hypot(c.o.position.x - p.x, c.o.position.z - p.z) : 1e9;
-      if (far > 360) { const e = this.net.near(p, c.e ? 170 : 40, 330); if (!e) { c.o.visible = false; continue; } c.e = e; c.t = rnd() * e.L; c.dir = rnd() < .5 ? 1 : -1; c.a = null; c.v = 5; c.o.visible = true; }
-      const q = this.net.pos(c.e, c.dir, c.t, c.e.wd / 4, c.q); let want = c.e.wd > 7 ? 12.5 : 8.3; if (c.e.L - c.t < 10) want = Math.min(want, 5.5);
+      if (far > 360) { const e = this.net.near(p, c.e ? 170 : 40, 330); if (!e) { c.o.visible = false; continue; } c.e = e; c.t = rnd() * e.L; c.dir = rnd() < .5 ? 1 : -1; c.a = null; c.v = 5; this.net.pos(e, c.dir, c.t, lane(e), c.q); if (this.c.some(k => k !== c && k.e && Math.hypot(k.o.position.x - c.q.x, k.o.position.z - c.q.z) < 14)) { c.e = null; c.o.visible = false; continue; } c.o.visible = true; }
+      const q = this.net.pos(c.e, c.dir, c.t, lane(c.e), c.q); let want = c.e.wd > 7 ? 12.5 : 8.3; if (c.e.L - c.t < 10) want = Math.min(want, 5.5);
       for (const o of [p, ...extra, ...this.c.map(k => k.o.position)]) { if (o === c.o.position) continue; const dx = o.x - q.x, dz = o.z - q.z, f = dx * q.dx + dz * q.dz, s = Math.abs(-dx * q.dz + dz * q.dx); if (f > .5 && f < 13 && s < 1.7) want = Math.min(want, Math.max(0, (f - 6) * 1.2)); }
       c.stuck = want < .3 ? (c.stuck || 0) + dt : 0; if (c.stuck > 14 && far > 45) { c.e = null; continue; }
-      c.v += THREE.MathUtils.clamp(want - c.v, -9 * dt, 3 * dt); c.t += c.v * dt; let g = 0; while (c.t > c.e.L && g++ < 5) this.net.next(c); this.net.pos(c.e, c.dir, Math.min(c.t, c.e.L), c.e.wd / 4, q);
+      c.v += THREE.MathUtils.clamp(want - c.v, -9 * dt, 3 * dt); c.t += c.v * dt; let g = 0; while (c.t > c.e.L && g++ < 5) this.net.next(c); this.net.pos(c.e, c.dir, Math.min(c.t, c.e.L), lane(c.e), q);
       const A = Math.atan2(q.dz, q.dx); if (c.a === null) { c.a = A; c.x = q.x; c.z = q.z; } let d = A - c.a; d -= Math.round(d / 6.2832) * 6.2832; c.a += d * Math.min(1, dt * 5); const k = Math.min(1, dt * 7 + (Math.hypot(q.x - c.x, q.z - c.z) > 12 ? 1 : 0)); c.x += (q.x - c.x) * k; c.z += (q.z - c.z) * k;
       const cs = Math.cos(c.a), sn = Math.sin(c.a), h = this.ter.h(c.x, c.z), hf = this.ter.h(c.x + cs * 1.4, c.z + sn * 1.4); c.o.position.set(c.x, h, c.z); c.o.rotation.set(0, -c.a, Math.atan2(hf - h, 1.4), 'YXZ');
     }
@@ -56,7 +57,7 @@ export class People {
 
 export class Trains {                                   // red, white and grey commuter trains of no particular operator
   constructor(w, ter) {
-    this.ter = ter; this.grp = new THREE.Group();
+    this.ter = ter; this.w = w; this.grp = new THREE.Group();
     const L = w.rails.map(r => { const P = triples(r), s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, s, L: s.at(-1), P0: P }; }), key = p => Math.round(p[0]) + '|' + Math.round(p[1]);
     // join tracks into long runs, always continuing as straight as possible
     const rev = l => { const P = [...l.P].reverse(); return P; }, used = new Set(), runs = []; const seeds = L.filter(l => l.L > 60).sort((a, b) => Math.min(...a.P.map(p => Math.hypot(...p))) - Math.min(...b.P.map(p => Math.hypot(...p))));
@@ -70,7 +71,7 @@ export class Trains {                                   // red, white and grey c
     for (const t of this.t) {
       const d = (t.stop - t.s) * t.dir; let want = 22; if (!t.done && d > -2) want = Math.min(22, Math.sqrt(Math.max(d, 0) * 1.6)); if (!t.done && d < .5 && d > -8) { t.v = 0; t.wait += dt; if (t.wait > 22) { t.done = true; t.wait = 0; } } else { t.v += THREE.MathUtils.clamp(want - t.v, -3 * dt, .8 * dt); t.v = Math.max(t.v, d > 0 ? .4 : 0); t.s += t.v * dt * t.dir; }
       if (t.s < 52 || t.s > t.r.L - 52) { t.v = 0; t.wait += dt; t.s = THREE.MathUtils.clamp(t.s, 52, t.r.L - 52); if (t.wait > 25) { t.wait = 0; t.dir *= -1; t.done = false; t.v = 2; t.s += t.dir * 2; } }
-      t.cars.forEach((c, i) => { const s = t.s + (i - 1.5) * 25, a = this.at(t.r, s - 8, {}), b = this.at(t.r, s + 8, {}), ya = a.y, yb = b.y; c.position.set((a.x + b.x) / 2, (ya + yb) / 2 + .26, (a.z + b.z) / 2); c.rotation.set(0, -Math.atan2(b.z - a.z, b.x - a.x), Math.atan2(yb - ya, 16), 'YXZ'); c.visible = Math.max(Math.abs(c.position.x), Math.abs(c.position.z)) < 1015; });
+      t.cars.forEach((c, i) => { const s = t.s + (i - 1.5) * 25, a = this.at(t.r, s - 8, {}), b = this.at(t.r, s + 8, {}), ya = a.y, yb = b.y; c.position.set((a.x + b.x) / 2, (ya + yb) / 2 + .26, (a.z + b.z) / 2); c.rotation.set(0, -Math.atan2(b.z - a.z, b.x - a.x), Math.atan2(yb - ya, 16), 'YXZ'); c.visible = this.w.inside(c.position.x, c.position.z, 13); });
     }
   }
   hit(x, z) { for (const t of this.t) for (const c of t.cars) { const dx = x - c.position.x, dz = z - c.position.z, a = -c.rotation.y, u = dx * Math.cos(a) + dz * Math.sin(a), v = -dx * Math.sin(a) + dz * Math.cos(a); if (Math.abs(u) < 12.6 && Math.abs(v) < 1.8) return { t, c, v, a }; } return null; }
