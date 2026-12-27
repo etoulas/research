@@ -3,6 +3,23 @@ import * as THREE from 'three';
 
 export const U = { night: { value: 0 }, time: { value: 0 }, noise: { value: null } };
 
+// Where a point of the map finds its photo and ground masks. The nearest chunks are sharp layers of array textures,
+// tIdx says which layer holds which chunk (255 = not loaded); tOver covers the whole map, tFar the hills around it.
+export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 } };
+export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk;
+float inMap(vec2 p){vec2 q=(p-uMap.xy)/uMap.zw;return step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
+float layerAt(vec2 p){return inMap(p)<.5?255.:floor(texelFetch(tIdx,ivec2(clamp((p-uMap.xy)/uChunk,vec2(0.),uMap.zw/uChunk-.01)),0).r*255.+.5);}
+vec2 chunkUv(vec2 p){return fract((p-uMap.xy)/uChunk);}
+vec2 maskUv(vec2 p){return (chunkUv(p)*1016.+4.)/1024.;}
+vec3 lin(vec3 c){return pow(c,vec3(2.2));}
+vec3 softAt(vec2 p){return lin(textureLod(tOver,clamp((p-uMap.xy)/uMap.zw,.002,.998),3.4).rgb);}
+`;
+// gradients are always explicit: the lookup jumps from chunk to chunk, automatic ones would draw a line there
+const PHOTO = `vec3 photoAt(vec2 p,float l){vec2 a=dFdx(p),b=dFdy(p);
+  if(inMap(p)<.5)return lin(textureGrad(tFar,p/16000.+.5,a/16000.,b/16000.).rgb);
+  return l>250.?lin(textureGrad(tOver,(p-uMap.xy)/uMap.zw,a/uMap.zw,b/uMap.zw).rgb):lin(textureGrad(tPhoto,vec3(chunkUv(p),l),a/uChunk,b/uChunk).rgb);}
+`;
+
 export function makeNoise() {
   const n = 256, d = new Uint8Array(n * n * 4);
   const grid = (f, seed) => {
@@ -38,40 +55,40 @@ const HASH = `float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33)
 float box1(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x));}
 `;
 
-export function groundMaterial(tex) {
-  const u = { g1: { value: tex.g1 }, g2: { value: tex.g2 }, tBase: { value: tex.base }, uPhoto: { value: 1 } };
+export function groundMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
-  return patch(m, 'ground', u, 'varying vec3 vW;\n', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + `
-varying vec3 vW;uniform sampler2D g1,g2,tBase;uniform float uPhoto;float gR,gWet;vec3 gN;`, {
+  return patch(m, 'ground', G, 'varying vec3 vW;\n', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + LOOKUP + PHOTO + `
+varying vec3 vW;float gR,gWet;vec3 gN;`, {
     color_fragment: `
-    vec2 p=vW.xz,uv=(p+1024.)/2048.;
-    vec3 A=(texture2D(g1,uv).rgb*255.-128.)/32.,B=(texture2D(g2,uv).rgb*255.-128.)/32.;
+    vec2 p=vW.xz;float lay=layerAt(p),det=step(lay,250.);
+    vec4 A=vec4(-4.);vec3 B=vec3(-4.);                                    // distances in metres: A road, pavement, water; B rail bed, building, other paved ground
+    vec2 ga=dFdx(p)*(.9922/uChunk),gb=dFdy(p)*(.9922/uChunk);
+    if(det>.5){vec3 m=vec3(maskUv(p),lay);A=(textureGrad(tMa,m,ga,gb)*255.-128.)/32.;B=vec3(A.a,(textureGrad(tMb,m,ga,gb).rg*255.-128.)/32.);}
     float px=max(fwidth(p.x),fwidth(p.y))*.7+.012;
     vec4 nf=texture2D(tNoise,p*.9),nm=texture2D(tNoise,p*.11),nl=texture2D(tNoise,p*.013),ng=texture2D(tNoise,p*3.7);
     float near=1.-smoothstep(25.,140.,distance(vW,cameraPosition));
-    float inside=step(abs(p.x),1022.)*step(abs(p.y),1022.);
-    vec3 base=pow(texture2D(tBase,clamp(uv,.001,.999)).rgb,vec3(2.2));
-    vec3 photo=base*.82;vec3 soft=pow(textureLod(tBase,clamp(uv,.001,.999),5.).rgb,vec3(2.2));base=mix(mix(base,soft,near*.75),vec3(.055,.092,.022),.6);
+    vec3 base=photoAt(p,lay);
+    vec3 photo=base*.82;vec3 soft=softAt(p);base=mix(mix(base,soft,near*.75),vec3(.055,.092,.022),.6);
     // grass and soil
     vec3 grass=base*vec3(.92,1.12,.8)*(.72+.6*nm.g)*mix(1.,.6+.8*ng.r*nf.g*1.6,near*.7);
     grass=mix(grass,grass*vec3(1.35,1.2,.75),smoothstep(.6,.85,nl.b)*.35);
     vec3 col=grass;gR=1.;gN=vec3((nf.g-.5)*.5+(ng.r-.5)*.3,0.,(nf.b-.5)*.5+(ng.a-.5)*.3)*near;gWet=0.;
     float grain=mix(1.,.72+.56*ng.r,near);
     // car parks, forecourts
-    float hard=smoothstep(-px,px,B.b)*inside;
+    float hard=smoothstep(-px,px,B.b);
     vec3 pave=vec3(.16,.156,.148)*grain*(.75+.5*nm.g)*(.9+.2*nl.g);
     col=mix(col,pave,hard);gN*=1.-hard*.85;gR=mix(gR,.9,hard);
     // pavements, asphalted like most in Switzerland, slightly lighter than the road
-    float wk=smoothstep(-px,px,A.g)*inside;
+    float wk=smoothstep(-px,px,A.g);
     vec3 walk=vec3(.175,.172,.166)*grain*(.8+.4*nm.b);
     float seam=smoothstep(.49,.5,abs(fract(nl.b*9.+nm.g*.2)-.5))*near;
     walk*=1.-.35*seam;col=mix(col,walk,wk);gN*=1.-wk*.8;gR=mix(gR,.92,wk);
     // railway ballast
-    float bl=smoothstep(-px-.3,px+.3,B.r+(nf.r-.5)*.5)*inside;
+    float bl=smoothstep(-px-.3,px+.3,B.r+(nf.r-.5)*.5);
     vec3 stone=mix(vec3(.20,.165,.135),vec3(.33,.30,.27),ng.a)*(.45+1.1*ng.r);
     col=mix(col,mix(vec3(.21,.18,.155),stone,near),bl);gN=mix(gN,vec3(ng.r-.5,0.,ng.a-.5)*1.3*near,bl);
     // carriageway with patches, cracks, worn wheel tracks and a granite kerb
-    float rd=smoothstep(-px,px,A.r)*inside;
+    float rd=smoothstep(-px,px,A.r);
     float patchy=smoothstep(.62,.63,nl.g)*.18+smoothstep(.7,.705,nm.b)*.1;
     vec3 road=vec3(.088,.088,.091)*grain*(.82+.36*nm.g)*(1.-patchy)*(1.+.12*box1(A.r,1.,2.,.4));
     float crack=(1.-smoothstep(.0,.005,abs(nm.g-.5)))*smoothstep(.45,.7,nl.b)*near;road*=1.-.3*crack;
@@ -79,13 +96,12 @@ varying vec3 vW;uniform sampler2D g1,g2,tBase;uniform float uPhoto;float gR,gWet
     float kerb=box1(A.r,-.2,-.02,px)*wk;col=mix(col,vec3(.30,.295,.28)*(.8+.4*nf.r),kerb*.9);
     float gut=box1(A.r,-.02,.3,px)*wk;col*=1.-.28*gut;
     // water
-    float wa=smoothstep(-.1,.1,A.b)*(1.-rd)*inside;
+    float wa=smoothstep(-.1,.1,A.b)*(1.-rd);
     vec2 wv=texture2D(tNoise,p*.05+vec2(uTime*.012,uTime*.008)).gb-texture2D(tNoise,p*.07-vec2(uTime*.01,0.)).bg;
     col=mix(col,vec3(.018,.035,.03),wa);gR=mix(gR,.06,wa);gN=mix(gN,vec3(wv.x,0.,wv.y)*.35,wa);
     // contact shade next to buildings
     float ao=mix(.5,1.,smoothstep(0.,2.6,-B.g))*mix(.8,1.,smoothstep(0.,4.,-B.g));
-    if(inside<.5)col=mix(vec3(.085,.115,.04),vec3(.03,.055,.022),smoothstep(.42,.55,nl.g))*(.8+.4*nm.g);
-    float far=1.-smoothstep(8.,70.,distance(vW,cameraPosition));diffuseColor.rgb=mix(col,col*.12+photo*.88,uPhoto*inside*(1.-wa)*(1.-far*.8))*ao;`,
+    float far=1.-smoothstep(8.,70.,distance(vW,cameraPosition));diffuseColor.rgb=det<.5?photo:mix(col,col*.12+photo*.88,(1.-wa)*(1.-far*.8))*ao;`,
     roughnessmap_fragment: 'roughnessFactor=gR;',
     normal_fragment_maps: 'normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);'
   });
@@ -93,26 +109,27 @@ varying vec3 vW;uniform sampler2D g1,g2,tBase;uniform float uPhoto;float gR,gWet
 
 export function facadeMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .9 });
-  return patch(m, 'facade', {}, `attribute vec4 aF,aS;varying vec4 vF,vS;varying vec3 vW,vWN;\n`,
-    'vF=aF;vS=aS;vW=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normal;', HASH + `
-varying vec4 vF,vS;varying vec3 vW,vWN;float fR;vec3 fE;vec2 fN;
+  return patch(m, 'facade', {}, `attribute vec4 aF,aS;varying vec4 vF;varying vec4 vS;varying float vK;varying vec3 vW,vWN;\n`,
+    'vF=aF*.01;vS=vec4(mod(aS.x,8.),aS.y/255.,step(7.5,aS.x),aS.w/255.);vK=aS.z*.04;vW=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normalize(normal);', HASH + `
+varying vec4 vF,vS;varying float vK;varying vec3 vW,vWN;float fR;vec3 fE;vec2 fN;
 vec3 plaster(float t){
   if(t<.22)return vec3(.80,.78,.73);if(t<.38)return vec3(.76,.70,.58);if(t<.5)return vec3(.74,.64,.44);if(t<.6)return vec3(.62,.61,.58);
   if(t<.69)return vec3(.72,.58,.46);if(t<.77)return vec3(.58,.62,.60);if(t<.85)return vec3(.66,.46,.36);if(t<.93)return vec3(.70,.70,.68);return vec3(.45,.48,.52);}
 vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?vec3(.25,.27,.28):t<.84?vec3(.34,.08,.06):vec3(.12,.19,.28);}`, {
     color_fragment: `
-    float U_=vF.x,V_=vF.y,W_=vF.z,H_=vF.w;int st=int(vS.x+.5);float seed=floor(vS.y*997.+.5)/997.,shop=vS.z,tone=floor(vS.w*255.+.5)/255.;
+    float U_=vF.x,V_=vF.y,W_=vF.z,H_=vF.w;int st=int(vS.x+.5);float seed=floor(vS.y*255.+.5)/255.,shop=vS.z,tone=floor(vS.w*255.+.5)/255.;
     vec2 aa=vec2(fwidth(U_),fwidth(V_))*.75+.004;
     vec2 tp=vec2(U_,V_);vec4 n1=texture2D(tNoise,tp*.6+seed),n2=texture2D(tNoise,vec2(U_*.09,V_*.035)+seed*3.);
     vec3 wall=plaster(tone);fR=.93;fE=vec3(0.);fN=vec2(0.);
-    float fh=st==2?3.35:2.95,bay=st==0?2.75:st==1?3.3:st==2?2.1:st==3?4.2:st==4?4.6:st==6?4.5:3.;
+    float fh=max(vK,2.2),bay=st==0?2.75:st==1?3.3:st==2?2.1:st==3?4.2:st==4?4.6:st==6?4.5:3.;
     float pw=0.,ph=0.,sill=0.;
     if(st==0){pw=1.05;ph=1.38;sill=.95;}else if(st==1){pw=1.95+.7*step(.5,seed);ph=1.75;sill=.62;}
     else if(st==2){pw=bay-.16;ph=1.95;sill=.85;wall=mix(vec3(.62,.62,.6),wall,.45);}
     else if(st==3){pw=2.6;ph=1.;sill=1.75;wall=mix(vec3(.52,.55,.57),wall*.8,step(.6,tone));wall*=.86+.14*smoothstep(-.4,.4,sin(U_*31.4))*step(aa.x,.08)+.07*step(.08,aa.x);}
-    else if(st==4){pw=1.05;ph=4.4;sill=2.2;fh=9.;wall=vec3(.74,.70,.62);}
+    else if(st==4){pw=1.05;ph=4.4;sill=2.2;wall=vec3(.74,.70,.62);}
     else if(st==5){wall=mix(vec3(.30,.20,.12),vec3(.62,.60,.56),step(.45,tone));wall*=.8+.2*step(.06,fract(U_*5.5))+.1*step(.07,aa.x);}
-    else if(st==6){pw=.75;ph=1.2;sill=1.5;fh=5.;wall=vec3(.52,.47,.39)*(.6+.8*n1.a);}
+    else if(st==6){pw=.75;ph=1.2;sill=1.5;wall=vec3(.52,.47,.39)*(.6+.8*n1.a);}
+    if(st<3){float q=clamp((fh-.35)/2.6,.8,1.35);ph*=q;sill*=q;}
     float isShop=shop*step(V_,3.35)*step(st==4?1.:0.,.5);
     float nb=max(1.,floor((W_-.5)/bay)),bw=W_/nb;
     float bi=floor(U_/bw),fi=floor(V_/fh);float x=U_-(bi+.5)*bw,y=V_-fi*fh;
@@ -181,15 +198,16 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
   });
 }
 
-export function roofMaterial(photo) {   // colour from the aerial photo, fine structure (tile courses, gravel) added up close
+export function roofMaterial() {        // colour from the aerial photo, fine structure (tile courses, gravel) added up close
   const m = new THREE.MeshStandardMaterial({ roughness: .88, side: THREE.DoubleSide });
-  return patch(m, 'roof', { tBase: { value: photo } }, `attribute vec4 aF,aS;varying vec4 vF,vS;varying vec3 vW;\n`, 'vF=aF;vS=aS;vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + `
-varying vec4 vF,vS;varying vec3 vW;uniform sampler2D tBase;`, {
+  return patch(m, 'roof', G, `varying vec3 vW,vWN;\n`, 'vW=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normal;', HASH + LOOKUP + PHOTO + `
+varying vec3 vW,vWN;`, {
     color_fragment: `
-    vec2 q=vF.xy;float aa=fwidth(q.y)+fwidth(q.x);vec4 nn=texture2D(tNoise,vW.xz*1.7);
-    vec3 c=pow(texture2D(tBase,(vW.xz+1024.)/2048.).rgb,vec3(2.2));c=mix(vec3(dot(c,vec3(.33))),c,1.12)*1.05+.006;
+    vec3 fn=normalize(vWN);float l=length(fn.xz);vec2 s=l>.02?fn.xz/l:vec2(0.,1.);vec2 q=vec2(dot(vW.xz,vec2(-s.y,s.x)),-dot(vW.xz,s)/max(fn.y,.2));
+    float aa=fwidth(q.y)+fwidth(q.x);vec4 nn=texture2D(tNoise,vW.xz*1.7);
+    vec3 c=photoAt(vW.xz,layerAt(vW.xz));c=mix(vec3(dot(c,vec3(.33))),c,1.12)*1.05+.006;
     float near=1.-smoothstep(12.,70.,distance(vW,cameraPosition));
-    if(vS.x<.5){float row=q.y/.34,ri=floor(row),cx=q.x/.24+.5*mod(ri,2.),det=(1.-smoothstep(.03,.13,aa))*near;
+    if(fn.y<.985){float row=q.y/.34,ri=floor(row),cx=q.x/.24+.5*mod(ri,2.),det=(1.-smoothstep(.03,.13,aa))*near;
       c*=mix(1.,(.8+.4*h1(vec2(floor(cx),ri)))*(.55+.5*smoothstep(0.,.28,fract(row)))*(.8+.25*smoothstep(.5,.2,abs(fract(cx)-.5))),det*.8);}
     else c*=mix(1.,.65+.7*nn.r,near);
     if(!gl_FrontFacing)c=vec3(.16,.13,.10);

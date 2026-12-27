@@ -1,24 +1,24 @@
-"""Swisstopo sources: terrain, surface model, aerial photo, surveyed buildings. Same local frame as build_world.py.
-Run directly to write the aerial photo tiles:  swiss.py SWISSTOPO_DIR OUT_DIR"""
-import sys, csv, math, re, collections
+"""Swisstopo sources: terrain, surface model, aerial photo, surveyed buildings, in the frame of frame.py."""
+import csv, math, re, collections
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np, shapely
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 import mapbox_earcut as earcut
 csv.field_size_limit(10**9)
-E0, N0, HALF = 2696659.18, 1245227.60, 1024
-KM = [(e, n) for e in (2695, 2696, 2697) for n in (1244, 1245, 1246)]
+from frame import E0, N0, X0, X1, Z0, Z1, inside
+KM = [(e, n) for e in (2695, 2696, 2697, 2698) for n in (1244, 1245, 1246)]
 
 def raster(d, kind, res, bands=1):
-    """mosaic over the +-HALF square, row 0 = north"""
+    """mosaic over the whole map, row 0 = north"""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.windows import from_bounds
-    n = int(2 * HALF / res); out = np.full((n, n) if bands == 1 else (n, n, bands), np.nan if bands == 1 else 0, np.float32 if bands == 1 else np.uint8)
-    W, T = E0 - HALF, N0 + HALF
+    n, m = int((X1 - X0) / res), int((Z1 - Z0) / res); out = np.full((m, n) if bands == 1 else (m, n, bands), np.nan if bands == 1 else 0, np.float32 if bands == 1 else np.uint8)
+    W, T = E0 + X0, N0 - Z0
     for e, k in KM:
         f = {"img": f"swissimage-dop10_2025_{e}-{k}_0.1_2056.tif", "dtm": f"swissalti3d_2026_{e}-{k}_0.5_2056_5728.tif", "dsm": f"swisssurface3d-raster_2024_{e}-{k}_0.5_2056_5728.tif"}[kind]
-        c0, c1 = max(0, math.ceil((e * 1000 - W) / res - .5)), min(n, math.ceil((e * 1000 + 1000 - W) / res - .5)); r0, r1 = max(0, math.ceil((T - k * 1000 - 1000) / res - .5)), min(n, math.ceil((T - k * 1000) / res - .5))
+        c0, c1 = max(0, math.ceil((e * 1000 - W) / res - .5)), min(n, math.ceil((e * 1000 + 1000 - W) / res - .5)); r0, r1 = max(0, math.ceil((T - k * 1000 - 1000) / res - .5)), min(m, math.ceil((T - k * 1000) / res - .5))
         if c1 <= c0 or r1 <= r0: continue
         with rasterio.open(f"{d}/{f}") as s:
             b = [W + c0 * res, T - r1 * res, W + c1 * res, T - r0 * res]
@@ -40,25 +40,25 @@ def tris(wkt):
     return t[:, :, [0, 2, 1]]                                      # x east, y up, z south
 
 def buildings(d, base_h):
-    U = collections.defaultdict(lambda: dict(roof=[], wall=[], art="", name=None))
+    U = collections.defaultdict(lambda: dict(roof=[], wall=[], art="", name=None, egid=None))
     for l in ("Roof", "Wall"):
         for s in ("32", "34"):
             for i, r in enumerate(csv.DictReader(open(f"{d}/csv/{l}{s}.csv", encoding="utf-8-sig"))):
                 if r["OBJEKTART"] == "Unterirdisches Gebaeude" or not r["SHAPE"] or "EMPTY" in r["SHAPE"]: continue
-                u = U[r["GEBAEUDEEINHEIT"] or r["UUID"]]; u["art"] = r["OBJEKTART"]; u["name"] = r["NAME_KOMPLETT"] or u["name"]
+                u = U[r["GEBAEUDEEINHEIT"] or r["UUID"]]; u["art"] = r["OBJEKTART"]; u["name"] = r["NAME_KOMPLETT"] or u["name"]; u["egid"] = r["EGID"] or u["egid"]
                 t = tris(r["SHAPE"]); t[..., 1] -= base_h; u["roof" if l == "Roof" else "wall"].append(t)
-    out = []
-    for u in U.values():
-        if not u["roof"]: continue
-        R = np.concatenate(u["roof"]); n = np.cross(R[:, 1] - R[:, 0], R[:, 2] - R[:, 0]); L = np.linalg.norm(n, axis=1); k = L > 1e-4; R, n, L = R[k], n[k], L[k]
-        if not len(R): continue
-        up = n[:, 1] / L; f = up < 0; R[f] = R[f][:, [0, 2, 1]]; up = np.abs(up)
-        fp = unary_union([Polygon(t[:, [0, 2]]).buffer(.02) for t, q in zip(R, up) if q > .1])
-        if fp.is_empty or fp.area < 5 or max(map(abs, fp.bounds)) > HALF - 4: continue
-        flat = float((L * up)[up > .985].sum() / max((L * up).sum(), 1e-6)); W = walls(np.concatenate(u["wall"])) if u["wall"] else []
-        out.append(dict(roof=R, walls=W, fp=fp.simplify(.15), flat=flat, art=u["art"], name=u["name"], top=float(R[..., 1].max()), eave=float(np.median([w["top"] for w in W])) if W else float(R[..., 1].min()),
-                        bottom=min(w["bot"] for w in W) if W else None))
-    return out
+    with ProcessPoolExecutor(4) as ex: return [u for u in ex.map(unit, U.values(), chunksize=40) if u]
+
+def unit(u):
+    if not u["roof"]: return None
+    R = np.concatenate(u["roof"]); n = np.cross(R[:, 1] - R[:, 0], R[:, 2] - R[:, 0]); L = np.linalg.norm(n, axis=1); k = L > 1e-4; R, n, L = R[k], n[k], L[k]
+    if not len(R): return None
+    up = n[:, 1] / L; f = up < 0; R[f] = R[f][:, [0, 2, 1]]; up = np.abs(up)
+    fp = unary_union([Polygon(t[:, [0, 2]]).buffer(.02) for t, q in zip(R, up) if q > .1])
+    if fp.is_empty or fp.area < 5 or not (inside(*fp.bounds[:2], 4) and inside(*fp.bounds[2:], 4)): return None
+    flat = float((L * up)[up > .985].sum() / max((L * up).sum(), 1e-6)); W = walls(np.concatenate(u["wall"])) if u["wall"] else []
+    return dict(roof=R, walls=W, fp=fp.simplify(.15), flat=flat, art=u["art"], name=u["name"], egid=u["egid"], top=float(R[..., 1].max()), eave=float(np.median([w["top"] for w in W])) if W else float(R[..., 1].min()),
+                bottom=min(w["bot"] for w in W) if W else None)
 
 def walls(T):
     """merge wall triangles into flat, outward facing panels with (u along, y) coordinates"""
@@ -86,10 +86,3 @@ def walls(T):
             out.append(dict(a=(nx * m + tx * u0, nz * m + tz * u0), c=(nx * m + tx * u1, nz * m + tz * u1), n=(nx, nz), W=W, bot=y0, top=(min(ends) if min(ends) > y0 + 1 else max(ends)) + (max(0, y1 - max(min(ends), y0) - 1.2) * .5 if W > 5 else 0), peak=y1, tri=tri))
     return out
 
-if __name__ == "__main__":
-    from PIL import Image
-    img = raster(sys.argv[1], "img", .25, 3); print(img.shape, img.mean((0, 1)))
-    im = Image.fromarray(img)
-    for j in range(4):
-        for i in range(4): im.crop((i * 2048, j * 2048, i * 2048 + 2048, j * 2048 + 2048)).save(f"{sys.argv[2]}/photo_{i}{j}.jpg", quality=66, optimize=True, progressive=True)
-    im.resize((1024, 1024), Image.BOX).save(f"{sys.argv[1]}/overview.png")
