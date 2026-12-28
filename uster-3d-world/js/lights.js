@@ -11,7 +11,25 @@ export class Lights {
   async prepare() {                                          // builds the shaders for the other half of the day in the background, so that dusk does not stutter
     const { r, scene, cam } = this.game, on = this.grp.visible; this.grp.visible = !on; const done = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(scene, cam) : r.compile(scene, cam); this.grp.visible = on; await done;
   }
+  // Some phones finish a shader only when something is drawn with it for the first time. So everything is drawn once beforehand, one triangle per material:
+  // while loading for this half of the day, later a few per picture for the other half.
+  first() {                                                  // one object per material and kind of shape
+    const seen = new Map(); this.game.scene.traverse(o => {
+      if (!o.material || !o.geometry) return; const { attributes: A } = o.geometry, k = [o.material.uuid, o.type, !!o.isInstancedMesh, !!o.instanceColor, o.castShadow, o.customDepthMaterial?.uuid, ...Object.keys(A).sort().map(n => n + A[n].itemSize + (A[n].normalized ? 'n' : ''))].join();
+      if (!seen.has(k) || (o.visible && !seen.get(k).visible)) seen.set(k, o);
+    }); return [...seen.values()];
+  }
+  draw(list, on) {                                           // on: with the lights of the night; shadows only together with the lights of now
+    const { r, scene, cam, sky } = this.game, now = this.grp.visible, old = [], set = (o, k, v) => { old.push([o, k, o[k]]); o[k] = v; }, bit = 1 << 30;
+    scene.traverse(o => { if (o.visible === false && o !== this.grp) set(o, 'visible', true); if (o.isLight) set(o.layers, 'mask', o.layers.mask | bit); });
+    for (const o of list) { set(o.layers, 'mask', bit); set(o, 'frustumCulled', false); if (o.isInstancedMesh) set(o, 'count', 1); if (o.geometry.drawRange.count !== 3) set(o.geometry, 'drawRange', { start: 0, count: 3 }); }
+    set(cam.layers, 'mask', bit); this.grp.visible = on; for (const m of sky.maps) m.l.shadow.needsUpdate = on === now; r.render(scene, cam);
+    for (const [o, k, v] of old.reverse()) o[k] = v; this.grp.visible = now; if (on === now) { for (const m of sky.maps) m.l.shadow.needsUpdate = true; sky.steps = -1; }
+  }
+  warm() { this.draw(this.first(), this.grp.visible); }
+  later() { this.todo = this.first(); this.half = !this.grp.visible; }
   update(dt) {
+    if (this.todo?.length) { if (this.half === this.grp.visible) this.todo = null; else this.draw(this.todo.splice(0, 4), this.half); }
     const { p, props } = this.game, n = U.night.value; this.grp.visible = n > .04; if (!this.grp.visible) return;
     if ((this.t -= dt) < 0) { this.t = .5; const near = props.lamps.map(l => [l.distanceToSquared(p.pos), l]).sort((a, b) => a[0] - b[0]); this.lamps.forEach((l, i) => near[i] && l.position.copy(near[i][1])); }
     for (const l of this.lamps) l.intensity = n * 26; const { car, heli } = p, { beam } = this; beam.intensity = car ? n * 120 : 0; car?.o.updateMatrixWorld();
