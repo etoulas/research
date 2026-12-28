@@ -127,7 +127,7 @@ export class People {                                     // each person is one 
       if (!p.e || Math.hypot(p.x - pl.x, p.z - pl.z) > 130) { const e = this.net.near(pl, p.e ? 60 : 6, 120); if (e) { p.e = e; p.t = rnd() * e.L; p.dir = rnd() < .5 ? 1 : -1; p.side = rnd() < .5 ? 1 : -1; p.a = null; p.off = p.up = 0; p.jump = null; } else if (!p.e) return; }
       p.x0 = p.x; p.z0 = p.z; for (const c of danger) this.dodge(p, c, h, phys, sound); if (p.jump) return this.leap(p, h, phys);
       if ((this.n1 + i) % 6 === 0) p.halt = this.crossing(p, traffic.c); const close = p.halt || Math.hypot(p.x - pl.x, p.z - pl.z) < 1.1 && !you.car, v = close || p.wait > 0 ? 0 : p.v; p.wait -= h; p.t += v * h; p.ph += v * h * 4.1; let g = 0; while (p.t > p.e.L && g++ < 5) this.net.next(p); const o = this.net.pos(p.e, p.dir, p.t, p.side * (p.e.wd / 2 + 1.05 - p.off), p.q), A = Math.atan2(o.dx, o.dz);
-      if (p.a == null) { p.a = A; p.x = p.x0 = o.x; p.z = p.z0 = o.z; } let d = A - p.a; d -= Math.round(d / 6.2832) * 6.2832; p.a += d * Math.min(1, h * 5); const gap = Math.hypot(o.x - p.x, o.z - p.z), k = Math.min(1, h * 2.5, 2.4 * h / (gap || 1)); let x = p.x + (o.x - p.x) * k, z = p.z + (o.z - p.z) * k; if (gap > 8) { x = p.x0 = o.x; z = p.z0 = o.z; }
+      if (p.a == null) { p.a = A; p.x = p.x0 = o.x; p.z = p.z0 = o.z; } let d = A - p.a; d -= Math.round(d / 6.2832) * 6.2832; p.a += d * Math.min(1, h * 5); const gap = Math.hypot(o.x - p.x, o.z - p.z), k = Math.min(1, h * 2.5, 2.4 * h / (gap || 1)); let x = p.x + (o.x - p.x) * k, z = p.z + (o.z - p.z) * k; if (gap > 8 && (p.hide || Math.hypot(p.x - pl.x, p.z - pl.z) > 50)) { x = p.x0 = o.x; z = p.z0 = o.z; }
       if ((this.n1 + i) % 4 === 0) {                           // garden walls and houses beside the path: walk nearer to the road
         const y = this.ter.walk(p.x, p.z) + .5, at = (s, f) => { const X = o.x + o.dx * f + o.dz * p.side * s, Z = o.z + o.dz * f - o.dx * p.side * s, D = Math.hypot(X - p.x, Z - p.z) || 1; return D < 6 && phys.ray(p.x, y, p.z, (X - p.x) / D, 0, (Z - p.z) / D, D, BUILT); };
         p.tight = !!(at(0, .9) || at(-.35, .5)); p.room = !p.tight && p.off > 0 && !at(-.8, 1.5);
@@ -144,16 +144,17 @@ export class People {                                     // each person is one 
     const gx = p.q.x - p.x, gz = p.q.z - p.z, G = Math.hypot(gx, gz), X = p.x + (G > .4 ? gx / G : p.q.dx), Z = p.z + (G > .4 ? gz / G : p.q.dz); for (const c of cars) { if (!c.e || c.v < .3 || Math.abs(c.x - p.x) > 22 || Math.abs(c.z - p.z) > 22) continue; const dx = X - c.x, dz = Z - c.z, f = dx * c.q.dx + dz * c.q.dz, w = -dx * c.q.dz + dz * c.q.dx, ux = p.x - c.x, uz = p.z - c.z, now = Math.abs(-ux * c.q.dz + uz * c.q.dx); if (f > -3 && f < 4 + c.v * 1.3 && Math.abs(w) < 1.7 && now > 1.15 && Math.abs(w) < now) return true; } return false;
   }
   dodge(p, c, h, phys, sound) {                              // is this car about to hit me? Then leap to the side that is free
-    if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45 || !c.body || p.hide) return; const v = c.body.linvel(), s = Math.hypot(v.x, v.z), dx = p.x - c.x, dz = p.z - c.z; if (s < 2) { if (Math.hypot(dx, dz) < 1.9 && !p.jump) this.jump(p, dx, dz, phys); return; }
+    if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45 || !c.body) return; const v = c.body.linvel(), s = Math.hypot(v.x, v.z), dx = p.x - c.x, dz = p.z - c.z; if (s < 2) { if (Math.hypot(dx, dz) < 1.9 && !p.jump) this.jump(p, dx, dz, phys); return; }
     const fx = v.x / s, fz = v.z / s, f = dx * fx + dz * fz, w = -dx * fz + dz * fx; if (p.jump ? f > 3.2 || f < -2.6 || Math.abs(w) > 1.35 : f < -2.6 || f > 3 + s * .95 || Math.abs(w) > 1.7) return; const side = w >= 0 ? 1 : -1; if (p.jump) { p.x += -fz * side * 9 * h; p.z += fx * side * 9 * h; return; }
-    if (!(p.loud > 0) && s > 5) { p.loud = 1; sound.shout(1 / (1 + Math.hypot(dx, dz) / 12), p.s); } this.jump(p, -fz * side, fx * side, phys, 1.5 - Math.abs(w));
+    if (!(p.loud > 0) && s > 5 && !p.hide) { p.loud = 1; sound.shout(1 / (1 + Math.hypot(dx, dz) / 12), p.s); } this.jump(p, -fz * side, fx * side, phys, 1.5 - Math.abs(w));
   }
   jump(p, x, z, phys, need = 1) {                            // need: metres of room; the other side only if there is a wall in the way
-    const l = Math.hypot(x, z) || 1, y = this.ter.walk(p.x, p.z) + .6; x /= l; z /= l; if (phys.ray(p.x, y, p.z, x, 0, z, need, BUILT)) { const o = phys.ray(p.x, y, p.z, -x, 0, -z, 3.5, BUILT); if (!o) { x = -x; z = -z; } } p.jump = { x, z, t: 0 };
+    const l = Math.hypot(x, z) || 1, y = this.ter.walk(p.x, p.z) + .6; x /= l; z /= l; if (phys.ray(p.x, y, p.z, x, 0, z, need, BUILT)) { const o = phys.ray(p.x, y, p.z, -x, 0, -z, 3.5, BUILT); if (!o) { x = -x; z = -z; } else if (o.t < 1.6) p.door = true; }      // no room on either side: into the nearest doorway
+    p.jump = { x, z, t: 0 };
   }
   leap(p, h, phys) {                                         // 0,45 s in the air, 2,3 m to the side, then a few seconds of standing and staring
-    const j = p.jump, s = j.t < .45 ? 5.2 * h : 0, y = this.ter.walk(p.x, p.z) + .6; if (s && !phys.ray(p.x, y, p.z, j.x, 0, j.z, s + .25, BUILT)) { p.x += j.x * s; p.z += j.z * s; } j.t += h; p.up = Math.max(0, Math.sin(Math.min(1, j.t / .45) * Math.PI)) * .35; p.w = j.t < .45 ? 1 : 0;
-    if (j.t > .45) { p.jump = null; p.up = 0; p.wait = 1.5 + rnd() * 1.5; p.loud = 0; }
+    const j = p.jump, s = j.t < .45 ? 5.2 * h : 0, y = this.ter.walk(p.x, p.z) + .6; if (s && (p.door || !phys.ray(p.x, y, p.z, j.x, 0, j.z, s + .25, BUILT))) { p.x += j.x * s; p.z += j.z * s; } j.t += h; p.up = Math.max(0, Math.sin(Math.min(1, j.t / .45) * Math.PI)) * .35; p.w = j.t < .45 ? 1 : 0;
+    if (p.door) p.hide = this.game.solid.inside(p.x, p.z); if (j.t > .45) { p.door = false; p.jump = null; p.up = 0; p.wait = 1.5 + rnd() * 1.5; p.loud = 0; }
   }
   draw(view, a) {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), n = [0, 0];
@@ -178,7 +179,7 @@ export class Trains {                                   // red, white and grey c
   }
   at(r, s, o) { let i = 1; s = THREE.MathUtils.clamp(s, 0, r.L); while (i < r.s.length - 1 && r.s[i] < s) i++; const k = (s - r.s[i - 1]) / (r.s[i] - r.s[i - 1] || 1), a = r.P[i - 1], b = r.P[i]; o.x = a[0] + (b[0] - a[0]) * k; o.z = a[1] + (b[1] - a[1]) * k; o.y = a[2] + (b[2] - a[2]) * k; return o; }
   solid({ R, world }) {                                    // one body per carriage; it pushes everything out of its way
-    this.b = this.m.map(() => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0)); world.createCollider(R.ColliderDesc.cuboid(12.2, 1.84, 1.41).setTranslation(0, 2.3, 0).setFriction(.8).setCollisionGroups(IS.train), b); return b; });
+    this.b = this.m.map(() => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0)); world.createCollider(R.ColliderDesc.cuboid(12.52, 1.84, 1.41).setTranslation(0, 2.3, 0).setFriction(.8).setCollisionGroups(IS.train), b); return b; });
   }
   step(dt) {
     this.t.forEach((t, n) => {
