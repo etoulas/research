@@ -8,11 +8,11 @@ const HALF = .55, RADIUS = .3, MID = HALF + RADIUS + .02, HOLD = seek('fixed', '
 
 export class Walk {
   constructor(game) {
-    const { R, world } = game.phys; this.game = game; this.phys = game.phys; this.vel = new THREE.Vector3(); this.want = new THREE.Vector3(); this.c = new THREE.Vector3(); this.m = new Mover(); this.speed = this.lift = this.dip = this.t = this.lost = 0; this.grip = this.path = null;
-    this.col = world.createCollider(R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(IS.you)); this.shape = new R.Capsule(HALF, RADIUS); this.slim = new R.Capsule(HALF - .05, .24);
+    const { R, world } = game.phys; this.game = game; this.phys = game.phys; this.vel = new THREE.Vector3(); this.want = new THREE.Vector3(); this.c = new THREE.Vector3(); this.m = new Mover(); this.drift = new THREE.Vector3(); this.speed = this.lift = this.dip = this.t = this.lost = 0; this.grip = this.path = null;
+    this.col = world.createCollider(R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(IS.you)); this.shape = new R.Capsule(HALF, RADIUS); this.slim = new R.Capsule(HALF - .05, .24); this.foot = new R.Ball(RADIUS - .04);
     const k = this.k = world.createCharacterController(.02); k.enableAutostep(FEEL.step, .15, false); k.setMaxSlopeClimbAngle(FEEL.slope * Math.PI / 180); k.setMinSlopeSlideAngle((FEEL.slope + 3) * Math.PI / 180); k.setApplyImpulsesToDynamicBodies(true); k.setCharacterMass(60);
   }
-  enter(x, z, y = this.game.ter.walk(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; }
+  enter(x, z, y = this.game.ter.walk(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; }
   leave() { this.grip = this.path = null; }
   jump() { const { p } = this.game; if (p.ground && !this.path) { p.vy = FEEL.jump; p.ground = false; this.since = 0; } }
 
@@ -24,15 +24,25 @@ export class Walk {
   go(h) {
     const { p, input, sound } = this.game, { c, vel, k } = this, a = input.axes, fwd = a.fwd - input.stick.y, side = a.side + input.stick.x, sp = (input.run ? FEEL.run : FEEL.walk) / Math.max(1, Math.hypot(fwd, side)), S = Math.sin(p.yaw), C = Math.cos(p.yaw);
     vel.lerp(this.want.set((C * side - S * fwd) * sp, 0, (-C * fwd - S * side) * sp), Math.min(1, h * (p.ground ? 11 : 2.5)));
-    const r = this.ride(h), was = p.ground; p.vy -= 9.81 * h; const y0 = c.y; if (was && p.vy <= 0) k.enableSnapToGround(FEEL.step); else k.disableSnapToGround();
+    const was = p.ground, b = was && p.vy <= 0 ? this.below() : null, r = this.drift; if (was) { if (b) { const v = b.velocityAtPoint({ x: c.x, y: c.y - MID, z: c.z }); r.set(v.x, v.y, v.z); p.yaw += b.angvel().y * h; } else if (p.vy <= 0) r.set(0, 0, 0); } else r.y = 0;      // what you stand on takes you along, also during a jump
+    if (b?.isKinematic()) return this.aboard(h, r);
+    p.vy -= 9.81 * h; const y0 = c.y; if (was && p.vy <= 0) k.enableSnapToGround(FEEL.step); else k.disableSnapToGround();
     const m = this.move((vel.x + r.x) * h, p.vy * h + r.y * h, (vel.z + r.z) * h); this.speed = Math.hypot(m.x / h - r.x, m.z / h - r.z);
-    if (k.computedGrounded() && p.vy <= 0) { if (p.vy < -5) { this.dip = Math.min(.45, -p.vy * .03); this.vel.multiplyScalar(.4); sound.thud(-p.vy / 12); } p.vy = 0; p.ground = true; } else { if (p.vy > 0 && m.y < p.vy * h * .4) p.vy = 0; p.ground = false; }
+    if (k.computedGrounded() && p.vy <= 0 && (m.y > p.vy * h * .5 || this.floor())) { if (p.vy < -5) { this.dip = Math.min(.45, -p.vy * .03); this.vel.multiplyScalar(.4); sound.thud(-p.vy / 12); } p.vy = 0; p.ground = true; } else { if (p.vy > 0 && m.y < p.vy * h * .4) p.vy = 0; p.ground = false; }
     if (was && p.ground && Math.abs(c.y - y0 - r.y * h) > .05) this.lift -= c.y - y0;      // steps are smoothed for the eyes
     this.shove();
   }
   move(x, y, z, what = SOLID) { const { c, k, col } = this; col.setTranslation(c); k.computeColliderMovement(col, { x, y, z }, undefined, what); const m = k.computedMovement(); c.x += m.x; c.y += m.y; c.z += m.z; return m; }
-  ride(h) {                                                    // what you stand on takes you along
-    const { p } = this.game, { c } = this, o = { x: 0, y: 0, z: 0 }; if (!p.ground) return o; const b = this.phys.ray(c.x, c.y, c.z, 0, -1, 0, MID + .3, MOVING)?.c.parent(); if (!b || b.isSleeping()) return o; p.yaw += b.angvel().y * h; return b.velocityAtPoint({ x: c.x, y: c.y - MID, z: c.z });
+  floor() {                                                    // is there something to stand on below? The engine also takes a wall you slide down for ground
+    const { c } = this, r = this.phys.world.castShape({ x: c.x, y: c.y - HALF, z: c.z }, NONE, { x: 0, y: -1, z: 0 }, this.foot, 0, FEEL.step, true, undefined, SOLID); return !!r && Math.abs(r.normal1.y) > .35;
+  }
+  below() {                                                    // the vehicle under your feet
+    const { c } = this, r = this.phys.world.castShape({ x: c.x, y: c.y - HALF, z: c.z }, NONE, { x: 0, y: -1, z: 0 }, this.foot, 0, .3, true, undefined, MOVING), b = r?.collider.parent(); return b && !b.isFixed() && !b.isSleeping() ? b : null;
+  }
+  aboard(h, r) {                                               // on a train: the engine's controller would carry you too, but only in every other step
+    const { p } = this.game, { c, vel, phys } = this; const to = { x: c.x + r.x * h, y: c.y + r.y * h, z: c.z + r.z * h }, way = phys.free(this.slim, c, to, seek('ground', 'fixed')); c.lerp(to, way < 1 ? Math.max(0, way - .1) : 1); this.k.disableSnapToGround();      // a platform roof holds you back while the train goes on
+     const m = this.move(vel.x * h, 0, vel.z * h, seek('ground', 'fixed', 'parked', 'active', 'traffic', 'loose', 'edge')); this.speed = Math.hypot(m.x, m.z) / h;
+    const f = phys.world.castShape({ x: c.x, y: c.y - HALF + .2, z: c.z }, NONE, { x: 0, y: -1, z: 0 }, this.foot, 0, .2 + FEEL.step, true, undefined, seek('train')); if (f) { c.y += .2 - f.time_of_impact + MID - HALF - RADIUS + .04; p.vy = 0; } else p.ground = false;
   }
   shove() {                                                    // cars and trains push you out of their way
     const { c, col, phys } = this, L = []; phys.world.intersectionsWithShape(c, NONE, this.shape, s => { L.push(s); return true; }, undefined, MOVING); if (!L.length) return; col.setTranslation(c);
@@ -49,7 +59,7 @@ export class Walk {
   }
   climb(h) {
     const { p, input, sound } = this.game, { c } = this, first = !this.grip, g = this.grip || { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw), up: 0, blocked: 0 }; if (first && this.since < .1) return false;      // g: direction to the wall
-    const [low, mid, top] = this.wall(g.x, g.z), hit = mid || top || low; if (!hit) return false; const n = hit.n, l = Math.hypot(n.x, n.z); if (first) this.vel.set(0, 0, 0); this.grip = g; g.x = -n.x / l; g.z = -n.z / l; p.vy = 0; p.ground = false;
+    const [low, mid, top] = this.wall(g.x, g.z), hit = mid || top || low; if (!hit) return false; const n = hit.n, l = Math.hypot(n.x, n.z); if (first) { this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); } this.grip = g; g.x = -n.x / l; g.z = -n.z / l; p.vy = 0; p.ground = false;
     if (!mid && !top && this.over(0)) return true;
     const a = input.axes, fwd = a.fwd - input.stick.y, side = a.side + input.stick.x, up = fwd < -.3 ? -FEEL.climb : Math.abs(side) > .3 && fwd < .3 ? 0 : FEEL.climb, w = Math.abs(side) > .3 ? side * FEEL.side : 0, rx = -g.z, rz = g.x;
     const y = up * Math.sqrt(1 - n.y * n.y), into = clamp((hit.t - RADIUS - .05) * 6, -1.5, 1.5) + up * n.y, x0 = c.x, z0 = c.z, y0 = c.y; this.k.disableSnapToGround(); const m = this.move((g.x * into + rx * w) * h, y * h, (g.z * into + rz * w) * h);

@@ -81,6 +81,6 @@ function text(list) {
   const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Uschter zu Fuss, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(speed(document.createElement('canvas').getContext('webgl2')))}`, navigator.userAgent];
   for (const m of list) {
     L.push('', MODES[m.key].name + (m.failed ? ': stopped, ' + m.failed : `, ${m.size}, screen ${m.hz} Hz, ${num(m.mem)} MB textures and shapes`)); if (m.failed) continue; const row = c => c.map((v, i) => i ? String(v).padStart(9) : v.padEnd(15)).join('');
-    L.push(row(['', 'fps', 'low 1 %', 'CPU ms', 'physics', 'low 1 %', 'GPU ms', 'calls', '1000 tri']), ...m.rows.map(r => row([r.place, num(r.fps, 1), num(r.low, 1), num(r.cpu, 1), num(r.phy, 1), num(r.phy99, 1), num(r.gpu, 1), num(r.calls), num(r.tris / 1000)])));
+    L.push(row(['', 'fps', 'low 1 %', 'CPU ms', 'physics', 'phys 1 %', 'GPU ms', 'calls', '1000 tri']), ...m.rows.map(r => row([r.place, num(r.fps, 1), num(r.low, 1), num(r.cpu, 1), num(r.phy, 1), num(r.phy99, 1), num(r.gpu, 1), num(r.calls), num(r.tris / 1000)])));
   } return L.join('\n');
 }
