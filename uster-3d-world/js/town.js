@@ -125,7 +125,7 @@ export class Crossings {                                    // yellow bars, as e
 }
 
 export function railway(w, ter) {
-  const grp = new THREE.Group(), sl = { p: [], u: [] }, ST = [], rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  const grp = new THREE.Group(), solid = grp.userData.solid = [], sl = { p: [], u: [] }, ST = [], rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
   const deck = [], G = [], rail = (P, off) => { for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]]; if (!w.inside(a[0], a[1]) || !w.inside(b[0], b[1])) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8), nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; for (let k = 0; k < n; k++) { const f = t => { const x = a[0] + (b[0] - a[0]) * t + nx * off, z = a[1] + (b[1] - a[1]) * t + nz * off; return new THREE.Vector3(x, a[2] + (b[2] - a[2]) * t + .16, z); }, p = f(k / n), q = f((k + 1) / n), g = new THREE.BoxGeometry(.07, .15, p.distanceTo(q) + .02); g.applyMatrix4(new THREE.Matrix4().lookAt(q, p, new THREE.Vector3(0, 1, 0)).setPosition(p.add(q).multiplyScalar(.5))); G.push(g); } } };
   w.rails.forEach((r, ri) => {
     const P = triples(r); { let part = []; for (const p of [...P, [1e9, 1e9]]) if (w.inside(p[0], p[1])) part.push(p); else { if (part.length > 1) ribbon(sl, part, 0, 2.6, .06, ter, 0, 1 / 2.4); part = []; } } for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, y = (a[2] + b[2]) / 2, gap = y - ter.h(x, z); if (gap > .5 && w.inside(x, z, 6)) deck.push(new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]) + .1, .7, 3.9).rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])).translate(x, y - .32, z)); } rail(P, -.7175); rail(P, .7175);
@@ -135,12 +135,12 @@ export function railway(w, ter) {
   const tex = canvasTex(256, 512, (c, W, H) => { c.clearRect(0, 0, W, H); for (let i = 0; i < 4; i++) { c.fillStyle = `rgb(${128 + i * 5},${122 + i * 4},${112 + i * 4})`; c.fillRect(4, i * 128 + 30, W - 8, 56); c.fillStyle = 'rgba(40,30,24,.5)'; for (const x of [66, 178]) c.fillRect(x, i * 128 + 30, 18, 56); c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(4, i * 128 + 82, W - 8, 6); } }); tex.wrapT = THREE.RepeatWrapping;
   grp.add(flat(sl, new THREE.MeshStandardMaterial({ map: tex, alphaTest: .5, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
   const iron = chunks(G, new THREE.MeshStandardMaterial({ color: 0x8a7f78, metalness: .75, roughness: .38 }), 512); for (const m of iron) m.castShadow = false; grp.add(...iron);      // too low for a visible shadow
-  if (deck.length) grp.add(...chunks(deck, new THREE.MeshStandardMaterial({ color: 0x8e8a83, roughness: .9 }), 512));
+  solid.push(...deck); if (deck.length) grp.add(...chunks(deck, new THREE.MeshStandardMaterial({ color: 0x8e8a83, roughness: .9 }), 512));
   // catenary masts and contact wire
   const mast = [], wire = [];
   for (const [x, z, nx, nz, y] of ST) { if (!w.inside(x, z, 8)) continue; const X = x + nx * 2.7, Z = z + nz * 2.7, ry = -Math.atan2(nz, nx); mast.push(new THREE.BoxGeometry(.2, 7.8, .2).translate(X, y + 3.7, Z), new THREE.BoxGeometry(2.9, .07, .07).rotateY(ry).translate(x + nx * 1.3, y + 6.3, z + nz * 1.3), new THREE.BoxGeometry(2.6, .05, .05).rotateZ(.32).rotateY(ry).translate(x + nx * 1.45, y + 6.75, z + nz * 1.45)); }
   w.rails.forEach(r => { const P = triples(r); let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (L < 60) return; for (let i = 0; i + 1 < P.length; i++) if (w.inside(P[i][0], P[i][1]) && w.inside(P[i + 1][0], P[i + 1][1])) for (const h of [5.6, 6.7]) wire.push(P[i][0], P[i][2] + h, P[i][1], P[i + 1][0], P[i + 1][2] + h, P[i + 1][1]); });
-  if (mast.length) grp.add(...chunks(mast, new THREE.MeshStandardMaterial({ color: 0x6d7a72, roughness: .7 }), 512));
+  solid.push(...mast); if (mast.length) grp.add(...chunks(mast, new THREE.MeshStandardMaterial({ color: 0x6d7a72, roughness: .7 }), 512));
   grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: 0x25211d })));
   // platforms with canopies
   const con = [], can = [], glass = [], boards = []; ter.plats.forEach(pl => {
@@ -155,7 +155,7 @@ export function railway(w, ter) {
       if (Math.round((s + L / 2) / 8) % 3 === 1) boards.push([m.x, y + 2.95, m.z, ry]); }
     for (const s of [-20, 12]) { const m = mid(s + 4); if (m && m.w > 3) { glass.push(new THREE.BoxGeometry(5, 2.3, .05).rotateY(ry).translate(m.x, y + 1.25, m.z)); can.push(tint(new THREE.BoxGeometry(4.6, .08, .5).rotateY(ry).translate(m.x, y + .48, m.z), 0x8a5a34)); } }
   });
-  grp.add(...chunks(con.concat(can).map(g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), 512));
+  solid.push(...con, ...can, ...glass); grp.add(...chunks(con.concat(can).map(g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), 512));
   if (glass.length) grp.add(new THREE.Mesh(mergeGeometries(glass), new THREE.MeshStandardMaterial({ color: 0xa9c4c4, transparent: true, opacity: .28, roughness: .05, depthWrite: false })));
   const bt = canvasTex(512, 128, (c, W, H) => { c.fillStyle = '#1f3f94'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = '600 86px "Helvetica Neue",Arial,sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('Uster', W / 2, H / 2 + 6); });
   const bg = boards.flatMap(([x, y, z, r]) => [0, Math.PI].map(k => new THREE.PlaneGeometry(2.4, .6).translate(0, 0, .04).rotateY(k + r).translate(x, y, z))); if (bg.length) grp.add(new THREE.Mesh(mergeGeometries(bg), new THREE.MeshStandardMaterial({ map: bt, emissiveMap: bt, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 })));

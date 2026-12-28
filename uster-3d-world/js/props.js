@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tint, pairs } from './town.js';
 import { Pool, stand } from './pool.js';
+import { ground } from './cars.js';
 import { U } from './materials.js';
 const B = (x, y, z, w, h, d, c) => tint(new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z), c);
 const C = (x, y, z, r0, r1, h, c, n = 10) => tint(new THREE.CylinderGeometry(r0, r1, h, n).toNonIndexed().translate(x, y, z), c);
@@ -29,11 +30,17 @@ export const PAINT = [0xc9ccce, 0xf0f0ee, 0x15171a, 0x3a3f45, 0x7d8388, 0x1e3a5f
 const paintMat = () => new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: .35, roughness: .38, clearcoat: 1, clearcoatRoughness: .08, side: THREE.DoubleSide });
 const detailMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .22, metalness: .1, side: THREE.DoubleSide });
 
+// solid parts of the furniture: kind (0 box, 1 cylinder), centre and half sizes seen from the thing; bins are loose, see cars.js
+const HARD = {
+  bench: [[0, 0, .23, 0, .24, .23, .9], [0, -.33, .73, 0, .04, .27, .9]], hydrant: [[1, 0, .4, 0, .15, .4, 0]], post: [[0, 0, .73, 0, .17, .73, .22]], bollard: [[1, 0, .45, 0, .07, .45, 0]], fountain: [[1, 0, .35, 0, .82, .35, 0], [1, -.5, .85, 0, .17, .85, 0]],
+  bikes: [[0, 0, .42, .06, .45, .42, 1.3]], bus: [[1, 0, 1.45, 0, .05, 1.45, 0], [0, -1.9, 1.2, 0, .04, 1.2, 1.6], [0, -1.15, 2.42, 0, .85, .05, 1.75], [0, -1.6, .24, 0, .2, .24, 1.1], [0, -.45, 1.2, -1.6, .04, 1.2, .04], [0, -.45, 1.2, 1.6, .04, 1.2, .04]],
+  plate: [[1, 0, 1.35, 0, .04, 1.35, 0]], lamp: [[1, 0, 3.1, 0, .09, 3.1, 0]]
+};
 const FAR = { lamp: 420, bus: 300 };                        // furniture is drawn up to 170 m unless listed here
 const box = new THREE.BoxGeometry(1, 1, 1); box.deleteAttribute('uv');
 export class Props {
-  constructor(ter, q) {
-    this.ter = ter; this.q = q; this.grp = new THREE.Group(); this.lamps = []; this.parked = []; this.things = new Map(); this.steps = -1;
+  constructor(ter, q, hard) {                            // hard: takes solid parts, see Physics.small
+    this.ter = ter; this.hard = hard; this.q = q; this.grp = new THREE.Group(); this.lamps = []; this.parked = []; this.bins = []; this.things = new Map(); this.steps = -1;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }), inst = (geo, k, lite) => {
       const far = (FAR[k] || 170) * q.things, part = (g, cast) => [{ geo: g, mat, cast }], levels = lite ? [{ to: 45 * q.things, parts: part(geo, true) }, { to: far, parts: part(lite) }] : [{ to: far, parts: part(geo, true) }]; this.things.set(k, new Pool(levels));
     };
@@ -63,20 +70,21 @@ export class Props {
     this.cars = this.carGeos.map(g => new Pool([{ to: q.cars[0], parts: [{ geo: g.paint, mat: pm, cast: true, tint: true }, { geo: g.detail, mat: dm }] }, { to: q.cars[1], parts: [{ geo: g.far, mat: fm, tint: true }] }]));
     this.pools = [...this.things.values(), this.boxes, ...this.cars]; this.grp.add(...this.pools.map(p => p.grp), this.glow.grp);
   }
-  place(k, list) { const m = new Float32Array(list.length * 16); list.forEach(([x, y, z, a], i) => stand(m, i, x, y, z, -a)); this.things.get(k).add(m); if (k === 'lamp') this.glow.add(m); }
-  add(P, boxes) {                                        // furniture and cars of one map piece; returns the line segments that block the way
-    const { ter } = this, solids = [], L = k => (P[k] || []).map(o => [o[0] / 100, o[1] / 100, o[2] / 1000]);                                          // x axis points to the street
+  place(k, list) { const m = new Float32Array(list.length * 16); list.forEach(([x, y, z, a], i) => stand(m, i, x, y, z, -a)); const pool = this.things.get(k), n = pool.add(m); if (k === 'lamp') this.glow.add(m); this.solid(k, list);
+    if (k === 'bin') list.forEach(([x, y, z, a], i) => this.bins.push({ bin: true, x, y, z, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a), hide: () => { pool.hide(n + i); this.stale = true; } }));
+  }
+  solid(k, list) { for (const [x, y, z, a] of list) for (const [t, u, v, w, ...size] of HARD[k] || []) { const c = Math.cos(a), s = Math.sin(a); this.hard(t, x + u * c - w * s, y + v, z + u * s + w * c, -a, ...size); } }
+  add(P, boxes) {                                        // furniture and cars of one map piece
+    const { ter } = this, L = k => (P[k] || []).map(o => [o[0] / 100, o[1] / 100, o[2] / 1000]);                                          // x axis points to the street
     for (const k of this.things.keys()) this.place(k, L(k).map(([x, z, a]) => [x, ter.walk(x, z), z, a])); this.boxes.add(boxes.m, boxes.c);
     this.lamps.push(...L('lamp').map(([x, z, a]) => new THREE.Vector3(x + Math.cos(a), ter.h(x, z) + 5.9, z + Math.sin(a))));
     const M = [], K = []; for (const [k, wd, h, c] of [['hedge', .8, 1.5, 0x2f4420], ['fence', .06, 1.3, 0x77705f]]) { const col = new THREE.Color(c).toArray(); for (const l of P[k] || []) { const p = pairs(l); for (let i = 0; i + 1 < p.length; i++) {
       const [a, b] = [p[i], p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 3), turn = -Math.atan2(b[1] - a[1], b[0] - a[0]); if (len < .2) continue;
-      for (let q = 0; q < n; q++) { const t = (q + .5) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, m = []; stand({ set: v => m.push(...v) }, 0, x, ter.h(x, z) + h / 2 - .1, z, turn, len / n + .05, h, wd); M.push(...m); K.push(...col); }
-      solids.push([...a, ...b, Math.max(ter.h(...a), ter.h(...b)) + h]);
+      for (let q = 0; q < n; q++) { const t = (q + .5) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, m = []; stand({ set: v => m.push(...v) }, 0, x, ter.h(x, z) + h / 2 - .1, z, turn, len / n + .05, h, wd); M.push(...m); K.push(...col); this.hard(0, x, ter.h(x, z) + h / 2 - .1, z, turn, len / n / 2 + .03, h / 2, wd / 2); }
     } } } this.boxes.add(Float32Array.from(M), Float32Array.from(K));
     // parked cars are kept as records so that the player can take one
-    const n0 = this.parked.length, kinds = [[], [], []]; L('car').forEach((o, j) => { const i = j + n0, c = { x: o[0], z: o[1], a: o[2] + (i % 3 === 0 ? Math.PI : 0), k: (i * 7) % 3, c: PAINT[(i * 5 + (i / 7 | 0)) % PAINT.length], y: ter.h(o[0], o[1]) }; kinds[c.k].push(c); this.parked.push(c); });
-    kinds.forEach((list, k) => { const m = new Float32Array(list.length * 16), col = new Float32Array(list.length * 3), pool = this.cars[k]; list.forEach((c, i) => { stand(m, i, c.x, c.y, c.z, -c.a); new THREE.Color(c.c).toArray(col, i * 3); }); const n = pool.add(m, col); list.forEach((c, i) => { c.hide = () => { pool.hide(n + i); this.stale = true; }; }); });
-    return solids;
+    const n0 = this.parked.length, kinds = [[], [], []]; L('car').forEach((o, j) => { const i = j + n0, c = { x: o[0], z: o[1], a: o[2] + (i % 3 === 0 ? Math.PI : 0), k: (i * 7) % 3, c: PAINT[(i * 5 + (i / 7 | 0)) % PAINT.length], q: new THREE.Quaternion() }; c.y = ground(ter, c.x, c.z, c.a, c.q); kinds[c.k].push(c); this.parked.push(c); });
+    kinds.forEach((list, k) => { const m = new Float32Array(list.length * 16), col = new Float32Array(list.length * 3), pool = this.cars[k]; const M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1); list.forEach((c, i) => { M.compose(c, c.q, one).toArray(m, i * 16); new THREE.Color(c.c).toArray(col, i * 3); }); const n = pool.add(m, col); list.forEach((c, i) => { c.hide = () => { pool.hide(n + i); this.stale = true; }; }); });
   }
   update(view, refill) {
     const night = U.night.value > .04; if (refill || this.stale) for (const p of this.pools) p.fill(view); if (refill || night !== this.night) { if (night) this.glow.fill(view); this.glow.grp.visible = night; } this.night = night; this.stale = false;

@@ -75,3 +75,14 @@
 ## Checks
 - `tools/check.cjs` has new groups: load limits for each mode at 14 places by day and night, modes and crashes, frame rate control on made-up devices, day to night without new shaders, benchmark.
 - Still not measured: frame rate on real devices. The view from above in Fallback has 466 000 triangles and 133 draw calls, more than its limit for the 14 places. This matters for the helicopter.
+
+## Phase 3: physics (28.12.2026)
+
+Engine: Rapier 0.21.0, the compat build with the WebAssembly inside the script, 1,65 MB compressed.
+
+Traps found so far:
+- A step of length 0 makes new shapes visible to rays, but if three or more bodies are removed right after it, the next step stops with `unreachable`. After that the engine is dead. A step of 1 ms works. Found by leaving out one thing after the other.
+- A new body has no mass before its first step unless `recomputeMassPropertiesFromColliders` is called. The wheel forces are then divided by zero and everything becomes NaN.
+- Every new body wakes up in its first step, even with `setSleeping(true)`. Parked cars are therefore put back and sent to sleep after that step.
+- Adding or removing a shape that touches a sleeping body wakes it. Trees and hedges are loaded farther out than parked cars for that reason.
+- 28 000 small shapes cost 3 ms per step even when nothing moves, so they exist only near the player.

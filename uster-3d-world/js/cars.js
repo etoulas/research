@@ -1,0 +1,74 @@
+// Cars and bins that can be pushed: bodies near the player, crash sparks. Traffic on its route is in actors.js, driving in car.js.
+import * as THREE from 'three';
+import { IS, Mover } from './physics.js';
+
+export const SIZE = [[3.95, 1.74, 1.45, .8], [4.6, 1.8, 1.45, .8], [4.45, 1.86, 1.64, .92]];      // length, width, height, height of the bonnet, as in props.js
+const NEAR = 40, FAR = 64,
+   MASS = 1300, MIDDLE = .42, UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3(), v = new THREE.Vector3(), e = new THREE.Euler();
+
+export function ground(ter, x, z, a, q) {                    // a car's height and tilt on the terrain, heading a
+  const C = Math.cos(a), S = Math.sin(a), f = ter.h(x + C * 1.3, z + S * 1.3), r = ter.h(x - C * 1.3, z - S * 1.3), l = ter.h(x + S, z - C), k = ter.h(x - S, z + C);
+  q.setFromEuler(e.set(Math.atan2(l - k, 2), -a, Math.atan2(f - r, 2.6), 'YXZ')); return (f + r) / 2;
+}
+export const heading = q => { v.set(1, 0, 0).applyQuaternion(q); return Math.atan2(v.z, v.x); }, upright = q => v.copy(UP).applyQuaternion(q).y;
+
+export function touching(a, b, L, W, l, w) {                 // do two rectangles on the map overlap? a and b: x, z and heading a, then length and width of each
+    const dx = b.x - a.x, dz = b.z - a.z; if (Math.hypot(dx, dz) > (L + W + l + w) / 2) return false; const D = Math.abs(Math.cos((b.a || 0) - (a.a || 0))), E = Math.abs(Math.sin((b.a || 0) - (a.a || 0))), C = Math.cos(a.a || 0), S = Math.sin(a.a || 0), c = Math.cos(b.a || 0), s = Math.sin(b.a || 0);
+    return Math.abs(dx * C + dz * S) < (L + l * D + w * E) / 2 && Math.abs(-dx * S + dz * C) < (W + l * E + w * D) / 2 && Math.abs(dx * c + dz * s) < (l + L * D + W * E) / 2 && Math.abs(-dx * s + dz * c) < (w + L * E + W * D) / 2;
+}
+
+export class Cars {
+  constructor(game) {
+    this.game = game; this.phys = game.phys; this.live = new Set(); this.used = []; this.bins = []; this.movers = [];      // live: with a body now, used and bins: moved from their first place, drawn one by one
+    const n = 48, g = new THREE.BufferGeometry(); this.sp = { p: new Float32Array(n * 3).fill(-999), v: Array.from({ length: n }, () => new THREE.Vector3()), t: 0, i: 0 };
+    g.setAttribute('position', new THREE.BufferAttribute(this.sp.p, 3).setUsage(THREE.DynamicDrawUsage)); this.sparks = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc46b, size: .06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.sparks.frustumCulled = false; this.sparks.visible = false;
+  }
+  body(k, p, q, is) {                                        // body of a car, its origin on the ground in the middle; the four balls stand in for the wheels while nobody drives
+    const { R, world } = this.phys, C = R.ColliderDesc, [L, W, h, b] = SIZE[k], f = L / 2, w = W / 2, D = R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setAdditionalMassProperties(MASS, { x: 0, y: MIDDLE, z: 0 }, { x: 560, y: 2200, z: 2060 }, { x: 0, y: 0, z: 0, w: 1 }).setAngularDamping(.25).setLinearDamping(.05), B = world.createRigidBody(D);
+    const cab = []; for (const [x, y, z] of [[-f + .2, b, .88], [f * .5, b, .88], [-f + .6, h, .7], [f * .1, h, .7]]) cab.push(x, y - .02, z * w, x, y - .02, -z * w);
+    for (const d of [C.cuboid(f - .06, (b - .28) / 2, w - .04).setTranslation(0, (b + .28) / 2, 0), C.convexHull(Float32Array.from(cab))]) world.createCollider(d.setDensity(0).setFriction(.35).setRestitution(.12).setCollisionGroups(IS[is]), B);
+    B.wheels = [-1, 1].flatMap(x => [-1, 1].map(z => world.createCollider(C.ball(.32).setTranslation(x * f * .62, .32, z * (w - .12)).setDensity(0).setFriction(.75).setCollisionGroups(IS[is]), B))); B.recomputeMassPropertiesFromColliders(); return B;                  // without this it has no mass before its first step
+  }
+  is(B, kind) { for (let i = 0; i < B.numColliders(); i++) B.collider(i).setCollisionGroups(IS[kind]); }
+  spawn(c) {
+    const { R, world } = this.phys; if (c.body) return; c.m ||= new Mover(); c.m.set(c, c.q);
+    if (c.bin) { c.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, c.y, c.z).setRotation(c.q).setAngularDamping(.6)); world.createCollider(R.ColliderDesc.cylinder(.53, .22).setTranslation(0, .53, 0).setMass(22).setFriction(.6).setCollisionGroups(IS.loose), c.body); }
+    else { c.body = this.body(c.k, c, c.q, c.o ? 'active' : 'parked'); }
+    this.live.add(c); this.hold(c);
+  }
+  // What stands still is fixed, because the engine wakes new bodies and their neighbours, and many cars stand partly in a tree or hedge in the source data. It becomes movable when something is about to touch it.
+  hold(c) { c.still = true; c.body.setBodyType(this.phys.R.RigidBodyType.Fixed, false); this.is(c.body, 'parked'); }
+  loosen(c) { if (!c.still) return; c.still = false; c.body.setBodyType(this.phys.R.RigidBodyType.Dynamic, true); this.is(c.body, c.bin ? 'loose' : 'active'); }
+  stir(h) {                                                   // once per step, before it
+    const { p, traffic, trains } = this.game, M = this.movers; M.length = 0; const add = (o, B, L, W) => { const v = B.linvel(); if (v.x || v.y || v.z) M.push({ x: o.x, z: o.z, y: o.y, a: o.a, L, W, r: .12 + Math.hypot(v.x, v.z) * h * 2 }); };
+    for (const c of this.live) if (!c.still) add(c, c.body, c.bin ? .5 : SIZE[c.k][0], c.bin ? .5 : SIZE[c.k][1]); for (const c of traffic.c) if (c.body && c.e && c.hit != null) add({ x: c.x, z: c.z, y: c.body.translation().y, a: c.a }, c.body, ...SIZE[c.k]); trains.movers(M, h);
+    for (const c of this.live) if (c.still) { const L = c.bin ? .5 : SIZE[c.k][0], W = c.bin ? .5 : SIZE[c.k][1]; if (M.some(m => Math.abs(m.y - c.y) < 4 && touching(m, c, m.L + 2 * m.r, m.W + 2 * m.r, L, W)) || (c.bin && !p.car && Math.hypot(c.x - p.pos.x, c.z - p.pos.z) < .75 && p.pos.y < c.y + .8)) this.loosen(c); }
+  }
+  drop(c) { this.phys.world.removeRigidBody(c.body); c.body = null; this.live.delete(c); }
+  near({ x, z }) {                                            // bodies for what stands around the player
+    const { p, props } = this.game; for (const c of this.live) if (c !== p.car && Math.hypot(c.x - x, c.z - z) > FAR) this.drop(c);
+    for (const l of [props.parked, props.bins]) for (const c of l) if (!c.body && Math.abs(c.x - x) < NEAR && Math.hypot(c.x - x, c.z - z) < NEAR) this.spawn(c);
+  }
+  move(c) {                                                   // from now on drawn on its own
+    if (c.o) return; c.hide(); c.o = new THREE.Object3D(); if (c.bin) { this.bins.push(c); return; } c.gone = false; c.col = new THREE.Color(c.c).toArray(); this.used.push(c);
+  }
+  after() {                                                   // once per step: where is everything now
+    for (const c of this.live) {
+      if (c.still) continue; const B = c.body, t = B.translation(), q = B.rotation(); c.m.next(t, q); if (B.isSleeping() && c !== this.game.p.car) { c.m.next(t, q); this.hold(c); continue; }
+      if (!c.o) { if (Math.hypot(t.x - c.x, t.y - c.y, t.z - c.z) < .04 && c.q.angleTo(c.m.q1) < .03) continue; this.move(c); }
+      c.x = t.x; c.y = t.y; c.z = t.z; c.q.copy(q); if (!c.bin) c.a = heading(c.q); if (t.y < this.game.ter.h(t.x, t.z) - 2) this.right(c);
+    }
+  }
+  right(c, B = c.body) {                                      // put back on its wheels where it is
+    const q = new THREE.Quaternion(), { x, z } = B.translation(), a = heading(q.copy(B.rotation())), y = Math.max(ground(this.game.ter, x, z, a, q), B.translation().y - .9); B.setTranslation({ x, y: y + .25, z }, true); B.setRotation(q, true); B.setLinvel(ZERO, true); B.setAngvel(ZERO, true);
+  }
+  show(a, view, bins) {                                       // bins: their pool
+    for (const c of this.used) if (c.body) c.m.show(c.o, a); if (this.bins.length) { bins.begin(); for (const c of this.bins) { if (c.body) c.m.show(c.o, a); const { x, z } = c.o.position, d = Math.hypot(x - view.x, z - view.z); if (d < bins.keep || view.sees(x, z, 2)) { c.o.updateMatrix(); bins.move(c.o.matrix, [1, 1, 1], d); } } bins.flush(); }
+  }
+  spark(x, y, z, n, vx, vz) {                                 // n sparks that fly on in the direction of travel
+    const s = this.sp; for (let k = 0; k < n; k++) { const i = s.i++ % s.v.length; s.p.set([x, y, z], i * 3); s.v[i].set(vx * .4 + (Math.random() - .5) * 6, 1 + Math.random() * 3.5, vz * .4 + (Math.random() - .5) * 6); } s.t = .7; this.sparks.visible = true;
+  }
+  fly(dt) {
+    const s = this.sp; if (s.t <= 0) return; s.t -= dt; this.sparks.material.opacity = Math.max(0, s.t / .7); this.sparks.visible = s.t > 0; s.v.forEach((u, i) => { u.y -= 9.81 * dt; s.p[i * 3] += u.x * dt; s.p[i * 3 + 1] += u.y * dt; s.p[i * 3 + 2] += u.z * dt; }); this.sparks.geometry.attributes.position.needsUpdate = true;
+  }
+}
