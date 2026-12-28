@@ -45,3 +45,33 @@
 - `tools/check.cjs`: all pieces load; ground meshes match the height grid; streaming after 7 jumps across the map; 33 600 running and jumping steps and 12 600 driving steps without crossing a wall; cars overlap in fewer than 0,1 % of samples; phone layout without compressed textures; one simulation step takes 0,14 ms.
 - Start view: 427 draw calls and 2,1 million triangles, other places 1,3 to 1,8 million. The first version had 1,4 to 2,5 million on a smaller map.
 - Not measured: frame rate on a real graphics card.
+
+# Phase 2: performance and device modes (28.12.2026)
+
+## Where the load came from
+- Station square, 2,0 million triangles: furniture and cars 533 000, balconies and walls 393 000, grass 380 000, 46 people 231 000 (5 000 each with shadow), terrain 210 000. The shadow map was 606 000 of them, redrawn every frame.
+- Two label pictures took about 80 MB. One tightly packed single-channel picture for all shop signs and street names does the same job; colours are vertex attributes.
+- In the software renderer the ground shader was 60 % of the drawing time. Filtering cost the most: 8 samples per lookup for noise and masks. 2 for noise and 1 for masks look the same, because the edges are blurred evenly anyway.
+
+- Result at 1280 x 720 in the software renderer: Laptop mode takes 1,06 to 1,49 s per picture instead of 1,74 to 1,85 s, Phone Pro 0,81 to 1,20 s. Only the ratio means something; real graphics chips behave differently.
+
+## Things learned
+- three.js draws shadow maps with an unused colour picture and 32-bit depth, 8 bytes per pixel. A prepared target with one 8-bit channel and 16-bit depth needs 3.
+- The second directional light has no brightness. It only exists so that three.js keeps a wide shadow map for it; the light shader is patched to blend from the near map to the wide one.
+- Moving or view-dependent things must stay out of the wide map, or their shadow freezes in place.
+- Changing the number of lights rebuilds every shader. Getting into a car did that, because each car brought its own headlight. Now one headlight is shared and exists at night only, and the other half of the day is compiled in the background.
+- An instanced mesh without colours uses a different shader than one with colours. Buffers are therefore created at the start, even if nothing is near yet.
+- Tree pictures looked up to 3 times brighter than the models by day and equal at night: models shade themselves, pictures do not. Direct light on pictures is now reduced, more at the bottom.
+- Crash detection: a visible page leaves a mark in local storage and holds a web lock. Closing, reloading and hiding remove the mark. If the mark is there and nobody holds the lock, the last visit crashed. Tested with a real renderer crash (`chrome://crash`).
+- Below the screen's rate, frame times say nothing about headroom. The governor therefore tries a better level after 8 s and doubles that time whenever it was too much. If nothing helps (30 fps in low power mode) it returns to the full picture.
+
+## The 10 % of walls that were more than 1,8 m off
+- My first guess, party walls between houses, was wrong (5 of 2 161 walls).
+- 1 270 of the 2 161 lie entirely below ground: basements in the 3D models. The check counted them, nobody can see them. It now skips them.
+- 251 belong to buildings that are not in the cadastral survey (40 buildings, for example at 916, -950). Not checked which source is right.
+- 640 are left, 608 of them inside the outline. For 437 the laser surface shows a step of more than 1,5 m, so they are setbacks. 171 show no step; those walls are inside the building under one roof. 32 lie outside.
+- Conclusion: nothing to fix in the map data.
+
+## Checks
+- `tools/check.cjs` has new groups: load limits for each mode at 14 places by day and night, modes and crashes, frame rate control on made-up devices, day to night without new shaders, benchmark.
+- Still not measured: frame rate on real devices. The view from above in Fallback has 466 000 triangles and 133 draw calls, more than its limit for the 14 places. This matters for the helicopter.

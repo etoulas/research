@@ -1,5 +1,5 @@
 // Screenshots: node tools/shots.cjs OUTDIR THREE_DIR name:x,z,lookX,lookZ,hour[,eye,pitch] ... or name:SPOT_INDEX
-// Q=low takes the reduced version, TITLE=1 adds the title screen, EVAL=... runs a script in the page and prints its result.
+// Q=high, laptop, phone or fallback picks the mode (laptop if not given), TITLE=1 adds the title screen, EVAL=... runs a script in the page and prints its result.
 const [out, three, ...shots] = process.argv.slice(2);
 (async () => {
   const { pg, errors, ms, close } = await require('./page.cjs')(three, process.env.Q); console.log('loaded', ms, 'ms', await pg.textContent('#go'));
