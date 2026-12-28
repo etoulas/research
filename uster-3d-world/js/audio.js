@@ -26,6 +26,7 @@ export class Sound {
     F.frequency.setValueAtTime(700, t); F.frequency.linearRampToValueAtTime(1900, t + .3); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.22 * k, t + .04); g.gain.exponentialRampToValueAtTime(.001, t + .36); o.connect(F).connect(g).connect(ac.destination); o.start(); o.stop(t + .4);
   }
   rotor(vol, rate) { if (!this.rot) return; const t = this.ac.currentTime; this.rot.gain.setTargetAtTime(vol * .6, t, .06); this.beat.frequency.setTargetAtTime(3 + 10 * rate, t, .1); this.whine.frequency.setTargetAtTime(150 + 550 * rate, t, .1); }      // loudness and speed, both 0 to 1
+  flap() { this.burst('lowpass', 900, .4, .5, .8); this.burst('bandpass', 300, .5, .3, .5); }                                        // the canopy opens
   wind(v) { this.air?.gain.setTargetAtTime(Math.min(.5, v), this.ac.currentTime, .1); }
   engine(v) {                                                                  // speed in m/s, or null for off
     if (!this.vol) return; if (v === null) { this.vol.gain.value = 0; return; }

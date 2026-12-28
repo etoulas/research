@@ -2,7 +2,7 @@
 import { MathUtils } from 'three';
 import { pairs } from './town.js';
 
-const $ = s => document.querySelector(s), CELL = 40, WIND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], key = (x, z) => x * 4096 + z;
+const $ = s => document.querySelector(s), CELL = 40, WIND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], key = (x, z) => x * 4096 + z, turn = d => d - Math.round(d / 6.2832) * 6.2832;
 
 class Streets {                                                                // which street is this? segments in 40 m cells
   constructor(w) {
@@ -31,11 +31,11 @@ export class Hud {
     const x = Math.sin(a) * 160, y = -Math.cos(a) * 160; c.font = '800 26px Archivo,Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.strokeText('N', x, y); c.fillText('N', x, y);
   }
   text() {
-    const { p, w, touch, drive, walk, fly, helis, back } = this.game, o = p.heli, near = !p.car && !o && helis.pick(), { x, z, y } = p.pos, n = this.streets.near(x, z, 45); this.street.textContent = n < 0 ? 'Uster' : w.names[n];
+    const { p, w, touch, drive, walk, fly, helis, back } = this.game, o = p.heli, fall = p.chute, near = !p.car && !o && !fall && helis.pick(), { x, z, y } = p.pos, n = this.streets.near(x, z, 45); this.street.textContent = n < 0 ? 'Uster' : w.names[n];
     let sign = '', d0 = 46; for (const s of w.signs) { const d = Math.hypot(s[0] / 100 - x, s[1] / 100 - z); if (d < d0) { d0 = d; sign = s[5]; } }
     this.quarter.textContent = sign || `${Math.round(w.origin.h + y)} m above sea level`;
-    this.tip.textContent = o ? (!fly.landed ? '' : touch ? 'Hold Up to take off' : 'Space to take off, E to get out') : near ? (touch ? 'Tap Fly to get in' : 'E to fly') : p.car ? (p.v === 0 && !touch ? 'E to get out' : '') : drive.pick() ? (touch ? 'Tap Car to get in' : 'E to get in') : back && !touch ? 'Click to look around' : p.pos.y - this.game.ter.walk(x, z) < 1 && walk.facing ? (touch ? 'Hold Jump to climb' : 'Hold Space to climb') : '';
-    this.speed.innerHTML = p.car || o ? `${Math.round(Math.abs(p.v) * 3.6)} <small>km/h</small>${o ? `<div>${Math.max(0, Math.round(helis.high(o)))} m above ground, ${Math.round(w.origin.h + o.y)} m a.s.l., ${WIND[Math.round(o.a / Math.PI * 4 + 10) % 8]}</div>` : ''}` : '';
-    this.up.textContent = o ? 'Up' : 'Jump'; this.down.hidden = !o; this.go.textContent = o ? 'Out' : near ? 'Fly' : 'Car';
+    this.tip.textContent = fall || walk.falling ? (fall?.used ? '' : touch ? 'Tap Open for the parachute' : 'Space opens the parachute') : o ? (!fly.landed ? '' : touch ? 'Hold Up to take off' : 'Space to take off, E to get out') : near ? (touch ? 'Tap Fly to get in' : 'E to fly') : p.car ? (p.v === 0 && !touch ? 'E to get out' : '') : drive.pick() ? (touch ? 'Tap Car to get in' : 'E to get in') : back && !touch ? 'Click to look around' : p.pos.y - this.game.ter.walk(x, z) < 1 && walk.facing ? (touch ? 'Hold Jump to climb' : 'Hold Space to climb') : '';
+    this.speed.innerHTML = p.car || o || fall ? `${Math.round(Math.abs(p.v) * 3.6)} <small>km/h</small>${o || fall ? `<div>${Math.max(0, Math.round(y - this.game.ter.h(x, z)))} m above ground, ${Math.round(w.origin.h + y)} m a.s.l., ${WIND[Math.round(turn((o || fall).a) / Math.PI * 4 + 10) % 8]}</div>` : ''}` : '';
+    this.up.textContent = o ? 'Up' : fall || walk.falling ? 'Open' : 'Jump'; this.up.hidden = !!fall?.used; this.down.hidden = !o; this.go.hidden = !!fall; this.go.textContent = o ? 'Out' : near ? 'Fly' : 'Car';
   }
 }

@@ -1,6 +1,7 @@
 // On foot: walking, jumping, standing on anything solid, climbing. A mode has enter, step (60 times a second), update (every picture) and leave.
 import * as THREE from 'three';
 import { IS, Mover, SOLID, seek } from './physics.js';
+import { FEEL as DEEP } from './chute.js';
 
 // How it feels: speeds in m/s, sizes in m
 const FEEL = { walk: 2.6, run: 6.8, jump: 4, climb: 2.4, side: 1.7, pull: 3.2, reach: .6, step: .35, slope: 54 };
@@ -14,10 +15,16 @@ export class Walk {
   }
   enter(x, z, y = this.game.ter.walk(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; }
   leave() { this.grip = this.path = null; }
-  jump() { const { p } = this.game; if (p.ground && !this.path) { p.vy = FEEL.jump; p.ground = false; this.since = 0; } }
+  jump() {                                                     // in a deep fall it opens the parachute, unless there is a wall to hold on to
+    const { game } = this, { p } = game; if (this.path) return; if (p.ground) { p.vy = FEEL.jump; p.ground = false; this.since = 0; } else if (this.falling && !this.wall(-Math.sin(p.yaw), -Math.cos(p.yaw)).some(Boolean)) this.dive(true);
+  }
+  get falling() { const { p } = this.game, { c } = this; return !p.ground && !this.grip && !this.path && p.vy < -1 && this.deep(c) > DEEP.deep; }      // deep enough for the parachute
+  deep(c) { const r = this.phys.ray(c.x, c.y, c.z, 0, -1, 0, 900, SOLID); return r ? r.t - MID : 0; }
+  dive(open) { const { game, c, vel, drift: r } = this; game.use(game.chute, c.x, c.y - MID, c.z, this.want.set(vel.x + r.x, game.p.vy, vel.z + r.z), open); }
 
   step(h) {
     const { p, input } = this.game, { c } = this; this.since = (this.since || 0) + h; if ((this.t -= h) < 0) { this.t = .5; this.rescue(); }
+    if (p.vy < -14 && !this.path && this.deep(c) > DEEP.open + 4) return this.dive(false);      // very deep: goes on as a jump from the air
     if (this.path) this.swing(h); else if (!(input.down('Space') && !p.ground && this.climb(h))) { this.grip = null; this.go(h); }
     this.m.next(c);
   }
