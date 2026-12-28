@@ -50,7 +50,7 @@ async function boot() {
   await progress('Hanging the shop signs', .45); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);
-  const solid = new Outlines(ter, phys), view = new View(); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const cars = game.cars = new Cars(game); trains.solid(phys); scene.add(cars.sparks); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
+  const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const cars = game.cars = new Cars(game); trains.solid(phys); scene.add(cars.sparks); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
 
   // ---- ways of moving
   const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game); let mode = walk;
@@ -88,9 +88,10 @@ async function boot() {
   const tick = (now, fixed) => {
     const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
     advance(dt); if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
-    world.update(p.pos); ter.update(p.pos); const refill = view.update(cam), night = U.night.value;
-    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = cam.position.y - p.pos.y < 40; }
-    lights.update(dt); sky.follow(p.pos, p.yaw, view.steps); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
+    const c = cam.position, high = Math.max(0, c.y - ter.h(c.x, c.z) - 4), up = Math.max(0, p.pos.y - ter.h(p.pos.x, p.pos.z)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
+    world.update(mode.ahead?.() || p.pos); world.rise(high, far / 1.1); ter.update(p.pos, false, high, far / 1.1); const refill = view.update(cam), night = U.night.value;
+    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
+    lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
   };
 
   const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); hour(at?.h ?? +(Q.get('t') || 10.5));

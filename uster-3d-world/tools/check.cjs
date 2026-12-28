@@ -2,6 +2,8 @@
 const open = require('./page.cjs'), [three, ...pick] = process.argv.slice(2);
 const budget = async ([calls, tris, mem]) => {                                   // draw calls, thousand triangles and MB at every place, also on frames that redraw the wide shadow
   const u = uster, i = u.r.info.render, c = [], t = []; await u.world.settle(); u.start(); u.r.setPixelRatio(1); u.r.setSize(64, 36, false); for (const s of u.spots) { u.go(s); await u.world.settle(); for (const h of [11, 22]) { u.hour(h); u.tick(0, .03); u.sky.steps = -1; u.tick(0, .03); c.push(i.calls); t.push(Math.round(i.triangles / 1e3)); } }
+  let at; const { p, cam, ter } = u; u.hour(11); u.game.use({ enter() { }, leave() { }, update() { const [x, z, h, yaw, pitch] = at; p.pos.set(x, ter.h(x, z) + h, z); p.yaw = yaw; cam.position.copy(p.pos); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld(); } });      // from the air, ahead and straight down
+  for (const [x, z] of [[0, 100], [900, -900]]) for (const h of [60, 150, 300, 600]) for (const pitch of [-.3, -1.5]) { at = [x, z, h, x ? .8 : 2.4, pitch]; u.tick(0, .03); await u.world.settle(); u.sky.steps = -1; u.tick(0, .03); c.push(i.calls); t.push(Math.round(i.triangles / 1e3)); }
   const m = Math.round(u.usage().total), C = Math.max(...c), T = Math.max(...t); return [[`at most ${calls} draw calls`, C <= calls, C], [`at most ${tris} 000 triangles`, T <= tris, T + ' 000'], [`at most ${mem} MB of textures and shapes`, m <= mem, m]];
 };
 const G = {

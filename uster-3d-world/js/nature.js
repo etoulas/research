@@ -46,12 +46,16 @@ export class Trees {                                      // near ones as models
     this.at = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4); this.kind = new THREE.InstancedBufferAttribute(new Uint8Array(total * 4), 4, true); g.setAttribute('aT', this.at); g.setAttribute('aC', this.kind);
     this.u = { uAt: { value: new THREE.Vector3(1e9, 0, R) } }; const m = new THREE.MeshStandardMaterial({ map: pictures(renderer, shapes), alphaTest: .35, side: THREE.DoubleSide, roughness: 1 });
     m.onBeforeCompile = s => {                            // aT: place and scale, aC: tint and kind; trees nearer than uAt.z are left out, they are drawn as models
-      Object.assign(s.uniforms, this.u); s.vertexShader = 'attribute vec4 aT,aC;uniform vec3 uAt;varying vec3 vT;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-    float k=floor(aC.a*255.+.5);vMapUv=vec2((uv.x+k)*.25,uv.y);vT=aC.rgb;vec2 sz=k<.5?vec2(${SIZE[0]}.):k<1.5?vec2(${SIZE[1]}.):vec2(${SIZE[2]}.);
-    float r=mod(aT.x*7.3+aT.z*3.1,6.2832),cr=cos(r),sr=sin(r);vec3 q=position*sz.xyx;q=vec3(cr*q.x+sr*q.z,q.y,cr*q.z-sr*q.x);`)
+      Object.assign(s.uniforms, this.u); s.vertexShader = 'attribute vec4 aT,aC;uniform vec3 uAt;varying vec3 vT;varying float vH;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+    float k=floor(aC.a*255.+.5);vT=aC.rgb;vec2 sz=k<.5?vec2(${SIZE[0]}.):k<1.5?vec2(${SIZE[1]}.):vec2(${SIZE[2]}.);
+    float r=mod(aT.x*7.3+aT.z*3.1,6.2832),cr=cos(r),sr=sin(r);vec3 q=position*sz.xyx,e=cameraPosition-aT.xyz;
+    float up=smoothstep(.3,.75,e.y/length(e)),top=0.;vH=uv.y;      // up: 0 seen from the side, 1 from above
+    if(up>0.){if(abs(position.x)<.01){float a=up*1.5708,f=(uv.y-.5)*mix(sz.y,sz.x,up);q=vec3(f*sin(a),mix(.5,.62,up)*sz.y+f*cos(a),q.z);if(up>.35){top=1.;vH=.85;}}      // one card lies down and shows the crown,
+    else{vec2 g=normalize(vec2(-e.z,e.x)+1e-4),w=vec2(cr*g.x-sr*g.y,cr*g.y+sr*g.x);w=normalize(mix(vec2(1.,0.),w*sign(w.x+1e-5),up));q=vec3(w.x*q.x,q.y,w.y*q.x);}}      // the other one turns to the camera
+    vMapUv=vec2((uv.x+k)*.25,(uv.y+top)*.5);q=vec3(cr*q.x+sr*q.z,q.y,cr*q.z-sr*q.x);`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(q.x,2.5,q.z));').replace('#include <begin_vertex>', 'vec3 transformed=q*aT.w*step(uAt.z,distance(aT.xz,uAt.xy))+aT.xyz;');
-      s.fragmentShader = 'varying vec3 vT;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vT;').replace('#include <normal_fragment_begin>', flat)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat own=mix(.12,.55,vMapUv.y);reflectedLight.directDiffuse*=own;reflectedLight.directSpecular*=own;reflectedLight.indirectDiffuse*=.75+.3*vMapUv.y;reflectedLight.indirectSpecular*=.7;');      // the models shade themselves, below more than above
+      s.fragmentShader = 'varying vec3 vT;varying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vT;').replace('#include <normal_fragment_begin>', flat)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat own=mix(.12,.55,vH);reflectedLight.directDiffuse*=own;reflectedLight.directSpecular*=own;reflectedLight.indirectDiffuse*=.75+.3*vH;reflectedLight.indirectSpecular*=.7;');      // the models shade themselves, below more than above
     };
     this.far = new THREE.Mesh(g, m); this.far.frustumCulled = false; this.grp.add(this.far, ...this.near.map(p => p.grp));
   }
@@ -63,13 +67,14 @@ export class Trees {                                      // near ones as models
     }
     for (const a of [this.at, this.kind]) { a.addUpdateRange(this.count * 4, q.length); a.needsUpdate = true; } this.count += n; this.far.geometry.instanceCount = this.count; this.near.forEach((p, k) => p.add(Float32Array.from(M[k]), Float32Array.from(C[k])));
   }
-  update(view, refill) { if (!refill) return; for (const p of this.near) { p.levels[0].to = this.R; p.fill(view); } this.u.uAt.value.set(view.x, view.z, this.R); }
+  update(view, refill) { if (!refill) return; for (const p of this.near) { p.levels[0].to = this.R; p.fill(view); } this.u.uAt.value.set(view.x, view.z, Math.sqrt(Math.max(0, this.R ** 2 - view.h ** 2))); }
 }
-function pictures(r, shapes) {                            // one picture per kind, side by side
-  const rt = new THREE.WebGLRenderTarget(1024, 256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace }), tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x3a4a20, 0); rt.scissorTest = true;
+function pictures(r, shapes) {                            // two pictures per kind: from the side below, from above on top of it
+  const rt = new THREE.WebGLRenderTarget(1024, 512, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace }), tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x3a4a20, 0); rt.scissorTest = true;
   shapes.forEach(({ geo, map, bark }, k) => {
     const [W, H] = SIZE[k], s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, -30, 30); rt.viewport.set(k * 256, 0, 256, 256); rt.scissor.set(k * 256, 0, 256, 256);
     s.add(new THREE.Mesh(geo.leaf, new THREE.MeshBasicMaterial({ map, alphaTest: .3, side: THREE.DoubleSide, vertexColors: true })), new THREE.Mesh(geo.trunk, new THREE.MeshBasicMaterial({ color: bark }))); r.setRenderTarget(rt); r.clear(); r.render(s, cam);
+    const top = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, -30, 30); top.rotation.x = -Math.PI / 2; rt.viewport.y = rt.scissor.y = 256; r.setRenderTarget(rt); r.clear(); r.render(s, top);
   });
   r.setRenderTarget(null); r.toneMapping = tm; return rt.texture;
 }
