@@ -86,6 +86,7 @@ export class Helis {
       if (!o.ready) continue; const run = o.pilot || o.auto; o.spin = clamp(o.spin + (run ? h / FEEL.start : -h / FEEL.stop), 0, 1);
       if (o.still) { if (!run && this.game.cars.movers.some(m => m.o !== o && Math.abs(m.y - o.y) < 3 && touching(m, o, m.L + 2 * m.r, m.W + 2 * m.r, ...FOOT))) this.loosen(o); else continue; }
       const r = this.phys.ray(o.x, o.y + .4, o.z, 0, -1, 0, 900, SOLID, o.body); o.below = r ? r.t - .4 : this.high(o); o.on = o.below < .3 || (Math.abs(o.v.y) < 1 && o.body.skids.some(s => this.stands(s)));
+      for (const m of this.game.cars.movers) if (m.train && Math.abs(m.y - o.y) < 4 && touching(m, o, m.L + .8, m.W + .4, ...FOOT)) this.shove(o, m);
       if (o.auto && !o.pilot) this.land(o, h); if (run && o.spin > .6) this.fly(o, h); else this.weigh(o, 1, h);
       const v = o.v.length(), up = upright(o.q); o.down = up < (run ? .82 : .5) && v < 4 ? o.down + h : 0; if (o.down > (up < .5 ? .9 : 2)) this.right(o);
       if (!run) { o.rest = v < .15 ? o.rest + h : 0; if (o.rest > 1) { if (up < .5) this.right(o); else this.hold(o); o.rest = 0; } }
@@ -110,6 +111,10 @@ export class Helis {
       UP.copy(Y).applyQuaternion(o.q); T.set(ax * FEEL.lean, 1, az * FEEL.lean).normalize(); W.crossVectors(UP, T); const s = W.length(), angle = Math.atan2(s, UP.dot(T)); if (s > .01) W.multiplyScalar(Math.min(angle * FEEL.right, 5) / s); else if (UP.dot(T) < 0) W.set(1, 0, 0).applyQuaternion(o.q).multiplyScalar(5);
       W.y -= clamp(turn(w.a - o.a) * 3.2, -FEEL.turn, FEEL.turn); const q = B.angvel(); B.setAngvel(V.set(q.x, q.y, q.z).lerp(W, Math.min(1, h * 9)), true);
     } this.weigh(o, idle || o.stun ? 1 : 0, h);
+  }
+  shove(o, m) {                                              // a train throws it off the track, to the side on which most of it stands
+    const C = Math.cos(m.a), S = Math.sin(m.a), mid = (x, z) => (z - m.z) * C - (x - m.x) * S, side = mid(o.x - Math.cos(o.a), o.z - Math.sin(o.a)) < 0 ? -1 : 1, v = o.v.z * C - o.v.x * S; if (v * side > 5) return;
+    o.body.setLinvel({ x: m.vx * .5 - S * side * 7, y: Math.max(2.5, o.v.y), z: m.vz * .5 + C * side * 7 }, true); if (o.pilot || o.auto) { o.flee = .9; o.away.set(-S * side, 0, C * side).multiplyScalar(FEEL.away); }
   }
   weigh(o, k, h) { const B = o.body, v = B.linvel(); if (B.gravityScale() !== k) B.setGravityScale(k, true); (o.old ||= {}).x = v.x; o.old.y = v.y - 9.81 * k * h; o.old.z = v.z; }      // k 0: the rotor carries it. Also notes the speed it should have after this step
   shun(o) { if (o.goal) o.no.push(o.goal); o.goal = null; o.think = 2; }                                  // something is in the way there: look for another place

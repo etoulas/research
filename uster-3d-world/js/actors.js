@@ -196,6 +196,6 @@ export class Trains {                                   // red, white and grey c
       });
     });
   }
-  movers(M, h) { this.t.forEach((t, n) => { if (t.v) t.cars.forEach((c, i) => { const { p1: { x, y, z }, q1 } = this.m[n * 4 + i]; const a = heading(q1); if (c.visible) M.push({ x, y, z, a, vx: Math.cos(a) * t.v * t.dir, vz: Math.sin(a) * t.v * t.dir, L: 24.4, W: 2.82, r: .12 + t.v * h * 2 }); }); }); }
+  movers(M, h) { this.t.forEach((t, n) => { if (t.v) t.cars.forEach((c, i) => { const { p1: { x, y, z }, q1 } = this.m[n * 4 + i]; const a = heading(q1); if (c.visible) M.push({ train: true, x, y, z, a, vx: Math.cos(a) * t.v * t.dir, vz: Math.sin(a) * t.v * t.dir, L: 24.4, W: 2.82, r: .12 + t.v * h * 2 }); }); }); }
   show(a) { this.t.forEach((t, n) => t.cars.forEach((c, i) => this.m[n * 4 + i].show(c, a))); }
 }

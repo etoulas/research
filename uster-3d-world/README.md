@@ -9,7 +9,8 @@ A first-person open world of Uster (canton of Zurich) in the browser, about 2,4 
 
 **Play:** https://etoulas.github.io/research/uster-3d-world/index.html
 
-![Uster from above](preview-air.jpg)
+![Flying over the town along the railway](preview-air.jpg)
+![Under the parachute above the centre](preview-chute.jpg)
 ![Hegetsbergstrasse](preview-hegetsberg.jpg)
 ![Uster castle](preview-castle.jpg)
 ![A crash in Bankstrasse](preview-crash.jpg)
@@ -48,15 +49,16 @@ Street widths come from the survey. They are typically 1,2 m wider than the roun
 
 ## Controls
 
-| Key | On foot | In the car |
-|---|---|---|
-| W A S D | walk | gas, brake and reverse, steer |
-| Space | jump; hold it at a wall to climb | handbrake |
-| Shift | run | |
-| E | get into a parked car | get out |
-| C | | camera behind the car or at the wheel |
+| Key | On foot | In the car | In the helicopter | Falling, parachute |
+|---|---|---|---|---|
+| W A S D | walk | gas, brake and reverse, steer | fly forward, back, sideways | steer; W faster, S slower |
+| Mouse | look around | look around | turn | look around |
+| Space | jump; hold it at a wall to climb | handbrake | climb | open the parachute |
+| Shift | run | | sink (or Q) | |
+| E | get into a parked car or a helicopter | get out | get out; in the air jump out | |
+| C | | camera behind the car or at the wheel | camera outside or in the cockpit | camera outside or inside |
 
-Mouse to look around, M map with 14 places (or click anywhere), T time of day, O settings. Touch controls appear on phones; there you hold *Jump* to climb.
+M map with 16 places (or click anywhere), T time of day, O settings. Touch controls appear on phones; the buttons change with what you are doing.
 
 ## What you can do
 
@@ -64,18 +66,21 @@ Mouse to look around, M map with 14 places (or click anywhere), T time of day, O
 - **Stand and walk** on roofs, garden walls, platforms, cars and trains. Moving vehicles carry you along.
 - **Drive** cars with weight and suspension. Walls, trees and lamps stop them, parked cars are pushed away, bins fly off. A car on its roof is put back on its wheels after 3 seconds.
 - **Crash** into traffic: the other car spins freely, stops, and drives on when its lane is clear. There is no damage and nobody gets hurt: pedestrians leap aside.
+- **Fly** one of two helicopters: a red and white one on the roof of the hospital, a dark blue one on the lawn by the Stadthaus. Both are marked with an H on the maps. Up to 220 km/h and 600 m above the station. It turns to where you look, hovers by itself when you let go, and has a search light at night.
+- **Land** on the ground or on flat roofs, get out and walk around up there. If you hit something, the helicopter is pushed away and rights itself.
+- **Jump out** in the air with a parachute, and land on a street or a roof. If you forget to open it, it opens by itself about 40 m above whatever is below. It also works when you fall off a high-rise. The empty helicopter lands on its own; the map brings it back to its place.
 
 ## Four device modes
 
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 211 | 201 | 189 | 111 |
-| Triangles, at most | 1 263 000 | 857 000 | 685 000 | 392 000 |
-| Textures and shapes in graphics memory | 254 MB | 141 MB | 113 MB | 59 MB |
+| Draw calls, at most | 221 | 205 | 197 | 112 |
+| Triangles, at most | 1 280 000 | 857 000 | 682 000 | 394 000 |
+| Textures and shapes in graphics memory | 256 MB | 144 MB | 115 MB | 63 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
-Highest values at the 14 places of the map, by day and night (calculated memory, without the screen buffers). Before, there was one desktop version with up to 531 draw calls and 2,1 million triangles.
+Highest values at the 16 places of the map by day and night, and from 60, 150, 300 and 600 m above the ground (calculated memory, without the screen buffers).
 
 - **Automatic choice:** Laptop on computers, Phone Pro on phones and tablets that are fast enough in a short test, otherwise Fallback. After *Test all modes* the best mode that held 57 fps is used. A choice in the settings is remembered and always wins.
 - **While playing** the resolution drops when frames take too long, then grass, shadows and tree distance. It rises again when there is room.
@@ -84,7 +89,7 @@ Highest values at the 14 places of the map, by day and night (calculated memory,
 
 ## Measure it on your device
 
-Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *Settings, Show performance*. The overlay shows frame rate, slowest 1 % of frames, load, physics time and memory. *30 s benchmark* always runs the same route. *Test all modes* runs all four in a row in about 3 minutes and ends with a text to copy.
+Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *Settings, Show performance*. The overlay shows frame rate, slowest 1 % of frames, load, physics time and memory. *35 s benchmark* always runs the same route, now with a flight over the town as the seventh place. *Test all modes* runs all four in a row in 3 to 4 minutes and ends with a text to copy.
 
 ## How it works
 
@@ -96,7 +101,9 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - Physics: [Rapier](https://rapier.rs) 0.21.0, 60 fixed steps per second whatever the frame rate, positions are smoothed in between. Terrain, houses and garden walls are always solid; 28 000 trees, hedges, lamps and benches only within about 50 m. A step takes 0,3 ms, the slowest 1 % 0,6 ms (Laptop and High modes, measured in the headless browser).
 - What stands still is fixed until something is about to touch it. That keeps 3 555 parked cars in place at no cost.
 - Traffic follows the streets but has bodies. If a car does not move as it was told, something has hit it, and the engine takes over.
-- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/walk.js` and `js/car.js` what the player can do, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. The values for how walking and driving feel are at the top of `js/walk.js` and `js/car.js`.
+- From the air: details are chosen by true distance, not by distance on the map. Trees below you are pictures taken from above, the wide shadow covers more ground, the haze gets thinner with height, and the map loads ahead in the direction of flight.
+- The helicopters are bodies in the same engine. Trains throw them off the track, and they push parked cars. If one is wedged between walls, only its cabin stays solid until it has slipped out to the open side.
+- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. What the player can do is in `js/walk.js`, `js/car.js`, `js/heli.js` and `js/chute.js`; the values for how it feels are at the top of each.
 
 ## Limits
 
@@ -105,8 +112,10 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - Traffic ignores one-way streets and traffic lights. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
 - About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit.
 - 55 surveyed structures without visible height are left out (underground garages, shelters, tanks).
+- After a hit the helicopter is upright again within 3 seconds in more than 99 % of the cases, otherwise a little later. Trees stop it like a pole does: their crowns are not solid.
+- An empty helicopter needs up to about 90 seconds to land from high up.
 - Needs WebAssembly. Where it is turned off, for example in the iPhone's Lockdown Mode, the start page says so.
-- Tested in headless Chromium with software rendering. On real hardware, one laptop with an Apple chip was measured before the physics were added: all four modes ran at 60 fps, the limit of its screen. No phone has been measured yet.
+- Tested in headless Chromium with software rendering. On real hardware, one laptop with an Apple chip was measured with physics but before the helicopter: all four modes ran at 60 fps, the limit of its screen, and physics took 0 to 1 ms per picture. No phone has been measured yet.
 
 ## Rebuild the data
 
@@ -124,7 +133,7 @@ python tools/build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR d
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 18 groups: loading, walls, roofs, climbing, driving, crashes, traffic, load limits, modes ...; about 4 minutes
+node tools/check.cjs THREE_DIR                     # 25 groups: loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, load limits, modes ...; about 6 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots
 ```
@@ -133,10 +142,9 @@ Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbo
 
 ## Next steps
 
-1. Adjust driving, climbing and the modes to feedback from real devices.
-2. A helicopter.
-3. The kiosk at the platforms as the first building you can enter.
-4. Bridges, underpasses and closer facades.
+1. Adjust flying, driving, climbing and the modes to feedback from real devices.
+2. The kiosk at the platforms as the first building you can enter.
+3. Bridges, underpasses and closer facades.
 
 ## Sources
 
