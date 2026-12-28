@@ -34,20 +34,24 @@ export async function choose(url = new URLSearchParams(location.search).get('q')
   return { key: automatic().key, why: 'auto' };
 }
 export function pick(key) { store.set('safe', null); store.set('auto', null); store.set('mode', key); }      // key null: automatic
+export function learn(list) {                                // results of stats.js: from now on the automatic choice is the best mode that held 57 fps
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, good = list.filter(m => !m.failed && mean(m.rows.map(r => r.fps)) >= 57).map(m => m.key), c = document.createElement('canvas').getContext('webgl2');
+  store.set('best', c && { key: Object.keys(MODES).find(k => good.includes(k)) || 'fallback', gpu: chip(c) }); store.set('auto', null);
+}
 
 export function automatic() {                                // { key, gpu, rate }, remembered for a month so that the choice does not flip
   const c = document.createElement('canvas'), gl = c.getContext('webgl2', { powerPreference: 'high-performance' }); if (!gl) return { key: 'fallback' };
-  const gpu = chip(gl), old = store.get('auto'); let out = old && old.gpu === gpu && Date.now() - old.t < 30 * 864e5 && MODES[old.key] ? old : null;
+  const gpu = chip(gl), old = store.get('auto'); let out = old && old.v === 2 && old.gpu === gpu && Date.now() - old.t < 30 * 864e5 && MODES[old.key] ? old : null;
   if (!out) {
     const { maxTouchPoints: mt, deviceMemory: mem = 8, userAgent: ua } = navigator, mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/.test(ua) || /Macintosh/.test(ua) && mt > 1;
-    const weak = /swiftshader|llvmpipe|software|basic render/i.test(gpu) || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 || mem < (mobile ? 6 : 4), rate = weak || !mobile ? null : speed(gl);
-    out = { key: weak || rate !== null && rate < 400 ? 'fallback' : mobile ? 'phone' : 'laptop', gpu, rate, t: Date.now() }; store.set('auto', out);
+    const weak = /swiftshader|llvmpipe|software|basic render/i.test(gpu) || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 || mem < (mobile ? 6 : 4), rate = weak || !mobile ? null : speed(gl), best = store.get('best');
+    out = { v: 2, key: best?.gpu === gpu && MODES[best.key] ? best.key : weak || rate !== null && rate < 400 ? 'fallback' : mobile ? 'phone' : 'laptop', gpu, rate, t: Date.now() }; store.set('auto', out);
   }
   gl.getExtension('WEBGL_lose_context')?.loseContext(); return out;
 }
 export function chip(gl) { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); }
 export function speed(gl) {                                  // rough speed of the graphics chip in billions of calculations per second, takes about 0,1 s
-  const N = 256, c = gl.canvas; c.width = c.height = N; gl.viewport(0, 0, N, N); const p = gl.createProgram();
+  const N = 256, c = gl.canvas; c.width = c.height = N; gl.viewport(0, 0, N, N); const p = gl.createProgram(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);      // blended, because Apple chips skip pictures that the next one covers
   for (const [t, s] of [[gl.VERTEX_SHADER, 'void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}'], [gl.FRAGMENT_SHADER, 'precision highp float;uniform vec4 k;out vec4 o;void main(){vec4 v=gl_FragCoord*.001,w=v.yxwz;for(int i=0;i<64;i++){v=v*w+k;w=w*v+k;v=v*w+k;w=w*v+k;}o=v+w;}']]) { const h = gl.createShader(t); gl.shaderSource(h, '#version 300 es\n' + s); gl.compileShader(h); gl.attachShader(p, h); }
   gl.linkProgram(p); gl.useProgram(p); gl.uniform4f(gl.getUniformLocation(p, 'k'), -.31, .17, -.23, .29); const px = new Uint8Array(4), end = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.drawArrays(gl.TRIANGLES, 0, 3); end();
   let best = 0; const t0 = performance.now(); for (let n = 1; performance.now() - t0 < 150;) { const t = performance.now(); for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3); end(); const ms = Math.max(performance.now() - t, .5); best = Math.max(best, n * N * N * 256 * 8 / ms / 1e6); if (ms < 20) n *= 2; }

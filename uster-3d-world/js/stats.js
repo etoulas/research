@@ -1,5 +1,5 @@
 // ?stats: frame rate and load on screen, a benchmark on a fixed route, and a run through all four modes.
-import { MODES, chip, speed, automatic, session } from './quality.js';
+import { MODES, chip, speed, automatic, learn, session } from './quality.js';
 import { panel, restart } from './settings.js';
 import { SPOTS } from './map.js';
 
@@ -75,7 +75,7 @@ export class Stats {
 }
 
 export function next(row) {                                  // stores a result and moves on; without modes left the text is shown after the reload
-  const t = session.get('test'); if (!t) return; t.done.push(row); if (++t.i < t.modes.length) return session.set('test', t); session.set('test', null); session.set('result', text(t.done));
+  const t = session.get('test'); if (!t) return; t.done.push(row); if (++t.i < t.modes.length) return session.set('test', t); session.set('test', null); learn(t.done); session.set('result', text(t.done));
 }
 function text(list) {
   const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Uschter zu Fuss, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(speed(document.createElement('canvas').getContext('webgl2')))}`, navigator.userAgent];
