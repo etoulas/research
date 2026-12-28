@@ -34,21 +34,21 @@ export class Stats {
     $('#perf').onclick = () => { game.settings.toggle(); this.open(!this.show); }; $('#copy').onclick = () => this.copy(); this.open(this.show); const old = session.get('result'); if (old) { session.set('result', null); this.result(old); }
   }
   open(on) { this.show = on; session.set('stats', on || null); $('#stats').hidden = !on; $('#perf').textContent = on ? 'Hide performance' : 'Show performance'; }
-  clear() { this.dt = []; this.cpu = []; this.calls = []; this.tris = []; this.gpu.ms = []; }
+  clear() { this.dt = []; this.cpu = []; this.phy = []; this.calls = []; this.tris = []; this.gpu.ms = []; }
   // called by the frame loop: begin before and end after drawing, t0 is when the frame began
   begin() { if (this.show || this.busy) this.gpu.begin(); }
   end(raw, t0) {
-    if (!this.show && !this.busy) return; this.gpu.end(); const { render: i } = this.game.r.info; if (raw < 1000) this.dt.push(raw); this.cpu.push(performance.now() - t0); this.calls.push(i.calls); this.tris.push(i.triangles);
-    if (!this.busy) for (const k of ['dt', 'cpu', 'calls', 'tris']) if (this[k].length > 900) this[k].splice(0, 300); if ((this.t -= raw) < 0) { this.t = 500; this.draw(); }
+    if (!this.show && !this.busy) return; this.gpu.end(); const { render: i } = this.game.r.info; if (raw < 1000) this.dt.push(raw); this.cpu.push(performance.now() - t0); this.phy.push(this.game.phys.ms); this.calls.push(i.calls); this.tris.push(i.triangles);
+    if (!this.busy) for (const k of ['dt', 'cpu', 'phy', 'calls', 'tris']) if (this[k].length > 900) this[k].splice(0, 300); if ((this.t -= raw) < 0) { this.t = 500; this.draw(); }
   }
   sum() {                                                   // what the collected frames say
     const { dt } = this, all = dt.reduce((a, b) => a + b, 0), worst = [...dt].sort((a, b) => b - a).slice(0, Math.max(1, Math.round(dt.length / 100)));
-    return { fps: dt.length / all * 1000 || 0, low: 1000 * worst.length / worst.reduce((a, b) => a + b, 0) || 0, cpu: mid(this.cpu), gpu: mid(this.gpu.ms), calls: Math.max(0, ...this.calls), tris: Math.max(0, ...this.tris) };
+    return { fps: dt.length / all * 1000 || 0, low: 1000 * worst.length / worst.reduce((a, b) => a + b, 0) || 0, cpu: mid(this.cpu), phy: mid(this.phy), phy99: [...this.phy].sort((a, b) => a - b)[this.phy.length * .99 | 0] ?? null, gpu: mid(this.gpu.ms), calls: Math.max(0, ...this.calls), tris: Math.max(0, ...this.tris) };
   }
   get size() { const { canvas } = this.gl; return `${canvas.width} × ${canvas.height}`; }
   draw() {
     const { game } = this, s = this.sum(), now = this.dt.slice(-60), fps = 1000 * now.length / now.reduce((a, b) => a + b, 0); if (!this.mem || this.n++ > 6) { this.mem = this.usage(game); this.n = 0; }
-    $('#stats pre').textContent = [this.busy || `${MODES[game.choice.key].name}, ${this.size}${game.pace.level ? `, reduced by ${game.pace.level} of 5` : ''}`, `${num(fps)} fps, slowest 1 %: ${num(s.low)}`, `CPU ${num(s.cpu, 1)} ms${s.gpu == null ? '' : `, graphics ${num(s.gpu, 1)} ms`}`, `${num(this.calls.at(-1))} draw calls, ${num(this.tris.at(-1) / 1000)} 000 triangles`, `${num(this.mem.total)} MB textures and shapes`, chip(this.gl).slice(0, 60)].join('\n');
+    $('#stats pre').textContent = [this.busy || `${MODES[game.choice.key].name}, ${this.size}${game.pace.level ? `, reduced by ${game.pace.level} of 5` : ''}`, `${num(fps)} fps, slowest 1 %: ${num(s.low)}`, `CPU ${num(s.cpu, 1)} ms, of that physics ${num(s.phy, 1)} ms${s.gpu == null ? '' : `, graphics ${num(s.gpu, 1)} ms`}`, `${num(this.calls.at(-1))} draw calls, ${num(this.tris.at(-1) / 1000)} 000 triangles`, `${num(this.mem.total)} MB textures and shapes`, chip(this.gl).slice(0, 60)].join('\n');
   }
 
   async bench() {                                            // 30 seconds; returns one row per place
@@ -81,6 +81,6 @@ function text(list) {
   const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Uschter zu Fuss, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(speed(document.createElement('canvas').getContext('webgl2')))}`, navigator.userAgent];
   for (const m of list) {
     L.push('', MODES[m.key].name + (m.failed ? ': stopped, ' + m.failed : `, ${m.size}, screen ${m.hz} Hz, ${num(m.mem)} MB textures and shapes`)); if (m.failed) continue; const row = c => c.map((v, i) => i ? String(v).padStart(9) : v.padEnd(15)).join('');
-    L.push(row(['', 'fps', 'low 1 %', 'CPU ms', 'GPU ms', 'calls', '1000 tri']), ...m.rows.map(r => row([r.place, num(r.fps, 1), num(r.low, 1), num(r.cpu, 1), num(r.gpu, 1), num(r.calls), num(r.tris / 1000)])));
+    L.push(row(['', 'fps', 'low 1 %', 'CPU ms', 'physics', 'low 1 %', 'GPU ms', 'calls', '1000 tri']), ...m.rows.map(r => row([r.place, num(r.fps, 1), num(r.low, 1), num(r.cpu, 1), num(r.phy, 1), num(r.phy99, 1), num(r.gpu, 1), num(r.calls), num(r.tris / 1000)])));
   } return L.join('\n');
 }

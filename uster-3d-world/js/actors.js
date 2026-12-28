@@ -80,7 +80,7 @@ export class Traffic {
     const away = Math.hypot(c.x - this.game.p.pos.x, c.z - this.game.p.pos.z), busy = o => o !== c && Math.min(Math.hypot(o.x - c.q.x, o.z - c.q.z), Math.hypot(o.x - (c.q.x + c.x) / 2, o.z - (c.q.z + c.z) / 2)) < 3.2;
     const side = [0, .7, -.7, -1.3].find(k => { const q = this.net.pos(c.e, c.dir, c.t, lane(c.e) + k, c.q); return Math.hypot(q.x - c.x, q.z - c.z) < 14 && !inWay.some(busy) && !this.c.some(o => o.e && busy(o)); });
     if (side === undefined) { if (c.hit > 12 && (away > 45 || c.hit > 40 || !this.game.view.sees(c.x, c.z, 4))) this.end(c); return; }
-    c.shift = side; c.hit = null; c.back = true; c.v = 0; cars.is(B, 'traffic'); B.setGravityScale(0, true); B.enableCcd(false);
+    c.shift = side; c.hit = null; c.back = true; c.v = c.stuck = 0; c.cmd.set(0, 0, 0); B.setLinvel(c.cmd, true); cars.is(B, 'traffic'); B.setGravityScale(0, true); B.enableCcd(false);
   }
   // ---- junctions: one direction at a time, the car from the right first
   join() {                                                   // crossings only a few metres apart count as one
@@ -146,10 +146,10 @@ export class People {                                     // each person is one 
   dodge(p, c, h, phys, sound) {                              // is this car about to hit me? Then leap to the side that is free
     if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45 || !c.body || p.hide) return; const v = c.body.linvel(), s = Math.hypot(v.x, v.z), dx = p.x - c.x, dz = p.z - c.z; if (s < 2) { if (Math.hypot(dx, dz) < 1.9 && !p.jump) this.jump(p, dx, dz, phys); return; }
     const fx = v.x / s, fz = v.z / s, f = dx * fx + dz * fz, w = -dx * fz + dz * fx; if (p.jump ? f > 3.2 || f < -2.6 || Math.abs(w) > 1.35 : f < -2.6 || f > 3 + s * .95 || Math.abs(w) > 1.7) return; const side = w >= 0 ? 1 : -1; if (p.jump) { p.x += -fz * side * 9 * h; p.z += fx * side * 9 * h; return; }
-    if (!(p.loud > 0) && s > 5) { p.loud = 1; sound.shout(1 / (1 + Math.hypot(dx, dz) / 12), p.s); } this.jump(p, -fz * side, fx * side, phys);
+    if (!(p.loud > 0) && s > 5) { p.loud = 1; sound.shout(1 / (1 + Math.hypot(dx, dz) / 12), p.s); } this.jump(p, -fz * side, fx * side, phys, 1.5 - Math.abs(w));
   }
-  jump(p, x, z, phys) {
-    const l = Math.hypot(x, z) || 1, y = this.ter.walk(p.x, p.z) + .6; x /= l; z /= l; if (phys.ray(p.x, y, p.z, x, 0, z, 2, BUILT)) { const o = phys.ray(p.x, y, p.z, -x, 0, -z, 3.5, BUILT); if (!o) { x = -x; z = -z; } } p.jump = { x, z, t: 0 };
+  jump(p, x, z, phys, need = 1) {                            // need: metres of room; the other side only if there is a wall in the way
+    const l = Math.hypot(x, z) || 1, y = this.ter.walk(p.x, p.z) + .6; x /= l; z /= l; if (phys.ray(p.x, y, p.z, x, 0, z, need, BUILT)) { const o = phys.ray(p.x, y, p.z, -x, 0, -z, 3.5, BUILT); if (!o) { x = -x; z = -z; } } p.jump = { x, z, t: 0 };
   }
   leap(p, h, phys) {                                         // 0,45 s in the air, 2,3 m to the side, then a few seconds of standing and staring
     const j = p.jump, s = j.t < .45 ? 5.2 * h : 0, y = this.ter.walk(p.x, p.z) + .6; if (s && !phys.ray(p.x, y, p.z, j.x, 0, j.z, s + .25, BUILT)) { p.x += j.x * s; p.z += j.z * s; } j.t += h; p.up = Math.max(0, Math.sin(Math.min(1, j.t / .45) * Math.PI)) * .35; p.w = j.t < .45 ? 1 : 0;
@@ -190,6 +190,6 @@ export class Trains {                                   // red, white and grey c
       });
     });
   }
-  movers(M, h) { this.t.forEach((t, n) => { if (t.v) t.cars.forEach((c, i) => { const { p1: { x, y, z }, q1 } = this.m[n * 4 + i]; if (c.visible) M.push({ x, y, z, a: heading(q1), L: 24.4, W: 2.82, r: .12 + t.v * h * 2 }); }); }); }
+  movers(M, h) { this.t.forEach((t, n) => { if (t.v) t.cars.forEach((c, i) => { const { p1: { x, y, z }, q1 } = this.m[n * 4 + i]; const a = heading(q1); if (c.visible) M.push({ x, y, z, a, vx: Math.cos(a) * t.v * t.dir, vz: Math.sin(a) * t.v * t.dir, L: 24.4, W: 2.82, r: .12 + t.v * h * 2 }); }); }); }
   show(a) { this.t.forEach((t, n) => t.cars.forEach((c, i) => this.m[n * 4 + i].show(c, a))); }
 }
