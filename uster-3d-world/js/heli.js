@@ -75,6 +75,7 @@ export class Helis {
   right(o) {                                                  // upright again where it lies
     const B = o.body, c = B.worldCom(), y = this.floor(c.x, c.z, c.y + .5, B); Q.setFromAxisAngle(Y, -o.a); B.setRotation(Q, true); B.setTranslation({ x: c.x, y: y + .3, z: c.z }, true); B.setLinvel({ x: 0, y: 0, z: 0 }, true); B.setAngvel({ x: 0, y: 0, z: 0 }, true); o.old = null; o.down = 0;
   }
+  get places() { return this.list.filter(o => !o.pilot).map(o => o.ready ? [o.x, o.z] : o.at ? [o.at[0], o.at[2]] : [o.pad.x, o.pad.z]); }      // for the maps
   high(o) { return o.y - this.game.ter.h(o.x, o.z); }          // above the ground
   get low() { return this.list.filter(o => o.ready && this.high(o) < 4); }      // in the way of cars and people
   pick() { const { p } = this.game; return this.list.filter(o => o.ready && !o.auto && Math.abs(o.y - p.pos.y) < 2.5).map(o => [Math.hypot(o.x - p.pos.x, o.z - p.pos.z), o]).sort((a, b) => a[0] - b[0]).find(([d]) => d < 4)?.[1]; }
