@@ -12,6 +12,7 @@ A first-person open world of Uster (canton of Zurich) in the browser, about 2,4 
 ![Uster from above](preview-air.jpg)
 ![Hegetsbergstrasse](preview-hegetsberg.jpg)
 ![Uster castle](preview-castle.jpg)
+![A crash in Bankstrasse](preview-crash.jpg)
 
 ## Can it be made from Google Street View?
 
@@ -47,7 +48,22 @@ Street widths come from the survey. They are typically 1,2 m wider than the roun
 
 ## Controls
 
-W A S D walk, mouse look, Shift run, Space jump or handbrake, E get in or out of a parked car, C car camera, M map with 14 places (or click anywhere), T time of day, O settings. Touch controls appear on phones.
+| Key | On foot | In the car |
+|---|---|---|
+| W A S D | walk | gas, brake and reverse, steer |
+| Space | jump; hold it at a wall to climb | handbrake |
+| Shift | run | |
+| E | get into a parked car | get out |
+| C | | camera behind the car or at the wheel |
+
+Mouse to look around, M map with 14 places (or click anywhere), T time of day, O settings. Touch controls appear on phones; there you hold *Jump* to climb.
+
+## What you can do
+
+- **Climb** any wall by holding Space, sideways with A and D, let go to drop. At the top you pull yourself onto the roof, also around eaves. Of 200 random houses, 197 can be climbed, and so can the castle and the Reformed church.
+- **Stand and walk** on roofs, garden walls, platforms, cars and trains. Moving vehicles carry you along.
+- **Drive** cars with weight and suspension. Walls, trees and lamps stop them, parked cars are pushed away, bins fly off. A car on its roof is put back on its wheels after 3 seconds.
+- **Crash** into traffic: the other car spins freely, stops, and drives on when its lane is clear. There is no damage and nobody gets hurt: pedestrians leap aside.
 
 ## Four device modes
 
@@ -55,37 +71,42 @@ W A S D walk, mouse look, Shift run, Space jump or handbrake, E get in or out of
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
 | Draw calls, at most | 211 | 201 | 189 | 111 |
-| Triangles, at most | 1 267 000 | 854 000 | 681 000 | 392 000 |
+| Triangles, at most | 1 263 000 | 857 000 | 685 000 | 392 000 |
 | Textures and shapes in graphics memory | 254 MB | 141 MB | 113 MB | 59 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 14 places of the map, by day and night (calculated memory, without the screen buffers). Before, there was one desktop version with up to 531 draw calls and 2,1 million triangles.
 
-- **Automatic choice:** Laptop on computers, Phone Pro on phones and tablets that are fast enough in a short test, otherwise Fallback. High is a manual choice in the settings, which are remembered.
+- **Automatic choice:** Laptop on computers, Phone Pro on phones and tablets that are fast enough in a short test, otherwise Fallback. After *Test all modes* the best mode that held 57 fps is used. A choice in the settings is remembered and always wins.
 - **While playing** the resolution drops when frames take too long, then grass, shadows and tree distance. It rises again when there is room.
 - **After a crash** the game starts in Fallback, says so and offers the way back.
 - `?q=high`, `laptop`, `phone` or `fallback` in the address forces a mode.
 
 ## Measure it on your device
 
-Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *Settings, Show performance*. The overlay shows frame rate, slowest 1 % of frames, load and memory. *30 s benchmark* always runs the same route. *Test all modes* runs all four in a row in about 3 minutes and ends with a text to copy.
+Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *Settings, Show performance*. The overlay shows frame rate, slowest 1 % of frames, load, physics time and memory. *30 s benchmark* always runs the same route. *Test all modes* runs all four in a row in about 3 minutes and ends with a text to copy.
 
 ## How it works
 
 - The map is cut into 25 pieces of 512 m. A background thread unpacks the shapes of all of them; sharp photos are only kept for the 9 nearest pieces (4 on phones), ground surfaces for the 4 nearest (9 in High).
-- About 7 MB are loaded before the start button appears, 10 MB for the whole neighbourhood, 32 MB if you visit everything.
+- About 7 MB of map are loaded before the start button appears, 10 MB for the whole neighbourhood, 32 MB if you visit everything. The physics engine adds 1,7 MB.
 - Cars, furniture, balconies, trees and people are drawn from shared buffers (`js/pool.js`) that are refilled with whatever is near and in view. All distant trees are one draw call.
 - Two shadow maps: a sharp one around the player for every frame, and a wide one for everything that stands still, redrawn only after a few metres or when the sun moves.
 - Lamp lights exist only at night. Their shaders are built in advance.
-- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/walk.js` and `js/car.js` what the player can do.
+- Physics: [Rapier](https://rapier.rs) 0.21.0, 60 fixed steps per second whatever the frame rate, positions are smoothed in between. Terrain, houses and garden walls are always solid; 28 000 trees, hedges, lamps and benches only within about 50 m. A step takes 0,3 ms, the slowest 1 % 0,6 ms (Laptop and High modes, measured in the headless browser).
+- What stands still is fixed until something is about to touch it. That keeps 3 555 parked cars in place at no cost.
+- Traffic follows the streets but has bodies. If a car does not move as it was told, something has hit it, and the engine takes over.
+- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/walk.js` and `js/car.js` what the player can do, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. The values for how walking and driving feel are at the top of `js/walk.js` and `js/car.js`.
 
 ## Limits
 
 - Road bridges and underpasses are flattened to terrain level; station underpasses are missing.
-- Buildings cannot be entered. Pedestrians and traffic follow simple rules.
+- Buildings cannot be entered.
+- Traffic ignores one-way streets and traffic lights. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
+- About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit.
 - 55 surveyed structures without visible height are left out (underground garages, shelters, tanks).
-- Pedestrians walk through garden walls.
-- Tested in headless Chromium with software rendering only. The frame rate on real hardware is not measured yet, and the speed limit for the automatic choice on phones is an estimate.
+- Needs WebAssembly. Where it is turned off, for example in the iPhone's Lockdown Mode, the start page says so.
+- Tested in headless Chromium with software rendering. On real hardware, one laptop with an Apple chip was measured before the physics were added: all four modes ran at 60 fps, the limit of its screen. No phone has been measured yet.
 
 ## Rebuild the data
 
@@ -100,20 +121,20 @@ python tools/build_world.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 python tools/build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data KTX_DIR
 ```
 
-Checks, with a local copy of three.js in THREE_DIR:
+Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # loading, walking, driving, traffic, load limits, modes, crash, benchmark; 3 minutes
+node tools/check.cjs THREE_DIR                     # 18 groups: loading, walls, roofs, climbing, driving, crashes, traffic, load limits, modes ...; about 4 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots
 ```
 
-Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless. The page loads three.js 0.186.1 from jsDelivr.
+Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless. The page loads three.js 0.186.1 and Rapier 0.21.0 from jsDelivr.
 
 ## Next steps
 
-1. Adjust the modes to benchmark results from real devices.
-2. Real physics, then a helicopter.
+1. Adjust driving, climbing and the modes to feedback from real devices.
+2. A helicopter.
 3. The kiosk at the platforms as the first building you can enter.
 4. Bridges, underpasses and closer facades.
 
