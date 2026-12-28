@@ -1,0 +1,47 @@
+// The town drawn as a map: used by the round mini map and by the full-screen map with places to jump to.
+import { MathUtils } from 'three';
+import { pairs, triples } from './town.js';
+
+const $ = s => document.querySelector(s), MINOR = /foot|path|steps/;
+// name, where to stand, what to look at
+export const SPOTS = [
+  ['Station square', 42, 54, -10, 5], ['Platforms', 47, 23, -60, -62], ['Old station', 102, 54, 81, 18], ['Illuster', -62, 72, -120, 92], ['Stadthaus', 96, 318, 95, 250],
+  ['Stadtpark', -190, 330, -150, 362], ['Reformed church', -130, 585, -74, 555], ['Uster castle', 48, 632, 7, 593], ['St. Andreas', 350, 170, 399, 128], ['Hospital', 400, -335, 470, -290],
+  ['Hegetsbergstrasse', 1150, 46, 1000, -110], ['Oberuster', 985, 604, 1040, 650], ['Hallenbad Buchholz', 560, -985, 611, -1023], ['Winikon', 200, -1290, 150, -1200]];
+
+export class TownMap {
+  constructor(game, onPick) {                                                  // onPick(x, z) or onPick(spot)
+    const { w, limits: { x0, x1, z0, z1 } } = game; this.game = game; this.k = .8;                                      // pixels per metre
+    this.canvas = document.createElement('canvas'); this.canvas.width = w.W * this.k; this.canvas.height = w.H * this.k; this.c = this.canvas.getContext('2d'); this.streets();
+    this.view = { x: x0 - 20, z: z0 - 20, s: Math.max(x1 - x0, z1 - z0) + 40 };                                          // square cut-out shown on the big map
+    $('#mapb').onclick = $('#mapx').onclick = () => this.toggle(); $('#big').onclick = e => { const q = this.at(e); if (q) { this.toggle(); onPick(...q); } };
+    $('#spots').replaceChildren(...SPOTS.map(s => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => { this.toggle(); onPick(s); }; return b; }));
+  }
+  streets() {
+    const { c, k, canvas, game: { w } } = this; c.fillStyle = '#3f5a3a'; c.fillRect(0, 0, canvas.width, canvas.height); c.setTransform(k, 0, 0, k, -w.x0 * k, -w.z0 * k); c.lineCap = c.lineJoin = 'round';
+    const line = (P, W, col) => { c.strokeStyle = col; c.lineWidth = W; c.beginPath(); for (const q of P) c.lineTo(q[0], q[1]); c.stroke(); };
+    for (const [cls, , wd, p] of w.roads) if (MINOR.test(cls)) line(pairs(p), 1.5, '#9aa58e'); else line(pairs(p), wd + 3, '#2a3234');
+    for (const [cls, , wd, p] of w.roads) if (!MINOR.test(cls)) line(pairs(p), wd, /second|tert/.test(cls) ? '#f6e3a1' : '#e8e8e2');
+    for (const q of w.rails) line(triples(q), 2.4, '#1b1f22');
+  }
+  buildings(list) {
+    const { c } = this; for (const b of list) { c.fillStyle = b.f ? '#d98a5c' : '#b7b2a6'; c.beginPath(); for (const ring of b.p) { pairs(ring, 100).forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); } c.fill('evenodd'); }
+  }
+  toggle() {
+    const { game } = this, open = $('#map').classList.toggle('open'); game.playing = !open; game.input.release();
+    if (open) { document.exitPointerLock?.(); this.draw(); $('#mapx').focus(); } else game.input.lock();
+  }
+  at(e) {                                                                      // click position in map metres
+    const b = e.target.getBoundingClientRect(), s = Math.min(b.width, b.height), u = (e.clientX - b.left - (b.width - s) / 2) / s, v = (e.clientY - b.top - (b.height - s) / 2) / s; if (u < 0 || v < 0 || u > 1 || v > 1) return null;
+    const { x0, x1, z0, z1 } = this.game.limits, { view } = this; return [MathUtils.clamp(view.x + u * view.s, x0, x1), MathUtils.clamp(view.z + v * view.s, z0, z1)];
+  }
+  draw() {
+    const c = $('#big').getContext('2d'), { view, k, game: { w, p } } = this, K = 1600 / view.s, on = (x, z) => [(x - view.x) * K, (z - view.z) * K], done = [];
+    c.fillStyle = '#10161b'; c.fillRect(0, 0, 1600, 1600); c.drawImage(this.canvas, (view.x - w.x0) * k, (view.z - w.z0) * k, view.s * k, view.s * k, 0, 0, 1600, 1600); c.font = '700 24px Archivo,Arial'; c.textAlign = 'center';
+    for (const s of SPOTS) {
+      const [x, y] = on(s[1], s[2]); if (done.some(d => Math.abs(d[0] - x) < 170 && Math.abs(d[1] - y) < 34)) continue; done.push([x, y]);
+      c.lineWidth = 6; c.strokeStyle = '#10161b'; c.strokeText(s[0], x, y - 12); c.fillStyle = '#fff'; c.fillText(s[0], x, y - 12); c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill();
+    }
+    const [x, y] = on(p.pos.x, p.pos.z); c.fillStyle = '#d8232a'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 12, 0, 7); c.fill(); c.stroke();
+  }
+}
