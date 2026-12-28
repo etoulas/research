@@ -116,3 +116,41 @@
 - New or rewritten groups: walk, solid (walls, trunks and posts, on foot and at 100 km/h), roofs (also trains and car roofs), climb, drive, crash, traffic (10 minutes at three places in total).
 - 0 to 50 km/h in 4,0 s, 50 to 0 in 10,3 m.
 - Not testable here: how it feels.
+
+# Phase 4: helicopter and parachute (28.12.2026)
+
+## Second benchmark from the laptop
+- With physics: all four modes at 60 fps, physics 0 to 1 ms per picture, speed test 1 432 instead of 91 626. The automatic choice is now High.
+- Still no result from a phone.
+
+## The view from above
+- Distances for detail were measured on the map, so from 600 m up the full tree models right below were still drawn. Fallback had 470 000 triangles, now at most 394 000.
+- The distant hills cost too much in Fallback until their grid got coarser (200 m), and the wide shadow may cover at most 240 m there.
+- Trees need a second picture taken from above. Seen from the side only, they were upright cards.
+- The black band along the railway was not the tracks but the contact wires, always at least one pixel wide. They now fade out with distance.
+- The engine applies gravity in smaller steps than I corrected for, so the helicopter crept up at 6 cm/s. It now has no gravity while the rotor carries it.
+
+## Flying
+- 0 to 200 km/h in 6,3 s, stops within 176 m, hovers within 0,4 cm. At the edge of the map it never came closer than 19 m to the limit.
+- Hits: 38 simple test flights beforehand left it upright in 17 cases. What helped was pushing it away from the wall for a moment, and a strong pull upright.
+- The rare bad cases were all the same: rotor or tail caught between walls or below an eave. While it slips out only the cabin is solid, and after three failed attempts it is lifted above the roofs. Of about 1 000 hits per round at most a few in 1 000 take longer than 3 s to get upright.
+- The order of the houses differs on every load, so a fixed seed still gives new cases. I ran the checks with up to five seeds.
+
+## The empty helicopter
+- It looks for a flat place within 96 m, first on the ground, then on roofs.
+- It hovered forever in three situations: the place was closer to the edge of the map than it can fly; its 6 m tail hung on a thin wall next to the place, it freed itself and went back; it came to rest on a sloping roof. It now remembers places that did not work.
+- A train pushed it along in front of its nose. Trains now throw it to the side.
+
+## Parachute
+- 100 jumps per round, none ends in a house or below the ground, and all land at 9 m/s or less.
+- It first looked only straight down before opening by itself. With 40 m/s sideways that ended in a hillside at 27 m/s, so it also looks 3 s ahead along the path.
+
+## Mistakes in my own checks
+- "A car carries you on its roof" failed about once in 25 rides, on the published version as well: the check dropped the player from 0,8 m, and an accelerating car drove away below.
+- Low test flights at parked cars were placed so low that the helicopter counted as parked and never took off.
+- 60 pictures requested in a row blocked the software renderer for over 30 s. The camera is now moved without drawing.
+
+## Checks
+- New groups: fly, land, bump (200 hits), chute, rail, buttons (phone buttons only), air (changing the mode in mid-air). The load limits are also measured from 60, 150, 300 and 600 m.
+- Physics per step while flying across the map: 0,3 ms, slowest 1 % at most 1,0 ms (High, headless browser).
+- Not testable here: how flying feels. The values are at the top of `js/heli.js` and `js/chute.js`.
