@@ -25,7 +25,7 @@ export class Traffic {
   draw(cars, view, night, used) {                          // cars: one pool per body shape; used: cars the player has moved
     const { lights } = this, M = new THREE.Matrix4(), L = new THREE.Matrix4(); lights.visible = night > .3; for (const p of cars) p.begin(); let n = 0;
     for (const { o, k, col, gone } of [...this.c, ...used]) {
-      if (!o.visible) continue; const { x, z } = o.position, d = Math.hypot(x - view.x, z - view.z); if (d > cars[k].keep && !view.sees(x, z, 4)) continue; o.updateMatrix(); cars[k].move(o.matrix, col, d);
+      if (!o.visible) continue; const { x, z } = o.position, d = view.far(x, z); if (d > cars[k].keep && !view.sees(x, z, 4)) continue; o.updateMatrix(); cars[k].move(o.matrix, col, d);
       if (lights.visible && d < 300 && gone !== false) for (let i = 0; i < 4; i++) { lights.setMatrixAt(n, M.multiplyMatrices(o.matrix, L.makeTranslation(i < 2 ? 2.02 : -2.04, .62, i % 2 ? .55 : -.55))); n++; }
     }
     for (const p of cars) p.flush(); if (lights.visible) { lights.count = n; lights.instanceMatrix.needsUpdate = true; }
@@ -160,7 +160,7 @@ export class People {                                     // each person is one 
   draw(view, a) {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), n = [0, 0];
     for (const p of this.p) {
-      if (!p.e || p.hide) continue; const d = Math.hypot(p.x - view.x, p.z - view.z); if (d > 50 && !view.sees(p.x, p.z, 1)) continue; const l = d < this.faces ? 0 : 1, m = this.lod[l], i = n[l]++, { aW, aC } = m.geometry.attributes;
+      if (!p.e || p.hide) continue; const d = view.far(p.x, p.z); if (d > 50 && !view.sees(p.x, p.z, 1)) continue; const l = d < this.faces ? 0 : 1, m = this.lod[l], i = n[l]++, { aW, aC } = m.geometry.attributes;
       const x = p.x0 + (p.x - p.x0) * a, z = p.z0 + (p.z - p.z0) * a; m.setMatrixAt(i, M.compose(P.set(x, this.ter.walk(x, z) + p.up + Math.abs(Math.cos(p.ph)) * .025, z), q.setFromAxisAngle(Y, p.a), S.setScalar(p.s))); aW.array[i] = p.w; aC.array.set(p.col, i * 4);
     }
     this.lod.forEach((m, l) => { m.count = n[l]; m.visible = n[l] > 0; const { aW, aC } = m.geometry.attributes; for (const a of [m.instanceMatrix, aW, aC]) a.needsUpdate = true; });

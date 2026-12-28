@@ -4,15 +4,16 @@ import * as THREE from 'three';
 const CELL = 64, key = (i, j) => i * 4096 + j;
 
 export class View {                                          // what the camera can see, looked at from above
-  constructor() { this.x = this.z = 1e9; this.a = 0; this.dirty = true; this.n = [0, 0, 0, 0]; this.steps = 0; }
+  constructor(ter) { this.ter = ter; this.x = this.z = 1e9; this.h = 0; this.a = 0; this.dirty = true; this.n = [0, 0, 0, 0]; this.steps = 0; }
   update(cam) {                                              // true when the pools need a refill; the wedge is wider than the picture, so small turns need none
     const e = cam.matrixWorld.elements, { x, y, z } = cam.position; cam.updateMatrixWorld(); const pitch = Math.asin(THREE.MathUtils.clamp(-e[9], -1, 1)), a = Math.atan2(-e[8], -e[10]);
     const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) + .3, full = Math.abs(pitch) > .5 || half > 1.35, turn = Math.abs(Math.atan2(Math.sin(a - this.a), Math.cos(a - this.a)));
-    const moved = Math.hypot(x - this.x, z - this.z) > 5; if (!this.dirty && !moved && full === this.full && (full || turn < .18) && Math.abs(half - this.half) < .06) return false;
-    if (moved || this.dirty) { this.steps++; this.x = x; this.z = z; } this.y = y; this.a = a; this.full = full; this.half = half; this.dirty = false;
+    const h = Math.max(0, y - this.ter.h(x, z) - 4), moved = Math.hypot(x - this.x, z - this.z) > 5 + h * .02 || Math.abs(h - this.h) > 4 + h * .04; if (!this.dirty && !moved && full === this.full && (full || turn < .18) && Math.abs(half - this.half) < .06) return false;
+    if (this.dirty) this.steps++; if (moved || this.dirty) { this.x = x; this.z = z; this.h = h; } this.a = a; this.full = full; this.half = half; this.dirty = false;
     const fx = Math.sin(a), fz = Math.cos(a), c = Math.cos(half), s = Math.sin(half); this.ax = this.x - fx * 9; this.az = this.z - fz * 9;      // apex a little behind the camera
     this.n = [fx * s + fz * c, fz * s - fx * c, fx * s - fz * c, fz * s + fx * c]; return true;
   }
+  far(x, z) { return Math.hypot(x - this.x, z - this.z, this.h); }      // distance from the camera, height included
   sees(x, z, r) { if (this.full) return true; const dx = x - this.ax, dz = z - this.az, n = this.n; return n[0] * dx + n[1] * dz > -r && n[2] * dx + n[3] * dz > -r; }
 }
 
@@ -40,10 +41,10 @@ export class Pool {
     this.room(l, l.n + 1); const M = l.M.array, C = l.C.array, o = l.n * 16, q = l.n * 3; for (let k = 0; k < 16; k++) M[o + k] = m[i + k]; C[q] = c[j]; C[q + 1] = c[j + 1]; C[q + 2] = c[j + 2]; l.n++;
   }
   fill(v) {
-    const { far, keep, size, m, c } = this, r = CELL * .71; for (const l of this.levels) { l.n = 0; l.all = true; }
-    for (let i = Math.floor((v.x - far) / CELL); i <= Math.floor((v.x + far) / CELL); i++) for (let j = Math.floor((v.z - far) / CELL); j <= Math.floor((v.z + far) / CELL); j++) {
+    const { keep, size, m, c } = this, r = CELL * .71, far = Math.sqrt(Math.max(0, this.far ** 2 - v.h ** 2)); for (const l of this.levels) { l.n = 0; l.all = true; }      // far: seen on the map; nothing is left when the camera is higher than that
+    if (far) for (let i = Math.floor((v.x - far) / CELL); i <= Math.floor((v.x + far) / CELL); i++) for (let j = Math.floor((v.z - far) / CELL); j <= Math.floor((v.z + far) / CELL); j++) {
       const a = this.cells.get(key(i, j)); if (!a) continue; const X = (i + .5) * CELL, Z = (j + .5) * CELL, D = Math.hypot(X - v.x, Z - v.z); if (D > far + r || (D > keep + r && !v.sees(X, Z, r))) continue;
-      for (const n of a) { const x = m[n * 16 + 12], z = m[n * 16 + 14], d = Math.hypot(x - v.x, z - v.z); if (d >= far || (d > keep && !v.sees(x, z, size)) || this.gone.has(n)) continue; this.put(this.level(d), m, n * 16, c, n * 3); }
+      for (const n of a) { const x = m[n * 16 + 12], z = m[n * 16 + 14], d = Math.hypot(x - v.x, z - v.z); if (d >= far || (d > keep && !v.sees(x, z, size)) || this.gone.has(n)) continue; this.put(this.level(Math.hypot(d, v.h)) || this.levels.at(-1), m, n * 16, c, n * 3); }
     }
     for (const l of this.levels) l.still = l.n; this.flush();
   }

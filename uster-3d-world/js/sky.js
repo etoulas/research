@@ -1,5 +1,6 @@
 // Sky dome with clouds, sun, image based lighting, and the sun with two shadow maps: a sharp one around the player that
 // is redrawn every frame (or every other one, see half), and a wide one for everything that stands still, redrawn only when the player or the sun has moved.
+// From the air both cover more ground.
 import * as THREE from 'three';
 import { U } from './materials.js';
 const LAT = 47.35 * Math.PI / 180, DECL = 17 * Math.PI / 180;      // early August sun path
@@ -48,8 +49,8 @@ export class Sky {
     this.envScene.add(mk(1));
     this.maps = [q.near, q.wide].filter(Boolean).map(([R, size]) => {
       const l = new THREE.DirectionalLight(0, 0), wide = R === q.wide[0], S = l.shadow; l.castShadow = true; S.mapSize.set(size, size); Object.assign(S.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 700 }); S.camera.updateProjectionMatrix(); S.camera.userData.wide = wide;
-      S.bias = -.0002; S.normalBias = wide ? .11 : .05; S.radius = wide ? 1.3 : 2.4; S.autoUpdate = false; S.map = depthMap(size); scene.add(l, l.target); return { l, R, wide, x: 1e9, z: 0 };
-    }); this.light = this.maps[0].l; this.steps = -1; this.half = false; this.n = 0;
+      S.bias = -.0002; S.normalBias = wide ? .11 : .05; S.radius = wide ? 1.3 : 2.4; S.autoUpdate = false; S.map = depthMap(size); scene.add(l, l.target); return { l, R, base: R, wide, at: new THREE.Vector3(1e9, 0, 0) };
+    }); this.light = this.maps[0].l; this.steps = -1; this.half = false; this.n = 0; this.grow = 0; this.view = q.view;
     scene.fog = new THREE.FogExp2(0xffffff, q.view > 5000 ? .00042 : 1.9 / q.view); this.dir = this.u.sun.value;
   }
   setHour(h) {
@@ -64,12 +65,19 @@ export class Sky {
     const old = this.env; this.env = this.pm.fromScene(this.envScene, 0, .1, 10); this.scene.environment = this.env.texture; this.scene.environmentIntensity = 1.15; old?.dispose();
     this.r.toneMappingExposure = .9 + .45 * U.night.value; this.steps = -1;
   }
-  follow(p, yaw, steps) {                                // steps: counts up when the set of static things around the player has changed
+  reach(h) { return this.view > 5000 ? this.view : this.view + 2 * h; }      // how far the world is drawn from a height of h metres; the Fallback mode sees farther from above
+  rise(h) {                                              // h: height of the camera above the ground
+    const { fog } = this.scene; fog.density = this.view > 5000 ? .00042 / (1 + h / 1500) : 1.9 / this.reach(h);
+    const g = Math.max(0, Math.log2(1 + Math.max(0, h - 25) / 90) * 2); if (Math.abs(g - this.grow) < .7) return; this.grow = Math.round(g); this.steps = -1;      // in steps, or shadow edges would crawl all the time
+    for (const m of this.maps) { const k = 2 ** (this.grow / 2), R = m.R = Math.min(m.base * (m.wide ? 1 + (k - 1) * .6 : k), this.view > 5000 ? 1300 : 240), S = m.l.shadow; Object.assign(S.camera, { left: -R, right: R, top: R, bottom: -R, far: 700 + (R - m.base) * 2 }); S.camera.updateProjectionMatrix(); S.normalBias = (m.wide ? .11 : .05) * Math.sqrt(R / m.base); }
+  }
+  follow(p, yaw, steps, h = 0) {                         // steps: counts up when the set of static things around the player has changed; h: height of the player above the ground
     const d = this.moon ? new THREE.Vector3(.4, .8, .3).normalize() : this.dir.clone().setY(Math.max(this.dir.y, .06)).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d).normalize(), y = d.clone().cross(x), fresh = steps !== this.steps; this.steps = steps; this.n++;
-    for (const { l, R, wide } of this.maps) {
-      if (wide ? !fresh : this.half && this.n & 1 && !fresh) continue; l.shadow.needsUpdate = true; const t = 2 * R / l.shadow.mapSize.x, c = new THREE.Vector3().copy(p); if (!wide) { c.x -= Math.sin(yaw) * R * .55; c.z -= Math.cos(yaw) * R * .55; }      // the sharp map looks ahead
+    for (const { l, R, base, wide, at } of this.maps) {
+      const c = new THREE.Vector3().copy(p), ahead = wide ? (R - base) * .5 : R * .55; c.y -= h * THREE.MathUtils.smoothstep(h, 20, 80); c.x -= Math.sin(yaw) * ahead; c.z -= Math.cos(yaw) * ahead;      // the sharp map looks ahead, from high up both do
+      if (wide ? !fresh && c.distanceTo(at) < Math.max(5, R * .05) : this.half && this.n & 1 && !fresh) continue; at.copy(c); l.shadow.needsUpdate = true; const t = 2 * R / l.shadow.mapSize.x;
       const a = Math.round(c.dot(x) / t) * t, b = Math.round(c.dot(y) / t) * t;                                                                          // snap to its pixels so edges do not crawl
-      l.target.position.set(0, 0, 0).addScaledVector(x, a).addScaledVector(y, b).addScaledVector(d, c.dot(d)); l.position.copy(l.target.position).addScaledVector(d, 350); l.target.updateMatrixWorld();
+      l.target.position.set(0, 0, 0).addScaledVector(x, a).addScaledVector(y, b).addScaledVector(d, c.dot(d)); l.position.copy(l.target.position).addScaledVector(d, l.shadow.camera.far / 2); l.target.updateMatrixWorld();
     }
   }
 }

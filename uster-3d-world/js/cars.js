@@ -66,7 +66,7 @@ export class Cars {
     const q = new THREE.Quaternion(), { x, z } = B.translation(), a = heading(q.copy(B.rotation())), y = Math.max(ground(this.game.ter, x, z, a, q), B.translation().y - .9); B.setTranslation({ x, y: y + .25, z }, true); B.setRotation(q, true); B.setLinvel(ZERO, true); B.setAngvel(ZERO, true);
   }
   show(a, view, bins) {                                       // bins: their pool
-    for (const c of this.used) if (c.body) c.m.show(c.o, a); if (this.bins.length) { bins.begin(); for (const c of this.bins) { if (c.body) c.m.show(c.o, a); const { x, z } = c.o.position, d = Math.hypot(x - view.x, z - view.z); if (d < bins.keep || view.sees(x, z, 2)) { c.o.updateMatrix(); bins.move(c.o.matrix, [1, 1, 1], d); } } bins.flush(); }
+    for (const c of this.used) if (c.body) c.m.show(c.o, a); if (this.bins.length) { bins.begin(); for (const c of this.bins) { if (c.body) c.m.show(c.o, a); const { x, z } = c.o.position, d = view.far(x, z); if (d < bins.keep || view.sees(x, z, 2)) { c.o.updateMatrix(); bins.move(c.o.matrix, [1, 1, 1], d); } } bins.flush(); }
   }
   spark(x, y, z, n, vx, vz) {                                 // n sparks that fly on in the direction of travel
     const s = this.sp; for (let k = 0; k < n; k++) { const i = s.i++ % s.v.length; s.p.set([x, y, z], i * 3); s.v[i].set(vx * .4 + (Math.random() - .5) * 6, 1 + Math.random() * 3.5, vz * .4 + (Math.random() - .5) * 6); } s.t = .7; this.sparks.visible = true;
