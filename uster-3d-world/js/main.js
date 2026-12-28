@@ -16,7 +16,7 @@ import { usage } from './usage.js';
 import { Stats, next } from './stats.js';
 import { Physics } from './physics.js';
 import { Outlines } from './collide.js';
-import { Interiors } from './interiors.js';
+import { Interiors, moveSigns } from './interiors.js';
 import { Cars } from './cars.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -50,7 +50,7 @@ async function boot() {
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
   const { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
   await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); const sky = new Sky(scene, r, q); scene.add(ter.grp, rails, markings(w, ter));
-  await progress('Hanging the shop signs', .45); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
+  await progress('Hanging the shop signs', .45); moveSigns(w); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);
   const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const cars = game.cars = new Cars(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
