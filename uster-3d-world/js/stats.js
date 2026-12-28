@@ -5,17 +5,19 @@ import { SPOTS } from './map.js';
 
 const $ = s => document.querySelector(s), num = (v, d = 0) => v == null ? '-' : v.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, ' ').replace('.', ','), mid = a => [...a].sort((x, y) => x - y)[a.length >> 1] ?? null;
 const LEG = +new URLSearchParams(location.search).get('leg') || 5;      // seconds per place
-// name, start, direction in degrees (0 east, 90 south), hour; the last number is the height for the view from above
-export const ROUTE = [['Station', ...SPOTS[0].slice(1, 3), 225, 11], ['Centre', ...SPOTS[4].slice(1, 3), 205, 11], ['Castle', ...SPOTS[7].slice(1, 3), 175, 11], ['Hegetsbergstr.', ...SPOTS[10].slice(1, 3), 230, 11], ['From above', 0, 0, 0, 11, 120], ['Station, night', ...SPOTS[0].slice(1, 3), 225, 22]];
+// name, start, direction in degrees (0 east, 90 south), hour; then the height for the view from above, and the speed in m/s if it flies straight on
+export const ROUTE = [['Station', ...SPOTS[0].slice(1, 3), 225, 11], ['Centre', ...SPOTS[4].slice(1, 3), 205, 11], ['Castle', ...SPOTS[7].slice(1, 3), 175, 11], ['Hegetsbergstr.', ...SPOTS[10].slice(1, 3), 230, 11], ['From above', 0, 0, 0, 11, 120], ['Station, night', ...SPOTS[0].slice(1, 3), 225, 22], ['Flight, 150 m', -420, 330, 322, 11, 150, 61]];
 
 class Tour {                                                 // a mode like walking or driving: the camera runs along a line, by the clock and not by frames
   constructor(game) { this.game = game; } enter(leg) { this.leg = leg; this.t = 0; this.last = performance.now(); } leave() { }
   update() {
-    const now = performance.now(), { p, cam, ter } = this.game, [, x, z, deg, , up] = this.leg; this.t += Math.min(.25, (now - this.last) / 1000); this.last = now; const { t } = this, a = deg * Math.PI / 180;
+    const now = performance.now(), { p, cam, ter } = this.game, [, x, z, deg, , up, v] = this.leg; this.t += Math.min(.25, (now - this.last) / 1000); this.last = now; const { t } = this, a = deg * Math.PI / 180;
+    if (v) { const d = v * t; p.pos.set(x + Math.cos(a) * d, up, z + Math.sin(a) * d); p.yaw = Math.atan2(-Math.cos(a), -Math.sin(a)); p.pitch = -.25; p.v = v; cam.position.copy(p.pos); cam.rotation.set(p.pitch, p.yaw, 0); return; }
     if (up) { const b = t * .12; p.pos.set(x, ter.walk(x, z), z); cam.position.set(x + Math.sin(b) * 170, p.pos.y + up, z + Math.cos(b) * 170); cam.lookAt(x, p.pos.y, z); return; }
     const d = 6.8 * t; p.pos.set(x + Math.cos(a) * d, 0, z + Math.sin(a) * d); p.pos.y = ter.walk(p.pos.x, p.pos.z); p.yaw = Math.atan2(-Math.cos(a), -Math.sin(a)) + Math.sin(t * 1.1) * .5; p.pitch = .03;
     cam.position.set(p.pos.x, p.pos.y + p.eye, p.pos.z); cam.rotation.set(p.pitch, p.yaw, 0);
   }
+  ahead() { const [, , , deg, , , v = 0] = this.leg, a = deg * Math.PI / 180, { x, z } = this.game.p.pos; return { x: x + Math.cos(a) * v * 2.2, z: z + Math.sin(a) * v * 2.2 }; }      // loads ahead as in the helicopter
 }
 
 class Clock {                                                // time the graphics chip needs per frame; only some browsers tell
@@ -51,7 +53,7 @@ export class Stats {
     $('#stats pre').textContent = [this.busy || `${MODES[game.choice.key].name}, ${this.size}${game.pace.level ? `, reduced by ${game.pace.level} of 5` : ''}`, `${num(fps)} fps, slowest 1 %: ${num(s.low)}`, `CPU ${num(s.cpu, 1)} ms, of that physics ${num(s.phy, 1)} ms${s.gpu == null ? '' : `, graphics ${num(s.gpu, 1)} ms`}`, `${num(this.calls.at(-1))} draw calls, ${num(this.tris.at(-1) / 1000)} 000 triangles`, `${num(this.mem.total)} MB textures and shapes`, chip(this.gl).slice(0, 60)].join('\n');
   }
 
-  async bench() {                                            // 30 seconds; returns one row per place
+  async bench() {                                            // 35 seconds; returns one row per place
     const { game } = this, { world, pace } = game, rows = []; this.busy = 'Benchmark'; game.loop(false);      // how often the screen can show a new picture, measured without drawing
     const hz = await new Promise(done => { const a = []; let l = 0; const f = t => { if (l) a.push(t - l); l = t; a.length < 40 ? requestAnimationFrame(f) : done(Math.round(1000 / mid(a))); }; requestAnimationFrame(f); }); game.loop(true);
     const wake = await navigator.wakeLock?.request('screen').catch(() => null), hour = game.sky.hour, at = [game.p.pos.x, game.p.pos.z, game.p.yaw]; pace.off = true; pace.set(0); this.halt = false;

@@ -68,7 +68,7 @@ async function boot() {
   const face = (x, z) => Math.atan2(p.pos.x - x, p.pos.z - z), go = s => { if (s[5]) helis.home(helis.list[s[5].heli]); place(s[1], s[2], p.yaw, s[5]?.y); p.yaw = face(s[3], s[4]); p.pitch = .04; };
   const travel = async (x, z, then) => { if (world.find(x, z).geo < 2) { hud.tip.textContent = 'Loading this part of town'; game.playing = false; await world.near(x, z); game.playing = true; } then(); };
 
-  const map = game.map = new TownMap(game, (a, z) => Array.isArray(a) ? travel(a[1], a[2], () => go(a)) : travel(a, z, () => place(a, z))), hud = new Hud(game);
+  const map = game.map = new TownMap(game, (a, z) => Array.isArray(a) ? travel(a[1], a[2], () => go(a)) : travel(a, z, () => place(a, z))), hud = game.hud = new Hud(game);
   const hour = game.hour = h => {
     sky.setHour(h); const m = Math.floor(h * 60 + .5) % 1440; $('#clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('#hour').value = h;
     props.bulb.emissiveIntensity = U.night.value * 6; shops.mesh.userData.glow.value = U.night.value * .75;

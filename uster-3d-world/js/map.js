@@ -11,6 +11,9 @@ export const SPOTS = [
   ['Hegetsbergstrasse', 1150, 46, 1000, -110], ['Oberuster', 985, 604, 1040, 650], ['Hallenbad Buchholz', 560, -985, 611, -1023], ['Winikon', 200, -1290, 150, -1200],
   ['Hospital helipad', 474, -307, 467, -311, { heli: 0, y: 28.9 }], ['Stadthaus helicopter', 111, 272, 105, 265, { heli: 1 }]];
 
+export function mark(c, x, y, r) {                            // where a helicopter stands
+  c.fillStyle = '#1d5fa8'; c.strokeStyle = '#fff'; c.lineWidth = r / 4; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); c.font = `800 ${r * 1.3}px Archivo,Arial`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('H', x, y + r * .08); c.textBaseline = 'alphabetic';
+}
 export class TownMap {
   constructor(game, onPick) {                                                  // onPick(x, z) or onPick(spot)
     const { w, limits: { x0, x1, z0, z1 } } = game; this.game = game; this.k = .8;                                      // pixels per metre
@@ -34,12 +37,12 @@ export class TownMap {
     const { x0, x1, z0, z1 } = this.game.limits, { view } = this; return [MathUtils.clamp(view.x + u * view.s, x0, x1), MathUtils.clamp(view.z + v * view.s, z0, z1)];
   }
   draw() {
-    const c = $('#big').getContext('2d'), { view, k, game: { w, p } } = this, K = 1600 / view.s, on = (x, z) => [(x - view.x) * K, (z - view.z) * K], done = [];
+    const c = $('#big').getContext('2d'), { view, k, game: { w, p } } = this, K = 1600 / view.s, H = this.game.helis.places.map(([x, z]) => [(x - view.x) * K, (z - view.z) * K]), on = (x, z) => [(x - view.x) * K, (z - view.z) * K], done = [];
     c.fillStyle = '#10161b'; c.fillRect(0, 0, 1600, 1600); c.drawImage(this.canvas, (view.x - w.x0) * k, (view.z - w.z0) * k, view.s * k, view.s * k, 0, 0, 1600, 1600); c.font = '700 24px Archivo,Arial'; c.textAlign = 'center';
     for (const s of SPOTS) {
       const [x, y] = on(s[1], s[2]); if (done.some(d => Math.abs(d[0] - x) < 170 && Math.abs(d[1] - y) < 34)) continue; done.push([x, y]);
-      c.lineWidth = 6; c.strokeStyle = '#10161b'; c.strokeText(s[0], x, y - 12); c.fillStyle = '#fff'; c.fillText(s[0], x, y - 12); c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill();
-    }
+      c.lineWidth = 6; c.strokeStyle = '#10161b'; c.strokeText(s[0], x, y - 12); c.fillStyle = '#fff'; c.fillText(s[0], x, y - 12); if (!H.some(h => Math.hypot(h[0] - x, h[1] - y) < 16)) { c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); }
+    } for (const h of H) mark(c, ...h, 15);
     const [x, y] = on(p.pos.x, p.pos.z); c.fillStyle = '#d8232a'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 12, 0, 7); c.fill(); c.stroke();
   }
 }
