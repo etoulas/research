@@ -29,7 +29,7 @@ export class Settings {
     $('#modes').replaceChildren(...list.map(([k, name, note]) => { const b = make('button', '', () => this.use(k)); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === on); b.dataset.mode = k || 'auto'; b.append(make('b', name), make('span', note)); return b; }));
   }
   slow() {                                                   // everything is reduced and it still stutters
-    const { key, why } = this.start; if (key === 'fallback') return; if (why === 'auto') store.set('auto', { ...store.get('auto'), key: 'fallback' });
+    const { key, why } = this.start; if (key === 'fallback') return; if (why === 'auto') { store.set('best', null); store.set('auto', { ...store.get('auto'), key: 'fallback' }); }
     notice(`${MODES[key].name} mode is slow on this device.`, [`Switch to ${MODES.fallback.name}`, () => this.use('fallback')]);
   }
 }
