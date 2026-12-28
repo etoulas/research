@@ -51,6 +51,11 @@ export class Physics {
     for (const c of this.cells.values()) if (c.on) { if (away(c) > CLOSE) { for (const s of c.on) this.world.removeCollider(s, false); c.on = null; } }
     const n = Math.ceil(OPEN / CELL), I = Math.floor(x / CELL), J = Math.floor(z / CELL); for (let i = I - n; i <= I + n; i++) for (let j = J - n; j <= J + n; j++) { const c = this.cells.get(key(i, j)); if (c && !c.on && away(c) < OPEN) { c.on = []; for (let k = 0; k < c.v.length; k += 8) c.on.push(this.make(c.v, k)); } } return true;
   }
+  tall(x, z, r, y) {                                         // does anything small within r metres reach above y? Also where nobody is near and nothing small is solid
+    const n = 1 + Math.ceil(r / CELL), I = Math.floor(x / CELL), J = Math.floor(z / CELL); for (let i = I - n; i <= I + n; i++) for (let j = J - n; j <= J + n; j++) {
+      const v = this.cells.get(key(i, j))?.v || []; for (let k = 0; k < v.length; k += 8) { if (v[k + 2] + v[k + 6] < y) continue; const X = x - v[k + 1], Z = z - v[k + 3], C = Math.cos(v[k + 4]), S = Math.sin(v[k + 4]); if (v[k] ? Math.hypot(X, Z) - v[k + 5] < r : Math.hypot(Math.max(0, Math.abs(X * C - Z * S) - v[k + 5]), Math.max(0, Math.abs(X * S + Z * C) - v[k + 7])) < r) return true; }
+    } return false;
+  }
   sync() { const { world: W } = this; W.timestep = .001; W.step(); W.timestep = STEP; }      // new shapes are found by rays only after a step; one of length 0 makes Rapier 0.21 fail when bodies are removed next
 
   // each: called before every step. Afterwards `a` says how far the picture is between the last two steps

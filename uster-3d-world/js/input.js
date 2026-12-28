@@ -11,7 +11,7 @@ export class Input {
       if (e.repeat) return; keys[e.code] = 1; actions[e.code]?.();
     });
     addEventListener('keyup', e => { keys[e.code] = 0; }); addEventListener('blur', () => this.release());
-    this.mouse(); this.touch(); $('#be').onclick = actions.KeyE; const jump = $('#bj'); jump.addEventListener('pointerdown', () => { if (!game.playing) return; keys.Space = 1; actions.Space(); }); for (const v of ['pointerup', 'pointercancel', 'pointerleave']) jump.addEventListener(v, () => { keys.Space = 0; });      // held to climb, and as the hand brake
+    this.mouse(); this.touch(); $('#be').onclick = actions.KeyE; for (const [id, key] of [['#bj', 'Space'], ['#bd', 'KeyQ']]) { const b = $(id); b.addEventListener('pointerdown', () => { if (!game.playing) return; keys[key] = 1; actions[key]?.(); }); for (const v of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(v, () => { keys[key] = 0; }); }      // held to climb, as the hand brake, and to fly up and down
   }
   release() { for (const k in this.keys) this.keys[k] = 0; }
   down(...codes) { return codes.some(c => this.keys[c]); }

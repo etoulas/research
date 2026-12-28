@@ -2,7 +2,7 @@
 import { MathUtils } from 'three';
 import { pairs } from './town.js';
 
-const $ = s => document.querySelector(s), CELL = 40, key = (x, z) => x * 4096 + z;
+const $ = s => document.querySelector(s), CELL = 40, WIND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], key = (x, z) => x * 4096 + z;
 
 class Streets {                                                                // which street is this? segments in 40 m cells
   constructor(w) {
@@ -22,7 +22,7 @@ class Streets {                                                                /
 }
 
 export class Hud {
-  constructor(game) { this.game = game; this.streets = new Streets(game.w); this.c = $('#mini canvas').getContext('2d'); this.street = $('#where b'); this.quarter = $('#where span'); this.tip = $('#tip'); this.speed = $('#speed'); this.t = 0; }
+  constructor(game) { this.game = game; this.streets = new Streets(game.w); this.c = $('#mini canvas').getContext('2d'); this.street = $('#where b'); this.quarter = $('#where span'); this.tip = $('#tip'); this.speed = $('#speed'); this.up = $('#bj'); this.down = $('#bd'); this.go = $('#be'); this.t = 0; }
   update(dt) { this.mini(); if ((this.t -= dt) < 0) { this.t = .25; this.text(); } }
   mini() {
     const { c, game: { p, w, map } } = this, s = 1.7, H = 184, a = p.yaw; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#3f5a3a'; c.fillRect(0, 0, 368, 368);
@@ -31,10 +31,11 @@ export class Hud {
     const x = Math.sin(a) * 160, y = -Math.cos(a) * 160; c.font = '800 26px Archivo,Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.strokeText('N', x, y); c.fillText('N', x, y);
   }
   text() {
-    const { p, w, touch, drive, walk, back } = this.game, { x, z, y } = p.pos, n = this.streets.near(x, z, 45); this.street.textContent = n < 0 ? 'Uster' : w.names[n];
+    const { p, w, touch, drive, walk, fly, helis, back } = this.game, o = p.heli, near = !p.car && !o && helis.pick(), { x, z, y } = p.pos, n = this.streets.near(x, z, 45); this.street.textContent = n < 0 ? 'Uster' : w.names[n];
     let sign = '', d0 = 46; for (const s of w.signs) { const d = Math.hypot(s[0] / 100 - x, s[1] / 100 - z); if (d < d0) { d0 = d; sign = s[5]; } }
     this.quarter.textContent = sign || `${Math.round(w.origin.h + y)} m above sea level`;
-    this.tip.textContent = p.car ? (p.v === 0 && !touch ? 'E to get out' : '') : drive.pick() ? (touch ? 'Tap Car to get in' : 'E to get in') : back && !touch ? 'Click to look around' : p.pos.y - this.game.ter.walk(x, z) < 1 && walk.facing ? (touch ? 'Hold Jump to climb' : 'Hold Space to climb') : '';
-    this.speed.innerHTML = p.car ? `${Math.round(Math.abs(p.v) * 3.6)} <small>km/h</small>` : '';
+    this.tip.textContent = o ? (!fly.landed ? '' : touch ? 'Hold Up to take off' : 'Space to take off, E to get out') : near ? (touch ? 'Tap Fly to get in' : 'E to fly') : p.car ? (p.v === 0 && !touch ? 'E to get out' : '') : drive.pick() ? (touch ? 'Tap Car to get in' : 'E to get in') : back && !touch ? 'Click to look around' : p.pos.y - this.game.ter.walk(x, z) < 1 && walk.facing ? (touch ? 'Hold Jump to climb' : 'Hold Space to climb') : '';
+    this.speed.innerHTML = p.car || o ? `${Math.round(Math.abs(p.v) * 3.6)} <small>km/h</small>${o ? `<div>${Math.max(0, Math.round(helis.high(o)))} m above ground, ${Math.round(w.origin.h + o.y)} m a.s.l., ${WIND[Math.round(o.a / Math.PI * 4 + 10) % 8]}</div>` : ''}` : '';
+    this.up.textContent = o ? 'Up' : 'Jump'; this.down.hidden = !o; this.go.textContent = o ? 'Out' : near ? 'Fly' : 'Car';
   }
 }
