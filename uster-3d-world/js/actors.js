@@ -5,7 +5,7 @@ import { pairs, triples, tint } from './town.js';
 import { PAINT } from './props.js';
 import { nearOnly } from './pool.js';
 import { IS, Mover, BUILT } from './physics.js';
-import { ground, heading, upright } from './cars.js';
+import { SIZE, ground, heading, upright, touching } from './cars.js';
 const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), Q = new THREE.Quaternion(), P = new THREE.Quaternion(), E = new THREE.Euler(), rnd = Math.random;
 
 class Net {                                             // street graph with arc-length lookup
@@ -144,12 +144,13 @@ export class People {                                     // each person is one 
     const gx = p.q.x - p.x, gz = p.q.z - p.z, G = Math.hypot(gx, gz), X = p.x + (G > .4 ? gx / G : p.q.dx), Z = p.z + (G > .4 ? gz / G : p.q.dz); for (const c of cars) { if (!c.e || c.v < .3 || Math.abs(c.x - p.x) > 22 || Math.abs(c.z - p.z) > 22) continue; const dx = X - c.x, dz = Z - c.z, f = dx * c.q.dx + dz * c.q.dz, w = -dx * c.q.dz + dz * c.q.dx, ux = p.x - c.x, uz = p.z - c.z, now = Math.abs(-ux * c.q.dz + uz * c.q.dx); if (f > -3 && f < 4 + c.v * 1.3 && Math.abs(w) < 1.7 && now > 1.15 && Math.abs(w) < now) return true; } return false;
   }
   dodge(p, c, h, phys, sound) {                              // is this car about to hit me? Then leap to the side that is free
-    if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45 || !c.body) return; const v = c.body.linvel(), s = Math.hypot(v.x, v.z), dx = p.x - c.x, dz = p.z - c.z; if (s < 2) { if (Math.hypot(dx, dz) < 1.9 && !p.jump) this.jump(p, dx, dz, phys); return; }
-    const fx = v.x / s, fz = v.z / s, f = dx * fx + dz * fz, w = -dx * fz + dz * fx; if (p.jump ? f > 3.2 || f < -2.6 || Math.abs(w) > 1.35 : f < -2.6 || f > 3 + s * .95 || Math.abs(w) > 1.7) return; const side = w >= 0 ? 1 : -1; if (p.jump) { p.x += -fz * side * 9 * h; p.z += fx * side * 9 * h; return; }
-    if (!(p.loud > 0) && s > 5 && !p.hide) { p.loud = 1; sound.shout(1 / (1 + Math.hypot(dx, dz) / 12), p.s); } this.jump(p, -fz * side, fx * side, phys, 1.5 - Math.abs(w));
+    if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45 || !c.body) return; const v = c.body.linvel(), s = Math.hypot(v.x, v.z), dx = p.x - c.x, dz = p.z - c.z, [L, W] = SIZE[c.k]; if (s < 1) { if (!p.jump && touching(c, p, L + .3, W + .3, .1, .1)) this.jump(p, dx, dz, phys); return; }
+    const fx = v.x / s, fz = v.z / s, f = dx * fx + dz * fz, w = -dx * fz + dz * fx, side = w >= 0 ? 1 : -1, C = Math.abs(Math.cos(c.a) * fx + Math.sin(c.a) * fz), S = Math.sqrt(Math.max(0, 1 - C * C)), half = (S * L + C * W) / 2, front = (C * L + S * W) / 2;      // a car that slides sideways is as wide as it is long
+    if (p.jump) { if (f < front + .9 && f > -front - .3 && Math.abs(w) < half + .45) { p.x += -fz * side * 9 * h; p.z += fx * side * 9 * h; } return; } if (f < -front - .3 || f > front + .7 + s * .95 || Math.abs(w) > half + .8) return;
+    if (!(p.loud > 0) && s > 5 && !p.hide) { p.loud = 1; sound.shout(1 / (1 + Math.hypot(dx, dz) / 12), p.s); } this.jump(p, -fz * side, fx * side, phys, half + .6 - Math.abs(w));
   }
   jump(p, x, z, phys, need = 1) {                            // need: metres of room; the other side only if there is a wall in the way
-    const l = Math.hypot(x, z) || 1, y = this.ter.walk(p.x, p.z) + .6; x /= l; z /= l; if (phys.ray(p.x, y, p.z, x, 0, z, need, BUILT)) { const o = phys.ray(p.x, y, p.z, -x, 0, -z, 3.5, BUILT); if (!o) { x = -x; z = -z; } else if (o.t < 1.6) p.door = true; }      // no room on either side: into the nearest doorway
+    const l = Math.hypot(x, z) || 1, y = this.ter.walk(p.x, p.z) + .6; x /= l; z /= l; if (phys.ray(p.x, y, p.z, x, 0, z, need, BUILT)) { const o = phys.ray(p.x, y, p.z, -x, 0, -z, 3.5, BUILT); if (!o) { x = -x; z = -z; } else p.door = true; }      // no room on either side: into the nearest doorway
     p.jump = { x, z, t: 0 };
   }
   leap(p, h, phys) {                                         // 0,45 s in the air, 2,3 m to the side, then a few seconds of standing and staring

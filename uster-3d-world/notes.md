@@ -76,13 +76,43 @@
 - `tools/check.cjs` has new groups: load limits for each mode at 14 places by day and night, modes and crashes, frame rate control on made-up devices, day to night without new shaders, benchmark.
 - Still not measured: frame rate on real devices. The view from above in Fallback has 466 000 triangles and 133 draw calls, more than its limit for the 14 places. This matters for the helicopter.
 
-## Phase 3: physics (28.12.2026)
+# Phase 3: physics and collisions (28.12.2026)
 
-Engine: Rapier 0.21.0, the compat build with the WebAssembly inside the script, 1,65 MB compressed.
+## First benchmark from a real device
+- A laptop with an Apple chip: all four modes at 60 fps, High at 2903 x 1722.
+- The speed test gave 91 626, far too much. It was exactly 8 192 pictures in 12 ms: the chip skips pictures that the next one covers. The test pictures are now blended, so all of them have to be drawn. Phones choose their mode by this number, so every iPhone would have passed.
 
-Traps found so far:
-- A step of length 0 makes new shapes visible to rays, but if three or more bodies are removed right after it, the next step stops with `unreachable`. After that the engine is dead. A step of 1 ms works. Found by leaving out one thing after the other.
-- A new body has no mass before its first step unless `recomputeMassPropertiesFromColliders` is called. The wheel forces are then divided by zero and everything becomes NaN.
-- Every new body wakes up in its first step, even with `setSleeping(true)`. Parked cars are therefore put back and sent to sleep after that step.
-- Adding or removing a shape that touches a sleeping body wakes it. Trees and hedges are loaded farther out than parked cars for that reason.
+## Engine
+- Rapier 0.21.0, the compat build with the WebAssembly inside the script, 1,65 MB compressed.
+- All houses are 181 572 triangles; building the shapes takes 0,12 s in total. The engine's height field differs from the game's own terrain function by at most 0,1 mm.
 - 28 000 small shapes cost 3 ms per step even when nothing moves, so they exist only near the player.
+
+## Traps in the engine
+- A step of length 0 makes new shapes visible to rays, but if three or more bodies are removed right after it, the next step stops with `unreachable`. After that the engine is dead. A step of 1 ms works. If the engine still fails, the page now reloads at the same place.
+- A new body has no mass before its first step unless `recomputeMassPropertiesFromColliders` is called. The wheel forces are then divided by zero and everything becomes NaN.
+- Every new body wakes up in its first step, even with `setSleeping(true)`, and so does everything that touches a new or removed shape. Sending parked cars back to sleep was not enough: 178 of 1 442 shifted, because many stand partly in a tree, a hedge or each other in the source data. Now they are fixed bodies and become movable when something is about to touch them: 0 of 1 546.
+- The character controller takes a wall you slide down for ground, so you sank at 0,16 m/s instead of falling. A ball cast downwards now decides.
+- It also carries you on kinematic bodies, but only in about every other step. On trains the player is moved by hand.
+- For rays against triangles, `featureId` is 0 for the front and 1 for the back. That tells whether you are inside a house: walls all around that show their back, and a roof above.
+
+## Climbing
+- I first tested with the player standing still beside the wall: 19 of 179 houses. Walking up to it first: 167 of 180.
+- The rest got stuck below sloping eaves. The way over the edge now also tries going down a little first. 197 of 200.
+- Survey of 7 989 walls: 75 % lead straight up or past eaves of at most 1,2 m, 5 % up to 2 m, 20 % end under something wider.
+
+## Traffic
+- Junctions only a few metres apart have to count as one, or a car waits in the middle of the next junction.
+- On a divided road both carriageways are 13 m wide in the data, so lanes at a quarter of the width overlapped. Lanes are now at most 1,9 m from the middle.
+- Cars go around what blocks their lane, through the other lane if nobody is coming.
+- A car that wanted to drive on after a crash was compared with its old speed in the same step and counted as hit again, forever.
+- Pedestrians with no room on either side leap into the nearest doorway.
+
+## Mistakes in my own checks
+- The outline on the map is not always where the wall is: up to a few metres off, and under canopies there is none. Checks now aim at the wall in the model.
+- "Pedestrian touched" counted people 1,6 m beside the car, because the car's height was passed as the person's length.
+- Bins that seemed to stay upright were in the air when measured.
+
+## Checks
+- New or rewritten groups: walk, solid (walls, trunks and posts, on foot and at 100 km/h), roofs (also trains and car roofs), climb, drive, crash, traffic (10 minutes at three places in total).
+- 0 to 50 km/h in 4,0 s, 50 to 0 in 10,3 m.
+- Not testable here: how it feels.
