@@ -29,9 +29,9 @@ export class World {
   }
   arrays(format) {                                        // empty array textures; layers are filled one by one
     const { q } = this, sizes = n => { const m = []; for (; n >= 1; n >>= 1) m.push({ width: n, height: n, data: null }); return m; };
-    const make = (t, n) => { t.source.dataReady = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = q.aniso; t.mipmaps = sizes(n); t.needsUpdate = true; this.r.initTexture(t); return t; };
+    const make = (t, n, aniso = 1) => { t.source.dataReady = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.mipmaps = sizes(n); t.needsUpdate = true; this.r.initTexture(t); return t; };
     this.format = format; const data = (n, d, f) => Object.assign(new THREE.DataArrayTexture(null, n, n, d), { format: f }), P = q.photoSize, M = q.maskSize;
-    G.tPhoto.value = make(format === THREE.RGBAFormat ? data(P, q.photos, THREE.RGBAFormat) : new THREE.CompressedArrayTexture(sizes(P), P, P, q.photos, format), P);
+    G.tPhoto.value = make(format === THREE.RGBAFormat ? data(P, q.photos, THREE.RGBAFormat) : new THREE.CompressedArrayTexture(sizes(P), P, P, q.photos, format), P, q.aniso);
     G.tMa.value = make(data(M, q.masks, THREE.RGBAFormat), M); G.tMb.value = make(data(M, q.masks, THREE.RGFormat), M);
     this.idx = G.tIdx.value = new THREE.DataTexture(new Uint8Array(this.w.ni * this.w.nj * 2).fill(255), this.w.ni, this.w.nj, THREE.RGFormat); this.idx.unpackAlignment = 1; this.idx.needsUpdate = true;
   }

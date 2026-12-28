@@ -37,7 +37,7 @@ const game = { r, scene, cam, touch, p, q, playing: false, sound: new Sound() };
 async function boot() {
   await progress('Loading map data', .05); const world = new World(r, q), w = await world.open(), ter = world.ter;
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
-  await progress('Shaping the terrain', .35); makeNoise(q.aniso); const sky = new Sky(scene, r, q); scene.add(ter.grp, railway(w, ter), markings(w, ter));
+  await progress('Shaping the terrain', .35); makeNoise(q.fine); const sky = new Sky(scene, r, q); scene.add(ter.grp, railway(w, ter), markings(w, ter));
   await progress('Hanging the shop signs', .45); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);

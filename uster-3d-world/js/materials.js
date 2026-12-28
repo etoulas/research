@@ -67,9 +67,8 @@ varying vec3 vW;float gR;vec3 gN;
     vec4 A=vec4(-4.);vec3 B=vec3(-4.);                                    // distances in metres: A road, pavement, water; B rail bed, building, other paved ground
     vec2 ga=px_*(.9922/uChunk),gb=py_*(.9922/uChunk);vec3 m=vec3(maskUv(p),lay.y);A=(textureGrad(tMa,m,ga,gb)*255.-128.)/32.;B=vec3(A.a,(textureGrad(tMb,m,ga,gb).rg*255.-128.)/32.);
     vec2 fw=abs(px_)+abs(py_);float px=max(fw.x,fw.y)*.7+.012;
-    vec4 nf=N_(.9),nm=N_(.11),nl=N_(.013),ng=N_(3.7);
-    float near=1.-smoothstep(25.,140.,dc);
-    vec3 photo=base*.82;vec3 soft=softAt(p);base=mix(mix(base,soft,near*.75),vec3(.055,.092,.022),.6);
+    float near=1.-smoothstep(25.,140.,dc);vec4 nm=N_(.11),nl=N_(.013),nf=vec4(.5),ng=vec4(.5);if(near>0.){nf=N_(.9);ng=N_(3.7);}
+    vec3 photo=base*.82;if(near>0.)base=mix(base,softAt(p),near*.75);base=mix(base,vec3(.055,.092,.022),.6);
     // grass and soil
     vec3 grass=base*vec3(.92,1.12,.8)*(.72+.6*nm.g)*mix(1.,.6+.8*ng.r*nf.g*1.6,near*.7);
     grass=mix(grass,grass*vec3(1.35,1.2,.75),smoothstep(.6,.85,nl.b)*.35);
@@ -98,8 +97,8 @@ varying vec3 vW;float gR;vec3 gN;
     float gut=box1(A.r,-.02,.3,px)*wk;col*=1.-.28*gut;
     // water
     float wa=smoothstep(-.1,.1,A.b)*(1.-rd);
-    vec2 wv=textureGrad(tNoise,p*.05+vec2(uTime*.012,uTime*.008),px_*.05,py_*.05).gb-textureGrad(tNoise,p*.07-vec2(uTime*.01,0.),px_*.07,py_*.07).bg;
-    col=mix(col,vec3(.018,.035,.03),wa);gR=mix(gR,.06,wa);gN=mix(gN,vec3(wv.x,0.,wv.y)*.35,wa);
+    if(wa>0.){vec2 wv=textureGrad(tNoise,p*.05+vec2(uTime*.012,uTime*.008),px_*.05,py_*.05).gb-textureGrad(tNoise,p*.07-vec2(uTime*.01,0.),px_*.07,py_*.07).bg;
+    col=mix(col,vec3(.018,.035,.03),wa);gR=mix(gR,.06,wa);gN=mix(gN,vec3(wv.x,0.,wv.y)*.35,wa);}
     // contact shade next to buildings
     float ao=mix(.5,1.,smoothstep(0.,2.6,-B.g))*mix(.8,1.,smoothstep(0.,4.,-B.g));
     float far=1.-smoothstep(8.,70.,dc);diffuseColor.rgb=mix(diffuseColor.rgb,mix(col,col*.12+photo*.88,(1.-wa)*(1.-far*.8))*ao,det);gR=mix(1.,gR,det);gN*=det;}`,
