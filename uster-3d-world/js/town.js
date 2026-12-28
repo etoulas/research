@@ -5,7 +5,7 @@ import { groundMaterial, facadeMaterial, roofMaterial } from './materials.js';
 
 // Heights for the whole map in memory; the drawn surface gets coarser with distance.
 // Near the player the ground is drawn in 128 m blocks of 2 or 4 m cells, everywhere else as one mesh of 8 or 16 m cells per map piece.
-const BLOCK = 128, FINE = 190;
+const BLOCK = 128;
 export class Terrain {
   constructor(w, data, q) {
     this.w = w; this.q = q; this.nx = data.nx; this.nz = data.nz; this.c = data.cell; this.d = data.h; this.far = data.far; this.farN = Math.round(Math.sqrt(data.far.length)); this.farHalf = 8000;
@@ -46,7 +46,7 @@ export class Terrain {
     if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < 10) return; this.last = { x: p.x, z: p.z };
     const S = this.w.chunk, dist = (x, z, s) => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(z - p.z, 0, p.z - z - s)); for (const b of this.blocks.values()) b.m.visible = false;
     for (const c of this.coarse) {
-      const d = dist(c.x, c.z, S), lod = d < FINE ? -1 : d < this.q.coarse ? 0 : 1; for (const m of c.m) if (m) m.visible = false; if (d > this.q.view) continue;
+      const d = dist(c.x, c.z, S), lod = d < this.q.blocks ? -1 : d < this.q.coarse ? 0 : 1; for (const m of c.m) if (m) m.visible = false; if (d > this.q.view) continue;
       if (lod >= 0) { (c.m[lod] ||= this.patch(c.x, c.z, S, lod ? 8 : 4, lod ? .5 : .22)).visible = true; continue; }
       for (let z = c.z; z < c.z + S; z += BLOCK) for (let x = c.x; x < c.x + S; x += BLOCK) {
         const step = dist(x, z, BLOCK) < this.q.sharp ? 1 : 2, k = x + '|' + z + '|' + step; let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = { m: this.patch(x, z, BLOCK, step, step === 1 ? 0 : .05) }); b.m.visible = true; b.t = performance.now();
@@ -134,7 +134,7 @@ export function railway(w, ter) {
   });
   const tex = canvasTex(256, 512, (c, W, H) => { c.clearRect(0, 0, W, H); for (let i = 0; i < 4; i++) { c.fillStyle = `rgb(${128 + i * 5},${122 + i * 4},${112 + i * 4})`; c.fillRect(4, i * 128 + 30, W - 8, 56); c.fillStyle = 'rgba(40,30,24,.5)'; for (const x of [66, 178]) c.fillRect(x, i * 128 + 30, 18, 56); c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(4, i * 128 + 82, W - 8, 6); } }); tex.wrapT = THREE.RepeatWrapping;
   grp.add(flat(sl, new THREE.MeshStandardMaterial({ map: tex, alphaTest: .5, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
-  grp.add(...chunks(G, new THREE.MeshStandardMaterial({ color: 0x8a7f78, metalness: .75, roughness: .38 }), 512));
+  const iron = chunks(G, new THREE.MeshStandardMaterial({ color: 0x8a7f78, metalness: .75, roughness: .38 }), 512); for (const m of iron) m.castShadow = false; grp.add(...iron);      // too low for a visible shadow
   if (deck.length) grp.add(...chunks(deck, new THREE.MeshStandardMaterial({ color: 0x8e8a83, roughness: .9 }), 512));
   // catenary masts and contact wire
   const mast = [], wire = [];
