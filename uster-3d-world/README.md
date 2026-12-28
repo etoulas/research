@@ -9,6 +9,8 @@ A first-person open world of Uster (canton of Zurich) in the browser, about 2,4 
 
 **Play:** https://etoulas.github.io/research/uster-3d-world/index.html
 
+![Buying a coffee in the kiosk](preview-kiosk.jpg)
+![The kiosk at the station square in the evening](preview-kiosk-night.jpg)
 ![Flying over the town along the railway](preview-air.jpg)
 ![Under the parachute above the centre](preview-chute.jpg)
 ![Hegetsbergstrasse](preview-hegetsberg.jpg)
@@ -23,12 +25,13 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 
 | Real | Invented |
 |---|---|
-| Shapes and roofs of 4 116 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facade colours, windows, shutters, balconies, shop interiors |
+| Shapes and roofs of 4 116 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facade colours, windows, shutters, balconies |
 | Storeys of 2 731 buildings and age group (federal building register) | What the doors and windows look like |
 | Edges of streets, pavements, car parks and water; 2 185 garden and retaining walls; 2 418 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
 | Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable |
 | 19 094 trees with measured position and height | Tree species (evergreen or not is estimated) |
 | Names, benches, hydrants, tracks, 290 shop signs (OpenStreetMap, Overture) | Extra street lamps, sign designs |
+| Walls, roof and place of the pavilion between station square and platforms | Everything in the kiosk: windows, door, furniture, products, prices, people. The map has its shop sign at the station building; I moved it to the pavilion |
 
 So roofs, volumes, streets and walls match the real town, while **facades are plausible rather than photorealistic**. No open dataset has street-level facade photos that could be used here.
 
@@ -55,10 +58,10 @@ Street widths come from the survey. They are typically 1,2 m wider than the roun
 | Mouse | look around | look around | turn | look around |
 | Space | jump; hold it at a wall to climb | handbrake | climb | open the parachute |
 | Shift | run | | sink (or Q) | |
-| E | get into a parked car or a helicopter | get out | get out; in the air jump out | |
+| E | get into a parked car or a helicopter; buy at the counter, 1 to 6 choose | get out | get out; in the air jump out | |
 | C | | camera behind the car or at the wheel | camera outside or in the cockpit | camera outside or inside |
 
-M map with 16 places (or click anywhere), T time of day, O settings. Touch controls appear on phones; the buttons change with what you are doing.
+M map with 17 places (or click anywhere), T time of day, O settings. Touch controls appear on phones; the buttons change with what you are doing.
 
 ## What you can do
 
@@ -70,17 +73,19 @@ M map with 16 places (or click anywhere), T time of day, O settings. Touch contr
 - **Land** on the ground or on flat roofs, get out and walk around up there. If you hit something, the helicopter is pushed away and rights itself.
 - **Jump out** in the air with a parachute, and land on a street or a roof. If you forget to open it, it opens by itself about 40 m above whatever is below. It also works when you fall off a high-rise. The empty helicopter lands on its own; the map brings it back to its place.
 
+- **Go into the kiosk** at the station square, the first building that is open. The door slides open by itself. You start every visit to the page with CHF 20.00. At the counter there are coffee, Gipfeli, sandwiches, mineral water, chocolate and magazines. What you buy is in your hand for a few seconds. A coffee makes you run at 34 instead of 24 km/h for 30 seconds.
+
 ## Four device modes
 
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 221 | 205 | 197 | 112 |
-| Triangles, at most | 1 280 000 | 857 000 | 682 000 | 394 000 |
-| Textures and shapes in graphics memory | 256 MB | 144 MB | 115 MB | 63 MB |
+| Draw calls, at most | 214 | 213 | 197 | 119 |
+| Triangles, at most | 1 277 000 | 892 000 | 702 000 | 395 000 |
+| Textures and shapes in graphics memory | 265 MB | 152 MB | 124 MB | 66 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
-Highest values at the 16 places of the map by day and night, and from 60, 150, 300 and 600 m above the ground (calculated memory, without the screen buffers).
+Highest values at the 17 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above the ground (calculated memory, without the screen buffers).
 
 - **Automatic choice:** Laptop on computers, Phone Pro on phones and tablets that are fast enough in a short test, otherwise Fallback. After *Test all modes* the best mode that held 57 fps is used. A choice in the settings is remembered and always wins.
 - **While playing** the resolution drops when frames take too long, then grass, shadows and tree distance. It rises again when there is room.
@@ -97,25 +102,26 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - About 7 MB of map are loaded before the start button appears, 10 MB for the whole neighbourhood, 32 MB if you visit everything. The physics engine adds 1,7 MB.
 - Cars, furniture, balconies, trees and people are drawn from shared buffers (`js/pool.js`) that are refilled with whatever is near and in view. All distant trees are one draw call.
 - Two shadow maps: a sharp one around the player for every frame, and a wide one for everything that stands still, redrawn only after a few metres or when the sun moves.
-- Lamp lights exist only at night. Their shaders are built in advance.
+- Lamp lights exist only at night. Their shaders are built in advance, and each one is drawn once with a single triangle while loading or right after, so that a phone does not have to finish it in the middle of the game.
 - Physics: [Rapier](https://rapier.rs) 0.21.0, 60 fixed steps per second whatever the frame rate, positions are smoothed in between. Terrain, houses and garden walls are always solid; 28 000 trees, hedges, lamps and benches only within about 50 m. A step takes 0,3 ms, the slowest 1 % 0,6 ms (Laptop and High modes, measured in the headless browser).
 - What stands still is fixed until something is about to touch it. That keeps 3 555 parked cars in place at no cost.
 - Traffic follows the streets but has bodies. If a car does not move as it was told, something has hit it, and the engine takes over.
 - From the air: details are chosen by true distance, not by distance on the map. Trees below you are pictures taken from above, the wide shadow covers more ground, the haze gets thinner with height, and the map loads ahead in the direction of flight.
+- Buildings you can enter are listed in `js/interiors.js`. Their walls are left out of the map pieces and built with windows, a sliding door and a room behind. What is inside comes from a plan like `js/interiors/kiosk.js`; another building needs little more than such a file. The light indoors is calculated once while loading and stored in the surfaces, so it costs nothing while playing. Goods and people are drawn within 60 m only.
 - The helicopters are bodies in the same engine. Trains throw them off the track, and they push parked cars. If one is wedged between walls, only its cabin stays solid until it has slipped out to the open side.
-- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. What the player can do is in `js/walk.js`, `js/car.js`, `js/heli.js` and `js/chute.js`; the values for how it feels are at the top of each.
+- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. What the player can do is in `js/walk.js`, `js/car.js`, `js/heli.js`, `js/chute.js` and `js/shop.js`; the values for how it feels are at the top of each.
 
 ## Limits
 
 - Road bridges and underpasses are flattened to terrain level; station underpasses are missing.
-- Buildings cannot be entered.
+- Only the kiosk can be entered. Money and coffee last until you close or reload the page, only changing the graphics mode keeps them.
 - Traffic ignores one-way streets and traffic lights. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
 - About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit.
 - 55 surveyed structures without visible height are left out (underground garages, shelters, tanks).
 - After a hit the helicopter is upright again within 3 seconds in more than 99 % of the cases, otherwise a little later. Trees stop it like a pole does: their crowns are not solid.
 - An empty helicopter needs up to about 90 seconds to land from high up.
 - Needs WebAssembly. Where it is turned off, for example in the iPhone's Lockdown Mode, the start page says so.
-- Tested in headless Chromium with software rendering. On real hardware, one laptop with an Apple chip was measured with physics but before the helicopter: all four modes ran at 60 fps, the limit of its screen, and physics took 0 to 1 ms per picture. No phone has been measured yet.
+- Tested in headless Chromium with software rendering. On real hardware, one laptop with an Apple chip was measured with physics but before the helicopter: all four modes ran at 60 fps, the limit of its screen, and physics took 0 to 1 ms per picture. An iPhone 18 Pro was measured with the helicopter but before the kiosk: it ran all four modes, Laptop at 60 fps nearly everywhere (54,6 from above), High at 45 to 60 fps. At the station at night it stuttered briefly (slowest 1 % of the pictures: 14 fps in Laptop). The shaders are drawn in advance since then; whether that is enough has not been measured on a phone yet.
 
 ## Rebuild the data
 
@@ -133,7 +139,7 @@ python tools/build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR d
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 25 groups: loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, load limits, modes ...; about 6 minutes
+node tools/check.cjs THREE_DIR                     # 28 groups: loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, load limits, modes ...; about 7 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots
 ```
@@ -143,8 +149,8 @@ Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbo
 ## Next steps
 
 1. Adjust flying, driving, climbing and the modes to feedback from real devices.
-2. The kiosk at the platforms as the first building you can enter.
-3. Bridges, underpasses and closer facades.
+2. Bridges and underpasses.
+3. Closer facades, better trees and cars, streets, light, landmarks.
 
 ## Sources
 
