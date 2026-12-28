@@ -1,7 +1,7 @@
 // Driving a parked car.
 import * as THREE from 'three';
-import { U } from './materials.js';
 import { paintMat, detailMat } from './props.js';
+import { nearOnly } from './pool.js';
 
 const { clamp } = THREE.MathUtils, turn = d => d - Math.round(d / 6.2832) * 6.2832;
 
@@ -13,11 +13,10 @@ export class Drive {
   }
   build(c) {                                                                   // from now on this car is an object of its own
     const { props, scene } = this.game, g = props.carGeos[c.k], paint = paintMat(); c.hide(); c.gone = false; paint.color.set(c.c);
-    const body = new THREE.Mesh(g.paint, paint); body.castShadow = true; c.o = new THREE.Group(); c.o.add(body, new THREE.Mesh(g.detail, detailMat()));
-    c.beam = new THREE.SpotLight(0xfff0d0, 0, 60, .55, .6, 1.2); c.beam.position.set(1.9, .75, 0); c.beam.target.position.set(14, -.4, 0); c.o.add(c.beam, c.beam.target); scene.add(c.o); this.used.push(c);
+    const body = nearOnly(new THREE.Mesh(g.paint, paint)); body.castShadow = true; c.o = new THREE.Group(); c.o.add(body, new THREE.Mesh(g.detail, detailMat())); scene.add(c.o); this.used.push(c);
   }
   enter(c) { const { p } = this.game; if (!c.o) this.build(c); p.car = c; c.gone = true; p.v = 0; p.st = 0; p.pitch = -.12; p.yaw = -c.a - Math.PI / 2; }
-  leave() { const { p, sound } = this.game, c = p.car; p.car = null; p.v = 0; c.gone = false; c.beam.intensity = 0; c.o.children[0].visible = c.o.children[1].visible = true; sound.engine(null); }
+  leave() { const { p, sound } = this.game, c = p.car; p.car = null; p.v = 0; c.gone = false; c.o.children[0].visible = c.o.children[1].visible = true; sound.engine(null); }
   beside() { const c = this.game.p.car; return this.game.solid.free(c.x + Math.sin(c.a) * 1.8, c.z - Math.cos(c.a) * 1.8); }       // where the driver gets out
 
   update(dt) {
@@ -46,7 +45,7 @@ export class Drive {
   }
   stand(c) {                                                                   // on the ground, tilted with it
     const { p, ter } = this.game, C = Math.cos(c.a), S = Math.sin(c.a), front = ter.h(c.x + C * 1.3, c.z + S * 1.3), rear = ter.h(c.x - C * 1.3, c.z - S * 1.3), left = ter.h(c.x + S, c.z - C), right = ter.h(c.x - S, c.z + C);
-    c.y = (front + rear) / 2; c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan2(left - right, 2) + p.st * p.v * .006, -c.a, Math.atan2(front - rear, 2.6), 'YXZ'); c.beam.intensity = U.night.value * 120; p.pos.set(c.x, c.y, c.z);
+    c.y = (front + rear) / 2; c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan2(left - right, 2) + p.st * p.v * .006, -c.a, Math.atan2(front - rear, 2.6), 'YXZ'); p.pos.set(c.x, c.y, c.z);
   }
   camera(c, dt) {
     const { p, cam, solid, ter } = this.game; p.free = Math.max(0, (p.free || 0) - dt);

@@ -1,10 +1,28 @@
-// Sky dome with clouds, sun, image based lighting and the shadow-casting sun light.
+// Sky dome with clouds, sun, image based lighting, and the sun with two shadow maps: a sharp one around the player that
+// is redrawn every frame, and a wide one for everything that stands still, redrawn only when the player or the sun has moved.
 import * as THREE from 'three';
 import { U } from './materials.js';
 const LAT = 47.35 * Math.PI / 180, DECL = 17 * Math.PI / 180;      // early August sun path
 
+// Only the first directional light shines. The second one exists for its shadow map, used where the first one's ends.
+{ const C = THREE.ShaderChunk, a = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), end = '#pragma unroll_loop_end\n#endif', b = C.lights_fragment_begin.indexOf(end, a) + end.length; if (a < 0 || b < a) throw Error('three.js has changed: sun shadows');
+  const one = i => `getShadow(directionalShadowMap[${i}],directionalLightShadows[${i}].shadowMapSize,directionalLightShadows[${i}].shadowIntensity,directionalLightShadows[${i}].shadowBias,directionalLightShadows[${i}].shadowRadius,vDirectionalShadowCoord[${i}])`, edge = (i, a, b) => `smoothstep(${a},${b},max(abs(vDirectionalShadowCoord[${i}].x-.5),abs(vDirectionalShadowCoord[${i}].y-.5)))`;
+  C.lights_fragment_begin = C.lights_fragment_begin.slice(0, a) + `#if NUM_DIR_LIGHTS > 0 && defined( RE_Direct )
+  DirectionalLight directionalLight=directionalLights[0];getDirectionalLightInfo(directionalLight,directLight);
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  if(receiveShadow){float sh=1.;
+    #if NUM_DIR_LIGHT_SHADOWS > 1
+    float ed=${edge(0, '.42', '.49')};if(ed<1.)sh=${one(0)};if(ed>0.)sh=mix(sh,mix(${one(1)},1.,${edge(1, '.42', '.5')}),ed);
+    #else
+    sh=mix(${one(0)},1.,${edge(0, '.42', '.5')});
+    #endif
+    directLight.color*=sh;}
+  #endif
+  RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+#endif` + C.lights_fragment_begin.slice(b); }
+
 export class Sky {
-  constructor(scene, renderer, shadowSize) {
+  constructor(scene, renderer, q) {
     this.scene = scene; this.r = renderer; this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene();
     this.u = { sun: { value: new THREE.Vector3() }, uTime: U.time, tNoise: U.noise, env: { value: 0 } };
     const mk = env => new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
@@ -28,10 +46,11 @@ export class Sky {
     }));
     this.dome = mk(0); this.dome.frustumCulled = false; this.dome.renderOrder = -1; scene.add(this.dome);
     this.envScene.add(mk(1));
-    this.light = new THREE.DirectionalLight(0xffffff, 3); const l = this.light; l.castShadow = true; l.shadow.mapSize.set(shadowSize, shadowSize);
-    const R = this.R = shadowSize > 2048 ? 130 : 90; Object.assign(l.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 700 });
-    l.shadow.bias = -.0002; l.shadow.normalBias = .06; l.shadow.radius = 2; scene.add(l, l.target);
-    scene.fog = new THREE.FogExp2(0xffffff, .00042); this.dir = this.u.sun.value;
+    this.maps = [q.near, q.wide].filter(Boolean).map(([R, size]) => {
+      const l = new THREE.DirectionalLight(0, 0), wide = R === q.wide[0], S = l.shadow; l.castShadow = true; S.mapSize.set(size, size); Object.assign(S.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 700 }); S.camera.updateProjectionMatrix(); S.camera.userData.wide = wide;
+      S.bias = -.0002; S.normalBias = wide ? .11 : .05; S.radius = wide ? 1.3 : 2.4; S.autoUpdate = !wide; S.map = depthMap(size); scene.add(l, l.target); return { l, R, wide, x: 1e9, z: 0 };
+    }); this.light = this.maps[0].l; this.steps = -1;
+    scene.fog = new THREE.FogExp2(0xffffff, q.view > 5000 ? .00042 : 1.9 / q.view); this.dir = this.u.sun.value;
   }
   setHour(h) {
     this.hour = h; const H = (h - 13.4) / 12 * Math.PI, sl = Math.sin(LAT), cl = Math.cos(LAT), sd = Math.sin(DECL), cd = Math.cos(DECL);
@@ -43,14 +62,17 @@ export class Sky {
     if (this.moon) { this.light.color.setRGB(.55, .68, 1); this.light.intensity = .16; }
     this.scene.fog.color.setRGB(.014, .02, .035).lerp(new THREE.Color(.55, .68, .82), day).lerp(new THREE.Color(.85, .5, .3), low * day * .45);
     const old = this.env; this.env = this.pm.fromScene(this.envScene, 0, .1, 10); this.scene.environment = this.env.texture; this.scene.environmentIntensity = 1.15; old?.dispose();
-    this.r.toneMappingExposure = .9 + .45 * U.night.value;
+    this.r.toneMappingExposure = .9 + .45 * U.night.value; this.steps = -1;
   }
-  follow(p) {
-    const d = this.moon ? new THREE.Vector3(.4, .8, .3).normalize() : this.dir.clone().setY(Math.max(this.dir.y, .06)).normalize(), l = this.light, t = 2 * this.R / l.shadow.mapSize.x;
-    // snap to shadow texels so edges do not crawl
-    const z = d, x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
-    const a = Math.round(p.dot(x) / t) * t, b = Math.round(p.dot(y) / t) * t, c = p.dot(z);
-    l.target.position.set(0, 0, 0).addScaledVector(x, a).addScaledVector(y, b).addScaledVector(z, c);
-    l.position.copy(l.target.position).addScaledVector(d, 350); l.target.updateMatrixWorld();
+  follow(p, yaw, steps) {                                // steps: counts up when the set of static things around the player has changed
+    const d = this.moon ? new THREE.Vector3(.4, .8, .3).normalize() : this.dir.clone().setY(Math.max(this.dir.y, .06)).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d).normalize(), y = d.clone().cross(x), fresh = steps !== this.steps; this.steps = steps;
+    for (const { l, R, wide } of this.maps) {
+      if (wide) { if (!fresh) continue; l.shadow.needsUpdate = true; } const t = 2 * R / l.shadow.mapSize.x, c = new THREE.Vector3().copy(p); if (!wide) { c.x -= Math.sin(yaw) * R * .55; c.z -= Math.cos(yaw) * R * .55; }      // the sharp map looks ahead
+      const a = Math.round(c.dot(x) / t) * t, b = Math.round(c.dot(y) / t) * t;                                                                          // snap to its pixels so edges do not crawl
+      l.target.position.set(0, 0, 0).addScaledVector(x, a).addScaledVector(y, b).addScaledVector(d, c.dot(d)); l.position.copy(l.target.position).addScaledVector(d, 350); l.target.updateMatrixWorld();
+    }
   }
+}
+function depthMap(n) {                                   // three.js would add an unused colour picture and 32-bit depth: 8 instead of 3 bytes per pixel
+  const t = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, generateMipmaps: false }), d = t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return t;
 }
