@@ -63,7 +63,7 @@ export class Pool {
 // Two shadow maps: the near one is redrawn every frame, the wide one only now and then. Whatever moves or depends on the
 // viewing direction must stay out of the wide one, or its shadow would freeze there.
 export function nearOnly(m) {
-  let n = 0; const g = m.geometry; m.onBeforeShadow = (r, o, cam, shadowCam) => { if (!shadowCam.userData.wide) return; if (m.isInstancedMesh) { n = m.count; m.count = 0; } else g.setDrawRange(0, 0); m.userData.off = true; };
+  let n = 0; const g = m.geometry; m.onBeforeShadow = (r, o, cam, shadowCam) => { if (!shadowCam.userData.wide) return; if (m.isInstancedMesh) { n = m.count; m.count = 0; } else g.setDrawRange(0, -1); m.userData.off = true; };
   m.onAfterShadow = () => { if (!m.userData.off) return; m.userData.off = false; if (m.isInstancedMesh) m.count = n; else g.setDrawRange(0, Infinity); }; return m;
 }
 

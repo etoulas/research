@@ -29,12 +29,12 @@ export class Walk {
     this.m.next(c);
   }
   go(h) {
-    const { p, input, sound } = this.game, { c, vel, k } = this, a = input.axes, fwd = a.fwd - input.stick.y, side = a.side + input.stick.x, sp = (input.run ? FEEL.run : FEEL.walk) / Math.max(1, Math.hypot(fwd, side)), S = Math.sin(p.yaw), C = Math.cos(p.yaw);
+    const { p, input, sound } = this.game, { c, vel, k } = this, a = input.axes, fwd = a.fwd - input.stick.y, side = a.side + input.stick.x, sp = (input.run ? FEEL.run * this.game.shop.faster : FEEL.walk) / Math.max(1, Math.hypot(fwd, side)), S = Math.sin(p.yaw), C = Math.cos(p.yaw);
     vel.lerp(this.want.set((C * side - S * fwd) * sp, 0, (-C * fwd - S * side) * sp), Math.min(1, h * (p.ground ? 11 : 2.5)));
     const was = p.ground, b = was && p.vy <= 0 ? this.below() : null, r = this.drift; if (was) { if (b) { const v = b.velocityAtPoint({ x: c.x, y: c.y - MID, z: c.z }); r.set(v.x, v.y, v.z); p.yaw += b.angvel().y * h; } else if (p.vy <= 0) r.set(0, 0, 0); } else r.y = 0;      // what you stand on takes you along, also during a jump
     if (b?.isKinematic()) return this.aboard(h, r);
     p.vy -= 9.81 * h; const y0 = c.y; if (was && p.vy <= 0) k.enableSnapToGround(FEEL.step); else k.disableSnapToGround();
-    const X = (vel.x + r.x) * h, Z = (vel.z + r.z) * h, m = this.move(X, p.vy * h + r.y * h, Z), want = Math.hypot(X, Z); if (want > .02 && Math.hypot(m.x, m.z) < want * .1) { c.y += .02; const n = this.move(X, p.vy * h + r.y * h - .02, Z); m.x += n.x; m.y += n.y + .02; m.z += n.z; }      // on level floors the engine sometimes stops for a step without a reason
+    const X = (vel.x + r.x) * h, Z = (vel.z + r.z) * h, m = this.move(X, p.vy * h + r.y * h, Z), want = Math.hypot(X, Z); if (want > .02 && Math.hypot(m.x, m.z) < want * .1) { const up = this.move(0, .02, 0, SOLID).y, n = this.move(X, p.vy * h + r.y * h - up, Z); m.x += n.x; m.y += n.y + up; m.z += n.z; }      // on level floors the engine sometimes stops for a step without a reason
     this.speed = Math.hypot(m.x / h - r.x, m.z / h - r.z);
     if (k.computedGrounded() && p.vy <= 0 && (m.y > p.vy * h * .5 || this.floor())) { if (p.vy < -5) { this.dip = Math.min(.45, -p.vy * .03); this.vel.multiplyScalar(.4); sound.thud(-p.vy / 12); } p.vy = 0; p.ground = true; } else { if (p.vy > 0 && m.y < p.vy * h * .4) p.vy = 0; p.ground = false; }
     if (was && p.ground && Math.abs(c.y - y0 - r.y * h) > .05) this.lift -= c.y - y0;      // steps are smoothed for the eyes

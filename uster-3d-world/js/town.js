@@ -1,6 +1,7 @@
 // Terrain, building meshes, road markings, railway, platforms and signs.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { nearOnly } from './pool.js';
 import { groundMaterial, facadeMaterial, roofMaterial } from './materials.js';
 
 // Heights for the whole map in memory; the drawn surface gets coarser with distance.
@@ -74,12 +75,12 @@ export function inPoly(p, x, y) { let c = false; for (let i = 0, j = p.length - 
 const keep = new URLSearchParams(location.search).has('keep');      // tools/check.cjs looks at the shapes
 export const slim = g => { if (keep) return g; g.boundingSphere || g.computeBoundingSphere(); for (const a of Object.values(g.attributes)) a.onUpload(function () { this.bytes = this.array.byteLength; this.array = null; }); return g; };
 // Meshes from the vertex arrays the worker built. Coordinates are 1/80 m around the chunk centre.
-let mats; export function townMeshes(d, cx, cz) {
+let mats; export function townMeshes(d, cx, cz, fence) {      // fence: shadows of garden walls, see quality.js
   mats ||= { walls: facadeMaterial(), roofs: roofMaterial(), garden: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }) };
   return ['walls', 'roofs', 'garden'].filter(k => d[k].pos.length).map(k => {
     const a = d[k], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a.pos, 4)); g.setAttribute('normal', new THREE.BufferAttribute(a.nor, 4, true));
     if (a.f) { g.setAttribute('aF', new THREE.BufferAttribute(a.f, 4)); g.setAttribute('aS', new THREE.BufferAttribute(a.s, 4)); } if (a.col) g.setAttribute('color', new THREE.BufferAttribute(a.col, 4, true));
-    slim(g); const m = new THREE.Mesh(g, mats[k]); m.name = k; m.position.set(cx, 0, cz); m.scale.setScalar(1 / 80); m.castShadow = m.receiveShadow = true; return m;
+    slim(g); const m = new THREE.Mesh(g, mats[k]); m.name = k; m.position.set(cx, 0, cz); m.scale.setScalar(1 / 80); m.castShadow = k !== 'garden' || fence > 0; m.receiveShadow = true; return k === 'garden' && fence === 1 ? nearOnly(m) : m;
   });
 }
 

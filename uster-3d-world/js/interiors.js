@@ -7,7 +7,8 @@ import { KIOSK } from './interiors/kiosk.js';
 
 export const PLANS = [KIOSK], OPEN = PLANS.map(p => p.at);      // OPEN: one point inside each of them, for the worker
 // door: starts to open at this distance, seconds to open, seconds it waits before closing; near and far: distance up to which goods and people, and glass and the walls' own shadow are drawn
-const FEEL = { sense: 4.6, slide: .34, wait: 1.2, near: 60, far: 130 }, WALL = .24, WHITE = [.5 / 1024, 1 - .5 / 1024], { clamp } = THREE.MathUtils;
+// LOW: whatever hangs above stops your head this much earlier, so that your eyes stay away from it
+const FEEL = { sense: 4.6, slide: .34, wait: 1.2, near: 60, far: 130 }, WALL = .24, LOW = .16, WHITE = [.5 / 1024, 1 - .5 / 1024], { clamp } = THREE.MathUtils;
 const rgb = new Map(), lin = c => { let a = rgb.get(c); if (!a) rgb.set(c, a = new THREE.Color(c).toArray()); return a; }, P = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3();
 
 export class Shape {                                         // collects triangles; t: place in the picture, k: how much of the room's light arrives there
@@ -26,6 +27,10 @@ export class Shape {                                         // collects triangl
   }
   tube(u, v, y0, y1, r0, r1, n, col, { cap = true, pic, dim } = {}) {      // r0 at the bottom, r1 at the top
     const at = (i, r, y) => [u + Math.cos(i / n * 6.2832) * r, y, v + Math.sin(i / n * 6.2832) * r]; for (let i = 0; i < n; i++) { const p = pic && [pic[0] + (pic[2] - pic[0]) * i / n, pic[1], pic[0] + (pic[2] - pic[0]) * (i + 1) / n, pic[3]]; this.quad(at(i + 1, r0, y0), at(i, r0, y0), at(i, r1, y1), at(i + 1, r1, y1), pic ? 0xffffff : col, p, dim); if (cap && r1) this.quad(at(i, r1, y1), [u, y1, v], [u, y1, v], at(i + 1, r1, y1), col, null, dim); }
+  }
+  rod(a, b, r0, r1, n, col, dim) {                           // a round bar between two points, closed at both ends
+    const w = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = new THREE.Vector3(Math.abs(w.y) > .9 ? 1 : 0, Math.abs(w.y) > .9 ? 0 : 1, 0).cross(w).normalize(), v = u.clone().cross(w), at = (o, i, r) => { const c = Math.cos(i / n * 6.2832) * r, s = Math.sin(i / n * 6.2832) * r; return [o[0] + u.x * c + v.x * s, o[1] + u.y * c + v.y * s, o[2] + u.z * c + v.z * s]; };
+    for (let i = 0; i < n; i++) { this.quad(at(a, i + 1, r0), at(a, i, r0), at(b, i, r1), at(b, i + 1, r1), col, null, dim); this.quad(at(b, i + 1, r1), at(b, i, r1), b, b, col, null, dim); this.quad(at(a, i, r0), at(a, i + 1, r0), a, a, col, null, dim); }
   }
   geometry(light) {
     const g = new THREE.BufferGeometry(), set = (k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(Float32Array.from(a), n)); set('position', this.p, 3); set('normal', this.n, 3); set('color', this.c, 3); if (light) { set('uv', this.t, 2); set('aL', light(this), 2); } return g;
@@ -64,11 +69,11 @@ class Room {
           const [du, , dv] = at(m, 0, WALL / 2), wide = (s1 - s0) / 2, turn = Math.atan2(t[1], t[0]); this.door.at = [du, dv]; this.door.x = this.out(du, dv); const all = this.hard; this.hard = { v: [], i: [] }; this.block(du - wide, du + wide, -.2, h + .1, dv - .06, dv + .06, false, turn); this.door.col = this.solid(); this.hard = all; this.door.n = n; this.panes.push([[du, h / 2, dv], n, (s1 - s0) * h]);
         } else for (let j = 0; j < k; j++) { pane(s0 + j * W, s0 + (j + 1) * W, y0, y1); this.panes.push([at(s0 + (j + .5) * W, (y0 + y1) / 2, WALL), n, W * (y1 - y0)]); }
       } plate(s, L, -1, T);
-      const turn = Math.atan2(t[1], t[0]), hard = (s0, s1, y0) => { const [u, , v] = at((s0 + s1) / 2, 0, WALL / 2); this.block(u - (s1 - s0) / 2, u + (s1 - s0) / 2, y0, T, v - WALL / 2, v + WALL / 2, false, turn); }, d = open.find(o => o[5]); if (d) { hard(0, d[0], -1); hard(d[1], L, -1); hard(d[0], d[1], plan.head); } else hard(0, L, -1);
+      const turn = Math.atan2(t[1], t[0]), hard = (s0, s1, y0) => { const [u, , v] = at((s0 + s1) / 2, 0, WALL / 2); this.block(u - (s1 - s0) / 2, u + (s1 - s0) / 2, y0, T, v - WALL / 2, v + WALL / 2, false, turn); }, d = open.find(o => o[5]); if (d) { hard(0, d[0], -1); hard(d[1], L, -1); hard(d[0], d[1], plan.head - LOW); } else hard(0, L, -1);
     });
   }
   base() {                                                   // floor and ceiling
-    const { L, D, body, plan, simple } = this, H = plan.ceil, k = simple ? 1.2 : .45, nu = Math.round(L / k), nv = Math.round(D / k), e = .06, [r3, r2] = [this.r[3][1], this.r[2][1]], d = Math.min(r2, r3), far = u => r3 + (r2 - r3) * u / L - e; this.block(0, L, -.6, 0, 0, d, false); this.block(0, L, H, H + .3, 0, d, false);      // the fourth side need not be parallel to the first
+    const { L, D, body, plan, simple } = this, H = plan.ceil, k = simple ? 1.2 : .45, nu = Math.round(L / k), nv = Math.round(D / k), e = .06, [r3, r2] = [this.r[3][1], this.r[2][1]], d = Math.min(r2, r3), far = u => r3 + (r2 - r3) * u / L - e; this.block(0, L, -.6, 0, 0, d, false); this.block(0, L, H - LOW, H + .3, 0, d, false);      // the fourth side need not be parallel to the first
     const lay = (y, nu, nv, col) => { for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const [a, b] = [i, i + 1].map(i => e + (L - 2 * e) * i / nu), v = (u, j) => e + (far(u) - e) * j / nv, q = [[a, y, v(a, j + 1)], [b, y, v(b, j + 1)], [b, y, v(b, j)], [a, y, v(a, j)]]; body.quad(...(y ? q.reverse() : q), col(i, j)); } }; const tone = i => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
     lay(0, nu, nv, (i, j) => plan.tiles[tone(i + j * 57) * plan.tiles.length | 0]); lay(H, nu >> 1, nv >> 1, () => 0xe9e7e1); for (const [u, v] of plan.lamps) body.box(u - .75, u + .75, H - .05, H - .005, v - .15, v + .15, 0xffffff, { skip: 't', dim: 9 });
   }
@@ -83,7 +88,7 @@ class Room {
   }
   // ---- while playing
   step(h) {                                                  // the door: opens for whoever comes on foot, and waits until they are gone
-    const { p, sound } = this.game, { door: d } = this, on = !p.car && !p.heli && !p.chute && Math.abs(p.pos.y - this.floor) < 2.2 && Math.hypot(p.pos.x - d.x[0], p.pos.z - d.x[1]) < FEEL.sense; if (on) d.t = FEEL.wait; else d.t -= h; const go = d.t > 0; if (go !== d.on) { d.on = go; sound.slide?.(); if (go && !this.has(p.pos.x, p.pos.z)) sound.chime?.(); }
+    const { p, sound } = this.game, { door: d } = this, on = !p.car && !p.heli && !p.chute && Math.abs(p.pos.y - this.floor) < 2.2 && Math.hypot(p.pos.x - d.x[0], p.pos.z - d.x[1]) < FEEL.sense; if (on) d.t = FEEL.wait; else d.t -= h; const go = d.t > 0; if (go !== d.on) { d.on = go; sound.slide(go ? 1 : .4); if (go && !this.has(p.pos.x, p.pos.z)) sound.chime(); }
     const f = clamp(d.f + (go ? h : -h) / FEEL.slide, 0, 1); if (f === d.f) return; d.f = f; d.new = true; const free = f > .5; if (free === d.col.isEnabled()) d.col.setEnabled(!free);
   }
   update(dt) {
@@ -97,8 +102,8 @@ export function moveSigns(w) { for (const { sign } of PLANS) { const s = sign &&
 
 export class Interiors {
   constructor(game) {
-    this.list = PLANS.map(p => new Room(game, p)); for (const r of this.list) game.solid.open(r, r.r.map(([u, v]) => r.out(u, v)));
+    this.game = game; this.list = PLANS.map(p => new Room(game, p)); for (const r of this.list) game.solid.open(r, r.r.map(([u, v]) => r.out(u, v)));
   }
   step(h) { for (const r of this.list) r.step(h); }
-  update(dt) { for (const r of this.list) r.update(dt); }
+  update(dt) { for (const r of this.list) r.update(dt); const { cam, solid, sound } = this.game, inside = !!solid.room(cam.position.x, cam.position.z) && cam.position.y < this.list[0].floor + 3; if (inside !== this.inside) { this.inside = inside; sound.hush(inside); } }
 }

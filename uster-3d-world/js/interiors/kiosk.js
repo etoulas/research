@@ -15,7 +15,6 @@ const text = (g, t, x, y, px, col, w, font = '800', align = 'center') => { g.fil
 export const GOODS = [                                       // what you can buy: name, price in francs, how it looks in the hand
   { name: 'Coffee', price: 4.2, kind: 'cup' }, { name: 'Gipfeli', price: 1.6, kind: 'gipfel' }, { name: 'Sandwich', price: 7.5, kind: 'sandwich' }, { name: 'Mineral water', price: 3.5, kind: 'bottle' }, { name: 'Chocolate', price: 2.8, kind: 'bar' }, { name: 'Magazine', price: 6.9, kind: 'paper' }
 ];
-export const francs = v => 'CHF ' + v.toFixed(2);
 
 const PACKS = [['Znüni', '#e8b53a', '#7a2d12'], ['Chnusper', '#c8372d', '#fff3da'], ['Paprika', '#e06a1f', '#fff'], ['Salzstängel', '#2f5f8f', '#f6e6b8'], ['Nussmix', '#6d4a2a', '#f4d58a'], ['Guetsli', '#f0dfb8', '#8c3b1e'], ['Müesli', '#4f8a4c', '#fff'], ['Zwieback', '#f4f0e4', '#20558a'], ['Bärentatzen', '#7b2f52', '#fbe3c0'], ['Tee', '#2e6b58', '#ecdca0'], ['Reiswaffel', '#dfe7ea', '#39717d'], ['Dörrobst', '#b04a2c', '#ffe9b0']];
 const BARS = [['Schoggi', '#5a2c1b', '#f2cf8b'], ['Milch', '#7c4fa0', '#fff'], ['Haselnuss', '#2f6b3f', '#f3dfa8'], ['Orange', '#e07b1e', '#fff'], ['Minze', '#2c8c84', '#fff'], ['Nougat', '#b9893f', '#3b1d10'], ['Kaugummi', '#3a7fc4', '#fff'], ['Pastillen', '#cfd8dc', '#8a1f2b']];
@@ -55,14 +54,14 @@ export const KIOSK = {
   // per wall: height of its top, and openings [from, to, bottom, top, parts, door]
   walls: [{ top: 3.99, open: [[4, 8.6, 1.62, 2.8, 3], [9.1, 13.7, 1.62, 2.8, 3]] }, { top: 3.52 }, { top: 3.52, open: [[.45, 8.96, .14, 2.72, 5], [9.0, 10.53, 0, 2.72, 1, true], [10.57, 19.08, .14, 2.72, 5]] }, { top: 3.99 }],
   lamps: [2.2, 5.9, 9.7, 13, 17.2].flatMap(u => [[u, 3], [u, 6.8]]), night: [[16, 2.6, 5], [7, 2.6, 11.2]],      // night: where street lamp lights shine after dark, one inside and one in front
-  sign: ['Kkiosk Uster Bhf', { 0: 3102, 1: 3786, 2: -629, 3: 777, 4: 560, 7: -19 }],      // this shop sign moves here: place, direction and width as in world.json
-  counter: [12.9, 14.6, .4, 7.4],                            // where you can buy: u and v from, to
+  sign: ['Kkiosk Uster Bhf', { 0: 3102, 1: 3786, 2: -629, 3: 777, 4: 560, 7: -19, 8: 0 }],      // this shop sign moves here: place, direction, width and height as in world.json, plain font
+  goods: GOODS, counter: [[12.9, 14.6, .4, 8.9], [14.6, 19.3, 7.4, 8.9]],      // where you can buy: areas, u and v from, to
   picture(q) { return (this.pics = pictures(q)).texture; },
 
   furnish(room) {
     const { shell, glass, body: s, simple, pics: P = this.pics } = room, thing = (u0, u1, y1, v0, v1) => room.block(u0, u1, 0, y1, v0, v1); let seed = 0;
-    // slender columns under the open end of the roof; the survey shows the roof only
-    for (const u of [-3.4, -7.8, -12.1]) for (const v of [.7, 12.1]) { shell.tube(u, v, -1, 3.99, .075, .075, 8, STEEL, { cap: false }); room.block(u - .07, u + .07, -1, 4, v - .07, v + .07, false); }
+    // slender columns under the open end of the roof, beside the footpath that crosses it; the survey shows the roof only
+    for (const [u, v] of [[-4.9, .7], [-11.9, .7], [-6.6, 12.1], [-12.1, 12.1]]) { shell.tube(u, v, -1, 3.99, .075, .075, 8, STEEL, { cap: false }); room.block(u - .07, u + .07, -1, 4, v - .07, v + .07, false); }
 
     // a row of goods between a0 and a1 on a shelf at height y, seen from side f; w: position of the front edge, back: depth
     const at = (f, a0, a1, y0, y1, w0, w1, col, o) => f === 's' ? s.box(a0, a1, y0, y1, w1, w0, col, o) : f === 'k' ? s.box(a0, a1, y0, y1, w0, w1, col, o) : f === 'r' ? s.box(w1, w0, y0, y1, a0, a1, col, o) : s.box(w0, w1, y0, y1, a0, a1, col, o), inw = f => f === 's' || f === 'r' ? -1 : 1, behind = { s: 'k', k: 's', l: 'r', r: 'l' };
@@ -100,7 +99,7 @@ export const KIOSK = {
     s.box(14.62, 15.2, 1.05, 1.08, 1.1, 3.1, METAL, { skip: 'b' }); s.box(14.62, 15.2, 1.47, 1.49, 1.1, 3.1, METAL); for (const v of [1.1, 3.08]) for (const u of [14.62, 15.18]) s.box(u, u + .02, 1.08, 1.47, v, v + .02, METAL, { skip: 'bt' }); glass.quad([14.62, 1.08, 1.1], [14.62, 1.08, 3.1], [14.62, 1.47, 3.1], [14.62, 1.47, 1.1], 0xffffff); for (const [v, a, b] of [[3.1, 14.62, 15.2], [1.1, 15.2, 14.62]]) glass.quad([a, 1.08, v], [b, 1.08, v], [b, 1.47, v], [a, 1.47, v], 0xffffff);
     for (let i = 0; i < (simple ? 5 : 16); i++) gipfel(s, 14.76 + (i % 2) * .2, 1.08, 1.24 + (i >> 1) * .15 * (simple ? 1.6 : 1), 1.2 + rnd(i) * .6, .17); for (let i = 0; i < (simple ? 2 : 7); i++) { const v = 2.5 + i * .085; s.box(14.7, 14.85, 1.08, 1.16, v, v + .055, 0xd8a45c, { skip: 'b' }); s.box(14.695, 14.855, 1.1, 1.115, v - .003, v + .058, 0x5f8f3a, { skip: 'bt' }); s.box(14.695, 14.855, 1.12, 1.135, v - .003, v + .058, 0xc9483a, { skip: 'bt' }); }
     for (let j = 0; j < 3; j++) { s.box(14.6 + j * .1, 14.7 + j * .1, 1.05, 1.09 + j * .07, 5.5, 6.7, DARK, { skip: 'b' }); if (!simple) for (let i = 0; i < 9; i++) s.box(14.61 + j * .1, 14.66 + j * .1, 1.09 + j * .07, 1.15 + j * .07, 5.53 + i * .13, 5.64 + i * .13, 0x8a7f70, { skip: 'b', pic: { l: P.bars[(i + j * 3) % 8] } }); }
-    for (const v of [1.4, 6.1]) s.box(14.79, 14.81, 2.86, 3, v, v + .02, METAL, { skip: 'bt' }); s.box(14.76, 14.84, 2.2, 2.86, 1, 6.6, DARK, { pic: { l: P.menu }, dim: 1.25 });
+    for (const v of [1.4, 6.1]) s.box(14.79, 14.81, 2.9, 3, v, v + .02, METAL, { skip: 'bt' }); room.block(14.62, 14.98, 2.18, 2.95, 1.12, 6.48, false); s.box(14.76, 14.84, 2.36, 2.92, 1.3, 6.3, DARK, { pic: { l: P.menu }, dim: 1.25 });
 
     // behind the counter: coffee machine, cups, shelf with goods
     thing(15.25, 19.28, .95, .24, .85); s.box(15.26, 19.28, 0, .9, .25, .82, 0xd9d2c4, { skip: 'btklr' }); s.box(15.26, 19.28, .9, .95, .25, .87, DARK, { skip: 'klr' }); s.box(16.6, 17.5, .95, 1.5, .3, .75, 0xc9ced1, { skip: 'bk' }); s.box(16.66, 17.44, 1.24, 1.44, .75, .756, 0x15191b, { skip: 'btklr' }); s.box(16.62, 17.48, .95, .99, .75, .86, 0x33393c, { skip: 'bk' }); for (const u of [16.85, 17.25]) { s.box(u - .05, u + .05, 1.16, 1.24, .75, .83, 0x2a2f31, { skip: 'k' }); for (let i = 0; i < 3; i++) s.box(u - .04 + i * .035, u - .02 + i * .035, 1.33, 1.35, .756, .76, [0x59d08a, 0xf0b94a, 0xe8e8e8][i], { skip: 'btklr', dim: 2.5 }); } cup(s, 17.25, .99, .8);
@@ -111,6 +110,12 @@ export const KIOSK = {
     for (const u of [2.1, 4.8]) { s.tube(u, 8.35, 1.02, 1.05, .36, .36, simple ? 8 : 18, WOOD); s.tube(u, 8.35, .02, 1.02, .035, .035, 6, STEEL, { cap: false }); s.tube(u, 8.35, 0, .025, .24, .22, 12, STEEL); room.block(u - .25, u + .25, 0, 1.05, 8.1, 8.6); for (const k of [-.72, .72]) { s.tube(u + k, 8.35, .7, .75, .17, .17, simple ? 7 : 14, TEAL); s.tube(u + k, 8.35, .02, .7, .025, .025, 5, STEEL, { cap: false }); s.tube(u + k, 8.35, 0, .02, .19, .18, 10, STEEL); room.block(u + k - .14, u + k + .14, 0, .75, 8.21, 8.49); } }
     cup(s, 4.7, 1.05, 8.2); if (!simple) gipfel(s, 4.95, 1.05, 8.3, .4); s.tube(11.3, 9.05, 0, .72, .2, .22, 12, STEEL); s.tube(11.3, 9.05, .72, .725, .13, .13, 10, 0x0a0a0a); room.block(11.12, 11.48, 0, .72, 8.87, 9.23); s.box(8.95, 10.55, .001, .012, 7.9, 9.4, 0x3a3d3c, { skip: 'b' });
     for (const [u, , v] of this.people(simple)) room.block(u - .19, u + .19, 0, 1.75, v - .19, v + .19);
+  },
+
+  item(s, kind, P) {                                         // what you hold in your hand, about 10 cm, its middle at 0, 0, 0; what is eaten first comes last
+    if (kind === 'cup') return cup(s, 0, -.055, 0, 1.05); if (kind === 'bottle') return bottle(s, 0, -.1, 0, 0xb9d9e6, P.labels[0], 12, 1);
+    if (kind === 'gipfel') return gipfel(s, 0, -.02, .01, Math.PI, .19); if (kind === 'paper') { s.quad([-.09, -.06, .012], [.09, -.06, .012], [.09, .17, -.03], [-.09, .17, -.03], 0xffffff, P.titles[0], .9); s.quad([.09, -.06, .008], [-.09, -.06, .008], [-.09, .17, -.034], [.09, .17, -.034], 0xf0ece2); return; }
+    const n = 6; for (let i = 0; i < n; i++) { const a = -.085 + i * .17 / n, b = a + .17 / n, half = i < 3; if (kind === 'bar') { const [s0, t0, s1, t1] = P.bars[0], f = i => s0 + (s1 - s0) * i / 3; s.box(a, half ? b : b - .003, -.012, half ? .012 : .008, -.03, .03, half ? 0x5a2c1b : 0x4a2415, half ? { pic: { s: [f(i), t0, f(i + 1), t1], t: [f(i), t0, f(i + 1), t1] } } : {}); } else { s.box(a, b, -.032, -.012, -.034, .034, 0xd8a45c); s.box(a, b, -.012, -.002, -.038, .038, 0x5f8f3a); s.box(a, b, -.002, .008, -.036, .036, 0xe8b9a0); s.box(a, b, .008, .032, -.034, .034, half && i < 2 ? 0xeeeae0 : 0xcf9750); } }
   },
 
   // ---- cashier and customers: place, direction (0 looks towards the square, 1,57 along the counter), colours of top, trousers, skin and hair

@@ -29,10 +29,11 @@ export class Outlines {
     for (let a = .1; a < 6.3; a += .785) if (this.phys.ray(x, y + 1, z, Math.cos(a), 0, Math.sin(a), 60, BUILT)?.back) n++; return n > 5;
   }
   free(x, z) {                                                                 // nearest place where a person can stand
-    const { phys } = this, room = this.room(x, z); phys.near(x, z, true); phys.sync();      // stays in the room if it was meant to be there
+    const { phys } = this, room = this.room(x, z); phys.near(x, z, true); phys.sync();
+    if (room) for (let R = 0; R < 8; R += .3) for (let a = 0; a < 6.28; a += .5) { const X = x + Math.cos(a) * R, Z = z + Math.sin(a) * R; if (this.room(X, Z) === room && phys.fits(this.body, { x: X, y: room.floor + 1.05, z: Z }, SOLID)) return [X, Z]; }      // meant to be in there: stays in there
     for (let R = 0; R < 60; R += 1.5) for (let a = 0; a < 6.28; a += .5) {
       const X = x + Math.cos(a) * R, Z = z + Math.sin(a) * R;
-      if ([[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]].some(([u, v]) => this.inside(X + u, Z + v) && !(room && room === this.room(X + u, Z + v)))) continue;
+      if ([[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]].some(([u, v]) => this.inside(X + u, Z + v))) continue;
       if (phys.fits(this.body, { x: X, y: this.level(X, Z) + 1.05, z: Z }, SOLID)) return [X, Z];
     }
     return [x, z];

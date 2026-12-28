@@ -141,10 +141,10 @@ export class Helis {
   loud(o) { const c = this.game.cam.position; return 1 / (1 + Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z) / 30); }
 
   // ---- every picture
-  show(a, dt) {
-    const { sound, p } = this.game, night = U.night.value > .25; this.t += dt; let vol = 0, rate = 0;
+  show(a, dt) {                                              // far: only a few pixels in the distance, not worth it in the Fallback mode
+    const { sound, p, cam, q } = this.game, far = q.view / 2, night = U.night.value > .25; this.t += dt; let vol = 0, rate = 0;
     for (const o of this.list) {
-      if (!o.ready) continue; o.m.show(o.o, a); const { parts: s, spin } = o, inside = o.pilot && p.fp; s.body.visible = !inside; s.dash.visible = inside; this.blur[o.n].opacity = spin * (inside ? .1 : .55); s.disc.visible = s.small.visible = spin > .05; s.disc.rotation.y = s.blades.rotation.y += dt * spin * 23; s.tail.rotation.z += dt * spin * 31; s.blades.visible = !inside || spin < .75;
+      if (!o.ready) continue; o.m.show(o.o, a); const { parts: s, spin } = o; if (!(o.o.visible = Math.hypot(o.o.position.x - cam.position.x, o.o.position.z - cam.position.z) < far)) continue; const inside = o.pilot && p.fp; s.body.visible = !inside; s.dash.visible = inside; this.blur[o.n].opacity = spin * (inside ? .1 : .55); s.disc.visible = s.small.visible = spin > .05; s.disc.rotation.y = s.blades.rotation.y += dt * spin * 23; s.tail.rotation.z += dt * spin * 31; s.blades.visible = !inside || spin < .75;
       s.lamps.visible = !inside && (night || spin > 0); s.lamps.geometry.setDrawRange(0, spin > 0 && this.t % 1.1 < .12 ? 4 : 3); const k = this.loud(o) * spin; if (k > vol) { vol = k; rate = spin; }
       if (spin > .7 && o.below < 9 && (o.pilot || o.auto)) this.blow(o, dt);
     } sound.rotor(vol, rate); this.drift(dt);

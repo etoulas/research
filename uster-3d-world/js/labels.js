@@ -31,7 +31,7 @@ export function labels(w, ter, aniso) {                      // returns the mesh
     g.deleteAttribute('uv'); g.setAttribute('aT', new THREE.BufferAttribute(T, 2)); g.setAttribute('aB', new THREE.BufferAttribute(B, 4)); g.setAttribute('aC', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aF', new THREE.BufferAttribute(F, 4, true)); G.push(g.index ? g.toNonIndexed() : g); return g;
   };
   w.signs.forEach((s, i) => {
-    const W = Math.max(s[4] / 100, 2), H = W / 8, x = s[0] / 100, z = s[1] / 100, nx = s[2] / 1000, nz = s[3] / 1000, fam = FAMILY[s[5].length % 3], box = at.add(s[5], px => `${STYLE[i % 3]} ${px}px ${fam}`, 44, 482);
+    const W = Math.max(s[4] / 100, 2), H = W / 8, x = s[0] / 100, z = s[1] / 100, nx = s[2] / 1000, nz = s[3] / 1000, fam = FAMILY[s[8] ?? s[5].length % 3], style = s[8] === undefined ? STYLE[i % 3] : '700', box = at.add(s[5], px => `${style} ${px}px ${fam}`, 44, 482);
     const g = new THREE.BoxGeometry(W, H, .12); board(g, W, H, box, PAL[(s[5].length * 7 + i) % PAL.length], 1, k => k >= 16 && k < 20); G.at(-1).rotateY(Math.atan2(nx, nz)).translate(x + nx * .1, Math.max(ter.h(x + nx, z + nz), s[7] / 100) + 3.05, z + nz * .1);
   });
   // blue enamel street name plates where differently named streets meet
