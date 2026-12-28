@@ -154,3 +154,35 @@
 - New groups: fly, land, bump (200 hits), chute, rail, buttons (phone buttons only), air (changing the mode in mid-air). The load limits are also measured from 60, 150, 300 and 600 m.
 - Physics per step while flying across the map: 0,3 ms, slowest 1 % at most 1,0 ms (High, headless browser).
 - Not testable here: how flying feels. The values are at the top of `js/heli.js` and `js/chute.js`.
+
+# Phase 5: the kiosk (28.12.2026)
+
+## First benchmark from a phone (iPhone 18 Pro)
+- Speed test 2 291, far above the limit of 400 for the automatic choice, so the limit stays. All four modes ran, High with 257 MB.
+- 60 fps nearly everywhere in Laptop, 54,6 from above. High drops to 44,6 from above and 50,5 in Hegetsbergstrasse.
+- Short stutters at the station, mostly at night: slowest 1 % at 14 fps in Laptop, 23 in Fallback. My guess: the phone finishes a shader only when something is drawn with it for the first time.
+- Every shader is now drawn once with one triangle, this half of the day while loading, the other half a few per picture right after. In the software renderer the first picture at night takes 922 instead of 2 105 ms (Laptop) and 707 instead of 1 425 ms (Fallback). What remains is the light of the sky. Whether it helps on the phone only the next benchmark can show.
+
+## Opening a building
+- The pavilion counted as one building with the outline of its roof, 34,7 x 12,7 m. Only 19,4 x 9,7 m of it have walls. The rest is a covered place that was treated as "inside" and could not be used. The walls in swissBUILDINGS3D are the better outline here.
+- The ground inside is level within 7 cm. The floor lies 2 cm above its highest point.
+- Walls, floor and furniture as single blocks: on them the walker stood still in 16 % of the steps. As one shape made of triangles 0,7 %. A second try 2 cm higher removes the rest.
+- That second try was wrong at first: whoever pressed against a wall below a ceiling was lifted 2 cm per step without a test, and ended up on top of the ceiling. The check for the distance of the camera found it. The lift is a tested movement now.
+- Ceiling, door frame and menu board stop the head 16 cm earlier than they look, or the eyes would come closer than the 20 cm the camera needs.
+- Behind the counter you cannot climb back over the front, because the menu board hangs above it. The side towards the window works.
+
+## Load
+- The kiosk has 22 942 triangles plus three figures, about 30 000 with shadows (6 draw calls). I had planned 15 000. In Fallback about 6 000.
+- Phones were at 197 of 200 draw calls before. Shadows of garden walls now appear only nearby on phones and not at all in Fallback, and things that stay out of the wide shadow no longer cost a draw call there. Phone Pro is at 196 to 197 now, with the kiosk.
+- Fallback leaves out helicopters farther away than 450 m, where they are a few pixels.
+- Points in front of and inside the kiosk are now part of the load check. In Fallback one of them was above the limit even before this phase, because only the map places were measured.
+
+## Checks
+- New groups: kiosk (200 ways in and out at 60 and 20 pictures per second, 300 map jumps into the room), smash (24 cars at 100 km/h and 12 helicopter flights against the front), shop (walk in, buy everything and leave with the buttons on the screen only).
+- With coffee at 34 km/h the door is open in time.
+- "People leap out of your way" failed once: a car touched one pedestrian at the hospital. Repeated on the published and on the new version: 0 of 635 and 0 of 644. The code for pedestrians did not change, so I take it for a rare case that was there before.
+- Not testable here: the sounds, how it feels, and the iPhone.
+
+## Mistakes in my own checks
+- The walks from the inside started behind shelves, so only 81 of 200 passed the door.
+- One slow step counted as waiting at the door. The time for the whole way is what matters.
