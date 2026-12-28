@@ -121,6 +121,9 @@ export class People {                                     // each person is one 
       for (const g of fine ? [cap(.05, .24, -.16), cap(.043, .22, -.42)] : [cap(.047, .5, -.29)]) add(g, 0, .225 * s, 1.42, 0, -.42 * s); if (fine) add(ball(.045, 7, 5).translate(0, -.6, 0), 2, .225 * s, 1.42, 0, -.42 * s);
     } return mergeGeometries(G);
   }
+  single() {                                                 // one more figure, for the player seen from outside
+    const { geometry: g, material, customDepthMaterial } = this.lod[0], k = g.clone(); k.setAttribute('aW', new THREE.InstancedBufferAttribute(new Float32Array([.35]), 1)); k.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array([0xd8232a, 0x24282b, 0xe0b394, 0x2b1d14]), 4)); const m = nearOnly(new THREE.InstancedMesh(k, material, 1)); m.setMatrixAt(0, new THREE.Matrix4()); m.customDepthMaterial = customDepthMaterial; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m;
+  }
   step(h, game) {
     const { p: you, cars, traffic, solid, phys, sound } = this.game = game, pl = you.pos, danger = []; this.n1 = (this.n1 || 0) + 1; if (you.car) danger.push(you.car); for (const o of game.helis.low) if (!o.still) danger.push(o); for (const c of [...cars.used, ...traffic.c]) if (c !== you.car && c.body && (c.hit != null || c.gone === false) && !c.still) danger.push(c);
     this.p.forEach((p, i) => {

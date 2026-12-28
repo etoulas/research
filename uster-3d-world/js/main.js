@@ -1,4 +1,4 @@
-// Loads the town and runs the frame loop. What the player can do lives in the modes (walk.js, car.js, heli.js).
+// Loads the town and runs the frame loop. What the player can do lives in the modes (walk.js, car.js, heli.js, chute.js).
 import * as THREE from 'three';
 import { makeNoise, U } from './materials.js';
 import { World } from './world.js';
@@ -24,6 +24,7 @@ import { Hud } from './hud.js';
 import { Walk } from './walk.js';
 import { Drive } from './car.js';
 import { Helis, Fly } from './heli.js';
+import { Chute } from './chute.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), { clamp } = THREE.MathUtils;
 const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches; if (touch) document.body.classList.add('touch');
@@ -37,7 +38,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, .12, q
 const size = () => { r.setPixelRatio(scale * Math.min(devicePixelRatio, Math.sqrt(q.pixels / (innerWidth * innerHeight)))); r.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 // Everything the modules share. The player's position is the feet on foot, otherwise the middle of the car or helicopter at ground level.
-const p = { pos: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: true, bob: 0, car: null, heli: null, v: 0, eye: 1.68 };
+const p = { pos: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: true, bob: 0, car: null, heli: null, chute: null, v: 0, eye: 1.68 };
 const game = { r, scene, cam, touch, p, q, choice, playing: false, first: true, sound: new Sound() }, settings = game.settings = new Settings(game, choice);
 addEventListener('touchstart', () => { game.touch = true; document.body.classList.add('touch'); }, { once: true });      // a tablet that also has a mouse
 addEventListener('pointerdown', () => { if (game.playing) { game.sound.start(); game.back = false; } });
@@ -54,10 +55,10 @@ async function boot() {
   const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const cars = game.cars = new Cars(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
 
   // ---- ways of moving
-  const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game), fly = game.fly = new Fly(game); let mode = walk;
+  const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game), fly = game.fly = new Fly(game), chute = game.chute = new Chute(game); scene.add(chute.grp); let mode = walk;
   const use = (m, ...a) => { mode.leave(); mode = m; m.enter(...a); };
   game.use = use; const act = () => {                         // get in or out
-    if (p.car) { if (Math.abs(p.v) < 4) use(walk, ...drive.beside()); return; } if (p.heli) { if (fly.landed) use(walk, ...fly.beside()); return; }
+    if (p.car) { if (Math.abs(p.v) < 4) use(walk, ...drive.beside()); return; } if (p.heli) { if (fly.landed) use(walk, ...fly.beside()); else fly.out(); return; } if (p.chute) return;
     const o = helis.pick(), c = drive.pick(); if (o) use(fly, o); else if (c) use(drive, c);
   };
   const place = game.place = (x, z, yaw = p.yaw, y) => {      // y: height of the feet, if they were on a roof for example
@@ -84,7 +85,7 @@ async function boot() {
   };
   const advance = game.advance = dt => {                     // physics and everything that moves, in fixed steps
     if (p.pos.y - ter.h(p.pos.x, p.pos.z) < 70 && phys.near(p.pos.x, p.pos.z)) cars.near(p.pos);      // from high up nothing small can be hit
-    try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) mode.step?.(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt);
+    try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) mode.step?.(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt); chute.show(dt);
   };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); if (lawn) lawn.geometry.instanceCount = q.grass * (s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
   let last = 0;
@@ -105,7 +106,7 @@ async function boot() {
   const start = () => { game.first = false; game.playing = true; $('#start').style.display = 'none'; document.body.classList.add('on'); };
   $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare(); if (choice.why === 'test') game.ready.then(() => stats.run());
   window.uster = {                                         // for tools/check.cjs and tools/shots.cjs
-    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
+    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, chute, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
     travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), board: o => use(fly, o), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { advance(dt); mode.update(dt); }
   };
 }
