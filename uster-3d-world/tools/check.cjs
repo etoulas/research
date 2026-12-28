@@ -1,4 +1,4 @@
-// Pass/fail checks in a headless browser: node tools/check.cjs THREE_DIR [group ...]      groups run in parallel, about a minute in all
+// Pass/fail checks in a headless browser: node tools/check.cjs THREE_DIR [group ...]      groups run in parallel, about three minutes in all
 const open = require('./page.cjs'), [three, ...pick] = process.argv.slice(2);
 const budget = async ([calls, tris, mem]) => {                                   // draw calls, thousand triangles and MB at every place, also on frames that redraw the wide shadow
   const u = uster, i = u.r.info.render, c = [], t = []; await u.world.settle(); u.start(); u.r.setPixelRatio(1); u.r.setSize(64, 36, false); for (const s of u.spots) { u.go(s); await u.world.settle(); for (const h of [11, 22]) { u.hour(h); u.tick(0, .03); u.sky.steps = -1; u.tick(0, .03); c.push(i.calls); t.push(Math.round(i.triangles / 1e3)); } }
@@ -55,6 +55,14 @@ const G = {
   night: ['phone', async () => {                                             // dusk, a car and its headlight must not build shaders while playing
     const u = uster, R = []; await u.world.settle(); await u.game.ready; u.start(); u.hour(11); u.tick(0, .03); const n = u.r.info.programs.length; u.hour(23); u.tick(0, .03); u.tick(0, .03); const m = u.r.info.programs.length;
     const c = u.pp.parked.sort((a, b) => Math.hypot(a.x - u.p.pos.x, a.z - u.p.pos.z) - Math.hypot(b.x - u.p.pos.x, b.z - u.p.pos.z))[0]; u.enter(c); u.tick(0, .03); u.tick(0, .03); const k = u.r.info.programs.length; R.push(['no new shaders from day to night', m === n, [n, m]], ['none for a car at night', k === n, k], ['headlight is on', u.lights.beam.intensity > 50, u.lights.beam.intensity]); return R;
+  }],
+  stats: [null, async ({ pg, load, ready }) => {                              // the benchmark with the real frame loop, short and small
+    const R = []; await pg.setViewportSize({ width: 320, height: 180 }); await load(pg, 'fallback', 'stats&leg=1'); await pg.evaluate(() => { uster.start(); return uster.stats.single(); });
+    let t = await pg.inputValue('#result textarea'), n = t.split('\n').filter(l => /^(Station|Centre|Castle|Hegets|From)/.test(l)); R.push(['benchmark reports six places', n.length === 6 && n.every(l => +l.slice(15, 23).replace(',', '.') > 0), n[0]]); const s = await pg.textContent('#stats pre'); R.push(['overlay shows frames, load and memory', /fps/.test(s) && /draw calls/.test(s) && /MB/.test(s), s.split('\n')[1]]);
+    const old = await pg.evaluate(() => { window.old = 1; sessionStorage.setItem('uster.test', JSON.stringify({ modes: ['fallback', 'phone', 'fallback'], i: 0, done: [] })); const p = uster.p.pos; uster.settings.start.why = 'url'; uster.settings.use('fallback'); return [p.x, p.z]; });
+    await pg.waitForFunction(() => window.uster?.choice.key === 'phone' && uster.stats.busy, null, { timeout: 90000 }); await pg.evaluate(() => { uster.r.forceContextLoss(); }); await pg.waitForFunction(() => document.querySelector('#result.open') && window.uster, null, { timeout: 90000 });
+    t = await pg.inputValue('#result textarea'); R.push(['all modes in a row, a failing one is reported', /\nFallback, /.test(t) && /\nPhone Pro: stopped/.test(t) && t.match(/\nFallback, /g).length === 2, t.split('\n').filter(l => /^(Fallback|Phone)/.test(l))]);
+    const b = await pg.evaluate(() => [uster.choice.key, uster.choice.why, sessionStorage.getItem('uster.test')]); R.push(['then back to the normal mode', b[1] === 'own' && !b[2], b]); return R;
   }],
   modes: [null, async ({ pg, page, load, ready }) => {                       // the page's own choice, the settings menu, crashes
     const R = [], get = p => p.evaluate(() => { const { choice, p, sky, game } = uster; return { key: choice.key, why: choice.why, x: p.pos.x, z: p.pos.z, yaw: p.yaw, h: sky.hour, on: game.playing, note: document.querySelector('#note').textContent }; });

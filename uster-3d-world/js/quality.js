@@ -27,7 +27,7 @@ export const store = box(() => localStorage), session = box(() => sessionStorage
 
 // ---- which mode to start in
 export async function choose(url = new URLSearchParams(location.search).get('q')) {      // returns { key, why, before }; why: url, test, crash, own, auto
-  const died = await crashed(), test = session.get('test'); if (test) return { key: test.modes[test.i], why: 'test', died };
+  const died = await crashed(), test = session.get('test'); if (test) return { key: test.modes[test.i], why: 'test', died };       // stats.js runs through all modes
   if (MODES[url]) return { key: url, why: 'url' };
   if (died && died !== 'fallback') store.set('safe', died); const before = store.get('safe'); if (MODES[before]) return { key: 'fallback', why: 'crash', before };
   const own = store.get('mode'); if (MODES[own]) return { key: own, why: 'own' };
