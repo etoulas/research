@@ -17,3 +17,77 @@ export const MODES = {
     grass: 0, lawn: 0, trees: 25, boxes: 70, cars: [18, 110], things: .4, view: 900, sharp: 40, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1
   }
 };
+
+// ---- small storage: 'uster.*' stays on the device, a session ends with the tab
+const box = kind => ({
+  get(k) { try { return JSON.parse(kind().getItem('uster.' + k)); } catch { return null; } },
+  set(k, v) { try { if (v == null) kind().removeItem('uster.' + k); else kind().setItem('uster.' + k, JSON.stringify(v)); } catch { } }      // private windows may refuse
+});
+export const store = box(() => localStorage), session = box(() => sessionStorage);
+
+// ---- which mode to start in
+export async function choose(url = new URLSearchParams(location.search).get('q')) {      // returns { key, why, before }; why: url, test, crash, own, auto
+  const died = await crashed(), test = session.get('test'); if (test) return { key: test.modes[test.i], why: 'test', died };
+  if (MODES[url]) return { key: url, why: 'url' };
+  if (died && died !== 'fallback') store.set('safe', died); const before = store.get('safe'); if (MODES[before]) return { key: 'fallback', why: 'crash', before };
+  const own = store.get('mode'); if (MODES[own]) return { key: own, why: 'own' };
+  return { key: automatic().key, why: 'auto' };
+}
+export function pick(key) { store.set('safe', null); store.set('auto', null); store.set('mode', key); }      // key null: automatic
+
+export function automatic() {                                // { key, gpu, rate }, remembered for a month so that the choice does not flip
+  const c = document.createElement('canvas'), gl = c.getContext('webgl2', { powerPreference: 'high-performance' }); if (!gl) return { key: 'fallback' };
+  const gpu = chip(gl), old = store.get('auto'); let out = old && old.gpu === gpu && Date.now() - old.t < 30 * 864e5 && MODES[old.key] ? old : null;
+  if (!out) {
+    const { maxTouchPoints: mt, deviceMemory: mem = 8, userAgent: ua } = navigator, mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/.test(ua) || /Macintosh/.test(ua) && mt > 1;
+    const weak = /swiftshader|llvmpipe|software|basic render/i.test(gpu) || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 || mem < (mobile ? 6 : 4), rate = weak || !mobile ? null : speed(gl);
+    out = { key: weak || rate !== null && rate < 400 ? 'fallback' : mobile ? 'phone' : 'laptop', gpu, rate, t: Date.now() }; store.set('auto', out);
+  }
+  gl.getExtension('WEBGL_lose_context')?.loseContext(); return out;
+}
+export function chip(gl) { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); }
+export function speed(gl) {                                  // rough speed of the graphics chip in billions of calculations per second, takes about 0,1 s
+  const N = 256, c = gl.canvas; c.width = c.height = N; gl.viewport(0, 0, N, N); const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, 'void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}'], [gl.FRAGMENT_SHADER, 'precision highp float;uniform vec4 k;out vec4 o;void main(){vec4 v=gl_FragCoord*.001,w=v.yxwz;for(int i=0;i<64;i++){v=v*w+k;w=w*v+k;v=v*w+k;w=w*v+k;}o=v+w;}']]) { const h = gl.createShader(t); gl.shaderSource(h, '#version 300 es\n' + s); gl.compileShader(h); gl.attachShader(p, h); }
+  gl.linkProgram(p); gl.useProgram(p); gl.uniform4f(gl.getUniformLocation(p, 'k'), -.31, .17, -.23, .29); const px = new Uint8Array(4), end = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.drawArrays(gl.TRIANGLES, 0, 3); end();
+  let best = 0; const t0 = performance.now(); for (let n = 1; performance.now() - t0 < 150;) { const t = performance.now(); for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3); end(); const ms = Math.max(performance.now() - t, .5); best = Math.max(best, n * N * N * 256 * 8 / ms / 1e6); if (ms < 20) n *= 2; }
+  return Math.round(best);
+}
+
+// ---- did the last visit end without being closed? A visible page leaves a mark; closing, reloading or hiding it takes the mark away
+async function crashed() {
+  const last = store.get('alive'); if (!last) return null; store.set('alive', null);
+  try { if ((await navigator.locks.query()).held.some(l => l.name === last.id)) return null; } catch { }                          // still open in another window
+  return last.key;
+}
+export function watch(key, onlost) {                         // onlost(hidden): the browser took the graphics memory away
+  const id = 'uster-' + Math.random().toString(36).slice(2); let gone = false; navigator.locks?.request(id, () => new Promise(() => { })).catch(() => { });
+  const off = () => { if (store.get('alive')?.id === id) store.set('alive', null); }, mark = () => document.hidden ? off() : store.set('alive', { id, key });
+  document.addEventListener('visibilitychange', mark); addEventListener('pagehide', () => { gone = true; off(); }); addEventListener('pageshow', () => { gone = false; mark(); }); mark();
+  document.querySelector('#c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (!gone) onlost(document.hidden); });
+}
+
+// ---- adjusts the load to the frame rate while playing: the resolution first, then grass, near shadow and trees
+export const STEPS = [{}, { scale: .85 }, { scale: .72 }, { scale: .6 }, { scale: .6, lawn: .5, half: true }, { scale: .55, lawn: 0, half: true, trees: .6 }];
+export class Governor {
+  constructor(apply, onslow) { this.apply = apply; this.onslow = onslow; this.level = 0; this.wait = 8; this.rest = 60; this.hold = 0; this.off = false; this.calm(); }
+  set(l) { this.level = l; this.apply(STEPS[l]); this.skip(12); }
+  skip(n = 40) { this.n = -n; this.ms = []; this.sum = 0; }                        // frames right after a change or a jump say nothing
+  calm() { this.from = null; this.slow = this.good = 0; this.trial = false; this.skip(); }
+  frame(ms) {
+    if (this.off) return; if (ms > 250) return this.skip(); if (this.n++ < 0) return; this.ms.push(ms); this.sum += ms; if (this.sum < 1000) return;
+    const a = this.ms.sort((x, y) => x - y).slice(0, Math.ceil(this.ms.length * .95)), m = a.reduce((x, y) => x + y, 0) / a.length, s = this.sum / 1000; this.ms = []; this.sum = 0; this.judge(m, s);      // without the slowest 5 %
+  }
+  judge(m, s) {
+    if (this.hold > 0) { this.hold -= s; return; }
+    if (m <= 19) {                                         // smooth: try the next better level now and then
+      this.from = null; this.slow = 0; if ((this.good += s) > 4 && this.trial) this.trial = false;
+      if (this.level && this.good > this.wait) { this.good = 0; this.trial = true; this.set(this.level - 1); } return;
+    }
+    this.good = 0; if (this.trial) { this.trial = false; this.wait = Math.min(this.wait * 2, 240); return this.set(this.level + 1); }      // that was too much
+    if (!this.from) { if (++this.slow < 2) return; this.from = { level: this.level, m }; }
+    if (this.level < STEPS.length - 1) return this.set(this.level + 1);
+    if (m > .92 * this.from.m) this.set(this.from.level);                          // nothing helped, for example 30 fps in low power mode: keep the better picture
+    this.from = null; this.slow = 0; this.hold = this.rest; this.rest *= 2; if (m > 40) this.onslow?.();
+  }
+}

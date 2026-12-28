@@ -31,10 +31,10 @@ export class Hud {
     const x = Math.sin(a) * 160, y = -Math.cos(a) * 160; c.font = '800 26px Archivo,Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.strokeText('N', x, y); c.fillText('N', x, y);
   }
   text() {
-    const { p, w, touch, drive } = this.game, { x, z, y } = p.pos, n = this.streets.near(x, z, 45); this.street.textContent = n < 0 ? 'Uster' : w.names[n];
+    const { p, w, touch, drive, back } = this.game, { x, z, y } = p.pos, n = this.streets.near(x, z, 45); this.street.textContent = n < 0 ? 'Uster' : w.names[n];
     let sign = '', d0 = 46; for (const s of w.signs) { const d = Math.hypot(s[0] / 100 - x, s[1] / 100 - z); if (d < d0) { d0 = d; sign = s[5]; } }
     this.quarter.textContent = sign || `${Math.round(w.origin.h + y)} m above sea level`;
-    this.tip.textContent = p.car ? (p.v === 0 && !touch ? 'E to get out' : '') : drive.pick() ? (touch ? 'Tap Car to get in' : 'E to get in') : '';
+    this.tip.textContent = p.car ? (p.v === 0 && !touch ? 'E to get out' : '') : drive.pick() ? (touch ? 'Tap Car to get in' : 'E to get in') : back && !touch ? 'Click to look around' : '';
     this.speed.innerHTML = p.car ? `${Math.round(Math.abs(p.v) * 3.6)} <small>km/h</small>` : '';
   }
 }

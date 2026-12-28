@@ -17,13 +17,13 @@ const lane = e => Math.max(e.wd / 4, 1.05);               // distance from the m
 export class Traffic {
   constructor(w, ter, n) {                                 // the cars are drawn together with the parked ones, see draw
     this.net = new Net(w); this.ter = ter; this.grp = new THREE.Group(); this.c = Array.from({ length: n }, (_, i) => ({ o: new THREE.Object3D(), k: i % 3, col: new THREE.Color(PAINT[(i * 5) % PAINT.length]).toArray(), v: 0, e: null, t: 0, dir: 1, q: {}, a: null }));
-    const l = this.lights = new THREE.InstancedMesh(new THREE.SphereGeometry(.085, 6, 4), new THREE.MeshBasicMaterial(), n * 4); l.frustumCulled = false; l.visible = false; for (let i = 0; i < n * 4; i++) l.setColorAt(i, new THREE.Color(i % 4 < 2 ? 0xfff1d0 : 0xff2010)); this.grp.add(l);
+    const l = this.lights = new THREE.InstancedMesh(new THREE.SphereGeometry(.085, 6, 4), new THREE.MeshBasicMaterial(), n * 4 + 4); l.frustumCulled = false; l.visible = false; for (let i = 0; i < n * 4 + 4; i++) l.setColorAt(i, new THREE.Color(i % 4 < 2 ? 0xfff1d0 : 0xff2010)); this.grp.add(l);
   }
-  draw(cars, view, night) {                                // cars: one pool per body shape
+  draw(cars, view, night, used) {                          // cars: one pool per body shape; used: cars the player has moved
     const { lights } = this, M = new THREE.Matrix4(), L = new THREE.Matrix4(); lights.visible = night > .3; for (const p of cars) p.begin(); let n = 0;
-    for (const { o, k, col } of this.c) {
+    for (const { o, k, col, gone } of [...this.c, ...used]) {
       if (!o.visible) continue; const { x, z } = o.position, d = Math.hypot(x - view.x, z - view.z); if (d > cars[k].keep && !view.sees(x, z, 4)) continue; o.updateMatrix(); cars[k].move(o.matrix, col, d);
-      if (lights.visible && d < 300) for (let i = 0; i < 4; i++) { lights.setMatrixAt(n, M.multiplyMatrices(o.matrix, L.makeTranslation(i < 2 ? 2.02 : -2.04, .62, i % 2 ? .55 : -.55))); n++; } 
+      if (lights.visible && d < 300 && gone !== false) for (let i = 0; i < 4; i++) { lights.setMatrixAt(n, M.multiplyMatrices(o.matrix, L.makeTranslation(i < 2 ? 2.02 : -2.04, .62, i % 2 ? .55 : -.55))); n++; }
     }
     for (const p of cars) p.flush(); if (lights.visible) { lights.count = n; lights.instanceMatrix.needsUpdate = true; }
   }

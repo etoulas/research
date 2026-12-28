@@ -21,6 +21,7 @@ export class Pool {
   constructor(levels, { keep = 50, size = 2, wide = false } = {}) {
     this.grp = new THREE.Group(); this.n = 0; this.m = new Float32Array(0); this.c = new Float32Array(0); this.cells = new Map(); this.gone = new Set(); this.keep = keep; this.size = size;
     this.levels = levels.map(({ to, parts }) => ({ to, n: 0, still: 0, cap: 0, mesh: parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, 0); m.castShadow = !!p.cast; m.receiveShadow = p.receive !== false; m.frustumCulled = false; m.visible = false; m.userData.tint = !!p.tint; if (p.cast && !wide) nearOnly(m); this.grp.add(m); return m; }) }));
+    for (const l of this.levels) this.room(l, 1);            // with all buffers in place from the start no shader has to be built again later
   }
   get far() { return this.levels.at(-1).to; }
   add(m, c) {                                                // m: 16 numbers per copy, c: 3 per copy or nothing; returns the number of the first one

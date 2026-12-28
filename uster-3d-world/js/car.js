@@ -1,7 +1,5 @@
 // Driving a parked car.
 import * as THREE from 'three';
-import { paintMat, detailMat } from './props.js';
-import { nearOnly } from './pool.js';
 
 const { clamp } = THREE.MathUtils, turn = d => d - Math.round(d / 6.2832) * 6.2832;
 
@@ -11,12 +9,11 @@ export class Drive {
     const { p, props } = this.game; let best = null, d0 = 3.4; if (p.car) return null;
     for (const c of props.parked) if (!c.gone) { const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z); if (d < d0) { d0 = d; best = c; } } return best;
   }
-  build(c) {                                                                   // from now on this car is an object of its own
-    const { props, scene } = this.game, g = props.carGeos[c.k], paint = paintMat(); c.hide(); c.gone = false; paint.color.set(c.c);
-    const body = nearOnly(new THREE.Mesh(g.paint, paint)); body.castShadow = true; c.o = new THREE.Group(); c.o.add(body, new THREE.Mesh(g.detail, detailMat())); scene.add(c.o); this.used.push(c);
+  build(c) {                                                                   // from now on this car is drawn with the moving ones
+    c.hide(); c.gone = false; c.o = new THREE.Object3D(); c.col = new THREE.Color(c.c).toArray(); this.used.push(c);
   }
   enter(c) { const { p } = this.game; if (!c.o) this.build(c); p.car = c; c.gone = true; p.v = 0; p.st = 0; p.pitch = -.12; p.yaw = -c.a - Math.PI / 2; }
-  leave() { const { p, sound } = this.game, c = p.car; p.car = null; p.v = 0; c.gone = false; c.o.children[0].visible = c.o.children[1].visible = true; sound.engine(null); }
+  leave() { const { p, sound } = this.game, c = p.car; p.car = null; p.v = 0; c.gone = false; c.o.visible = true; sound.engine(null); }
   beside() { const c = this.game.p.car; return this.game.solid.free(c.x + Math.sin(c.a) * 1.8, c.z - Math.cos(c.a) * 1.8); }       // where the driver gets out
 
   update(dt) {
@@ -50,7 +47,7 @@ export class Drive {
   camera(c, dt) {
     const { p, cam, solid, ter } = this.game; p.free = Math.max(0, (p.free || 0) - dt);
     if (!p.free && Math.abs(p.v) > 1) { p.yaw += turn(-c.a - Math.PI / 2 - p.yaw) * Math.min(1, dt * 2.5); p.pitch += (-.12 - p.pitch) * Math.min(1, dt * 2); }      // swing back behind the car
-    c.o.children[1].visible = c.o.children[0].visible = !p.fp;
+    c.o.visible = !p.fp;
     if (p.fp) cam.position.set(c.x + Math.cos(c.a) * .25, c.y + 1.24, c.z + Math.sin(c.a) * .25);
     else {
       let D = 6.4; const dx = Math.sin(p.yaw) * Math.cos(p.pitch), dz = Math.cos(p.yaw) * Math.cos(p.pitch); for (let t = 1.5; t < D; t += .4) if (solid.inside(c.x + dx * t, c.z + dz * t)) { D = Math.max(1.6, t - .5); break; }

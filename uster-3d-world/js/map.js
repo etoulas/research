@@ -1,6 +1,7 @@
 // The town drawn as a map: used by the round mini map and by the full-screen map with places to jump to.
 import { MathUtils } from 'three';
 import { pairs, triples } from './town.js';
+import { panel } from './settings.js';
 
 const $ = s => document.querySelector(s), MINOR = /foot|path|steps/;
 // name, where to stand, what to look at
@@ -14,7 +15,7 @@ export class TownMap {
     const { w, limits: { x0, x1, z0, z1 } } = game; this.game = game; this.k = .8;                                      // pixels per metre
     this.canvas = document.createElement('canvas'); this.canvas.width = w.W * this.k; this.canvas.height = w.H * this.k; this.c = this.canvas.getContext('2d'); this.streets();
     this.view = { x: x0 - 20, z: z0 - 20, s: Math.max(x1 - x0, z1 - z0) + 40 };                                          // square cut-out shown on the big map
-    $('#mapb').onclick = $('#mapx').onclick = () => this.toggle(); $('#big').onclick = e => { const q = this.at(e); if (q) { this.toggle(); onPick(...q); } };
+    this.toggle = panel(game, $('#map'), [$('#mapb'), $('#mapx')], () => this.draw()); $('#big').onclick = e => { const q = this.at(e); if (q) { this.toggle(); onPick(...q); } };
     $('#spots').replaceChildren(...SPOTS.map(s => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => { this.toggle(); onPick(s); }; return b; }));
   }
   streets() {
@@ -26,10 +27,6 @@ export class TownMap {
   }
   buildings(list) {
     const { c } = this; for (const b of list) { c.fillStyle = b.f ? '#d98a5c' : '#b7b2a6'; c.beginPath(); for (const ring of b.p) { pairs(ring, 100).forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); } c.fill('evenodd'); }
-  }
-  toggle() {
-    const { game } = this, open = $('#map').classList.toggle('open'); game.playing = !open; game.input.release();
-    if (open) { document.exitPointerLock?.(); this.draw(); $('#mapx').focus(); } else game.input.lock();
   }
   at(e) {                                                                      // click position in map metres
     const b = e.target.getBoundingClientRect(), s = Math.min(b.width, b.height), u = (e.clientX - b.left - (b.width - s) / 2) / s, v = (e.clientY - b.top - (b.height - s) / 2) / s; if (u < 0 || v < 0 || u > 1 || v > 1) return null;

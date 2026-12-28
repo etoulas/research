@@ -10,7 +10,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:non
 button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,64px);background:linear-gradient(0deg,rgba(10,14,18,.86),rgba(10,14,18,.2) 60%,rgba(10,14,18,0))}
 h1{font-stretch:125%;font-weight:800;font-size:clamp(38px,8vw,92px);line-height:.95;margin:0 0 12px;letter-spacing:-.02em}
-#start p{max-width:56ch;margin:0 0 20px;color:#e3e8ec}#go{background:var(--red);font-weight:700;font-size:18px;padding:12px 28px;border-radius:4px;min-width:220px;align-self:flex-start}#go:disabled{background:#4b545b;cursor:progress}
+#start p{max-width:56ch;margin:0 0 20px;color:#e3e8ec}#go{background:var(--red);font-weight:700;font-size:18px;padding:12px 28px;border-radius:4px;min-width:220px;align-self:flex-start}#seta{background:#fff2;border-radius:4px;padding:0 18px}#act{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#go:disabled{background:#4b545b;cursor:progress}
 #bar{height:4px;width:220px;background:#fff3;margin-top:10px;border-radius:2px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#fff}
 #keys{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:22px;font-size:14px;color:#cfd6db}#src{margin-top:16px;font-size:13px;color:#b9c2c9;max-width:90ch}#keys b{color:#fff;font-weight:700}
 .hud{position:fixed;pointer-events:none;opacity:0;transition:opacity .4s}.on .hud{opacity:1}
@@ -20,7 +20,9 @@ h1{font-stretch:125%;font-weight:800;font-size:clamp(38px,8vw,92px);line-height:
 #tip{left:50%;bottom:27%;transform:translateX(-50%);background:var(--glass);padding:8px 16px;border-radius:6px;font-weight:600}#tip:empty{display:none}
 #speed{right:24px;bottom:20px;font-stretch:120%;font-weight:800;font-size:46px;text-shadow:0 1px 8px #000a}#speed small{font-size:16px;font-weight:500}#speed:empty{display:none}
 #dot{left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fffc;box-shadow:0 0 3px #000}
-#map{position:fixed;inset:0;background:#10161bf2;display:none;flex-direction:column;padding:20px;gap:12px}#map.open{display:flex}#map header{display:flex;justify-content:space-between;align-items:center;gap:16px}#map h2{margin:0;font-stretch:120%;font-size:28px}#map header button{background:#fff2;border-radius:6px;padding:0 18px}
+.panel{position:fixed;inset:0;background:#10161bf2;display:none;flex-direction:column;padding:20px;gap:12px}.panel.open{display:flex}.panel header{display:flex;justify-content:space-between;align-items:center;gap:16px}.panel h2{margin:0;font-stretch:120%;font-size:28px}.panel button{background:#fff2;border-radius:6px;padding:0 18px}
+#set{overflow:auto;touch-action:pan-y}#set p{margin:0;color:#cfd6db;font-size:14px;max-width:60ch}#modes{display:grid;gap:6px;max-width:560px}#modes button{background:#fff1;text-align:left;padding:8px 14px}#modes button:hover{background:#fff3}#modes b,#modes span{display:block}#modes span{font-size:14px;color:#cfd6db}#modes [aria-checked=true]{background:var(--red)}#modes [aria-checked=true] span{color:#fff}
+#note{position:fixed;left:50%;top:76px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;width:max-content;max-width:min(92vw,640px);background:#10161be6;border-radius:6px;padding:10px 14px;font-size:15px}#note:empty{display:none}#note span{flex:1 1 220px}#note button{background:#fff2;border-radius:4px;padding:0 14px}
 #wrap{flex:1;min-height:0;display:flex;gap:20px}#big{height:100%;min-width:0;max-width:100%;object-fit:contain;cursor:crosshair}#spots{display:flex;flex-direction:column;gap:6px;overflow:auto;min-width:190px}#spots button{background:#fff1;text-align:left;border-radius:6px;padding:0 14px}#spots button:hover{background:var(--red)}
 #stick{left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:#0004;border:2px solid #fff8;display:none;pointer-events:auto}#stick i{position:absolute;left:41px;top:41px;width:44px;height:44px;border-radius:50%;background:#fffc}
 #tb{right:20px;bottom:24px;display:none;gap:10px;pointer-events:auto}#tb button{width:64px;height:64px;border-radius:50%;background:var(--glass);font-size:13px;font-weight:700}
@@ -33,11 +35,13 @@ h1{font-stretch:125%;font-weight:800;font-size:clamp(38px,8vw,92px);line-height:
 <canvas id="c" tabindex="0" aria-label="3D view of Uster"></canvas>
 <div class="hud" id="dot"></div><div class="hud" id="mini"><canvas width="368" height="368"></canvas></div>
 <div class="hud" id="where"><b></b><span></span></div><div class="hud" id="speed"></div><div class="hud" id="tip"></div>
-<div class="hud" id="top"><label><span id="clock"></span><input id="hour" type="range" min="0" max="24" step="0.1" aria-label="Time of day"></label><button id="mapb">Map</button></div>
+<div class="hud" id="top"><label><span id="clock"></span><input id="hour" type="range" min="0" max="24" step="0.1" aria-label="Time of day"></label><button id="mapb">Map</button><button id="setb">Settings</button></div>
 <div class="hud" id="stick"><i></i></div><div class="hud" id="tb"><button id="bj">Jump</button><button id="be">Car</button></div>
 <section id="start"><h1>Uschter zu Fuss</h1><p>Step out at Uster station and walk wherever you like. Real streets, buildings, shops and trees from open map data, about 2,4 km from edge to edge.</p>
-<button id="go" disabled>Loading</button><div id="bar"><i></i></div>
-<div id="keys"><span><b>W A S D</b> walk</span><span><b>Mouse</b> look</span><span><b>Shift</b> run</span><span><b>Space</b> jump or handbrake</span><span><b>E</b> get in or out of a car</span><span><b>M</b> map</span><span><b>T</b> time of day</span><span><b>C</b> camera in car</span></div>
+<div id="act"><button id="go" disabled>Loading</button><button id="seta">Mode</button></div><div id="bar"><i></i></div>
+<div id="keys"><span><b>W A S D</b> walk</span><span><b>Mouse</b> look</span><span><b>Shift</b> run</span><span><b>Space</b> jump or handbrake</span><span><b>E</b> get in or out of a car</span><span><b>M</b> map</span><span><b>O</b> settings</span><span><b>T</b> time of day</span><span><b>C</b> camera in car</span></div>
 <small id="src">Buildings, terrain and aerial photo © swisstopo. Ground surfaces, walls and entrances: cadastral survey © Canton of Zurich. Storeys: federal building register © FSO. Streets and places © OpenStreetMap contributors, Overture Maps Foundation. Façades, balconies and vehicles are invented.</small></section>
-<section id="map"><header><h2>Where to?</h2><button id="mapx">Close</button></header><div id="wrap"><canvas id="big" width="1600" height="1600"></canvas><div id="spots"></div></div></section>
+<section id="set" class="panel"><header><h2>Settings</h2><button id="setx">Close</button></header><p>Graphics mode. The page loads again and brings you back to where you are.</p><div id="modes" role="radiogroup" aria-label="Graphics mode"></div></section>
+<div id="note" role="status"></div>
+<section id="map" class="panel"><header><h2>Where to?</h2><button id="mapx">Close</button></header><div id="wrap"><canvas id="big" width="1600" height="1600"></canvas><div id="spots"></div></div></section>
 <script type="module" src="js/main.js"></script></body></html>
