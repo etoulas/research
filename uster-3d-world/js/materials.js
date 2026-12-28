@@ -3,16 +3,16 @@ import * as THREE from 'three';
 
 export const U = { night: { value: 0 }, time: { value: 0 }, noise: { value: null } };
 
-// Where a point of the map finds its photo and ground masks. The nearest chunks are sharp layers of array textures,
-// tIdx says which layer holds which chunk (255 = not loaded); tOver covers the whole map, tFar the hills around it.
-export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 } };
-export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk;
+// Where a point of the map finds its photo and ground masks. The nearest map pieces are sharp layers of array textures,
+// tIdx says which layer holds which piece (photo, mask; 255 = not loaded); tOver covers the whole map, tFar the hills around it.
+export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 }, uSoft: { value: 3.4 }, uDetail: { value: 190 } };
+export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk,uSoft,uDetail;
 float inMap(vec2 p){vec2 q=(p-uMap.xy)/uMap.zw;return step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
-float layerAt(vec2 p){return inMap(p)<.5?255.:floor(texelFetch(tIdx,ivec2(clamp((p-uMap.xy)/uChunk,vec2(0.),uMap.zw/uChunk-.01)),0).r*255.+.5);}
+vec2 layersAt(vec2 p){return inMap(p)<.5?vec2(255.):floor(texelFetch(tIdx,ivec2(clamp((p-uMap.xy)/uChunk,vec2(0.),uMap.zw/uChunk-.01)),0).rg*255.+.5);}
 vec2 chunkUv(vec2 p){return fract((p-uMap.xy)/uChunk);}
 vec2 maskUv(vec2 p){return (chunkUv(p)*1016.+4.)/1024.;}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
-vec3 softAt(vec2 p){return lin(textureLod(tOver,clamp((p-uMap.xy)/uMap.zw,.002,.998),3.4).rgb);}
+vec3 softAt(vec2 p){return lin(textureLod(tOver,clamp((p-uMap.xy)/uMap.zw,.002,.998),uSoft).rgb);}
 `;
 // gradients are always explicit: the lookup jumps from chunk to chunk, automatic ones would draw a line there
 const PHOTO = `vec3 photoAt(vec2 p,float l){vec2 a=dFdx(p),b=dFdy(p);
@@ -20,7 +20,7 @@ const PHOTO = `vec3 photoAt(vec2 p,float l){vec2 a=dFdx(p),b=dFdy(p);
   return l>250.?lin(textureGrad(tOver,(p-uMap.xy)/uMap.zw,a/uMap.zw,b/uMap.zw).rgb):lin(textureGrad(tPhoto,vec3(chunkUv(p),l),a/uChunk,b/uChunk).rgb);}
 `;
 
-export function makeNoise() {
+export function makeNoise(aniso = 8) {
   const n = 256, d = new Uint8Array(n * n * 4);
   const grid = (f, seed) => {
     const r = new Float32Array(f * f); let s = seed;
@@ -38,7 +38,7 @@ export function makeNoise() {
     d[o++] = THREE.MathUtils.clamp((b(x, y) - .5) * 1.9 + .5, 0, 1) * 255; d[o++] = e(x, y) * 255;
   }
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return U.noise.value = t;
+  t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return U.noise.value = t;
 }
 
 const patch = (m, key, uniforms, vHead, vMain, fHead, blocks) => {
@@ -58,21 +58,22 @@ float box1(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.-smo
 export function groundMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   return patch(m, 'ground', G, 'varying vec3 vW;\n', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + LOOKUP + PHOTO + `
-varying vec3 vW;float gR,gWet;vec3 gN;`, {
+varying vec3 vW;float gR;vec3 gN;
+#define N_(k) textureGrad(tNoise,p*k,px_*k,py_*k)`, {
     color_fragment: `
-    vec2 p=vW.xz;float lay=layerAt(p),det=step(lay,250.);
+    vec2 p=vW.xz,lay=layersAt(p),px_=dFdx(p),py_=dFdy(p);float dc=distance(vW,cameraPosition),det=step(lay.y,250.)*(1.-smoothstep(uDetail*.7,uDetail,dc));
+    vec3 base=photoAt(p,lay.x);gR=1.;gN=vec3(0.);diffuseColor.rgb=base*.82;
+    if(det>0.){
     vec4 A=vec4(-4.);vec3 B=vec3(-4.);                                    // distances in metres: A road, pavement, water; B rail bed, building, other paved ground
-    vec2 ga=dFdx(p)*(.9922/uChunk),gb=dFdy(p)*(.9922/uChunk);
-    if(det>.5){vec3 m=vec3(maskUv(p),lay);A=(textureGrad(tMa,m,ga,gb)*255.-128.)/32.;B=vec3(A.a,(textureGrad(tMb,m,ga,gb).rg*255.-128.)/32.);}
-    float px=max(fwidth(p.x),fwidth(p.y))*.7+.012;
-    vec4 nf=texture2D(tNoise,p*.9),nm=texture2D(tNoise,p*.11),nl=texture2D(tNoise,p*.013),ng=texture2D(tNoise,p*3.7);
-    float near=1.-smoothstep(25.,140.,distance(vW,cameraPosition));
-    vec3 base=photoAt(p,lay);
+    vec2 ga=px_*(.9922/uChunk),gb=py_*(.9922/uChunk);vec3 m=vec3(maskUv(p),lay.y);A=(textureGrad(tMa,m,ga,gb)*255.-128.)/32.;B=vec3(A.a,(textureGrad(tMb,m,ga,gb).rg*255.-128.)/32.);
+    vec2 fw=abs(px_)+abs(py_);float px=max(fw.x,fw.y)*.7+.012;
+    vec4 nf=N_(.9),nm=N_(.11),nl=N_(.013),ng=N_(3.7);
+    float near=1.-smoothstep(25.,140.,dc);
     vec3 photo=base*.82;vec3 soft=softAt(p);base=mix(mix(base,soft,near*.75),vec3(.055,.092,.022),.6);
     // grass and soil
     vec3 grass=base*vec3(.92,1.12,.8)*(.72+.6*nm.g)*mix(1.,.6+.8*ng.r*nf.g*1.6,near*.7);
     grass=mix(grass,grass*vec3(1.35,1.2,.75),smoothstep(.6,.85,nl.b)*.35);
-    vec3 col=grass;gR=1.;gN=vec3((nf.g-.5)*.5+(ng.r-.5)*.3,0.,(nf.b-.5)*.5+(ng.a-.5)*.3)*near;gWet=0.;
+    vec3 col=grass;gN=vec3((nf.g-.5)*.5+(ng.r-.5)*.3,0.,(nf.b-.5)*.5+(ng.a-.5)*.3)*near;
     float grain=mix(1.,.72+.56*ng.r,near);
     // car parks, forecourts
     float hard=smoothstep(-px,px,B.b);
@@ -97,11 +98,11 @@ varying vec3 vW;float gR,gWet;vec3 gN;`, {
     float gut=box1(A.r,-.02,.3,px)*wk;col*=1.-.28*gut;
     // water
     float wa=smoothstep(-.1,.1,A.b)*(1.-rd);
-    vec2 wv=texture2D(tNoise,p*.05+vec2(uTime*.012,uTime*.008)).gb-texture2D(tNoise,p*.07-vec2(uTime*.01,0.)).bg;
+    vec2 wv=textureGrad(tNoise,p*.05+vec2(uTime*.012,uTime*.008),px_*.05,py_*.05).gb-textureGrad(tNoise,p*.07-vec2(uTime*.01,0.),px_*.07,py_*.07).bg;
     col=mix(col,vec3(.018,.035,.03),wa);gR=mix(gR,.06,wa);gN=mix(gN,vec3(wv.x,0.,wv.y)*.35,wa);
     // contact shade next to buildings
     float ao=mix(.5,1.,smoothstep(0.,2.6,-B.g))*mix(.8,1.,smoothstep(0.,4.,-B.g));
-    float far=1.-smoothstep(8.,70.,distance(vW,cameraPosition));diffuseColor.rgb=det<.5?photo:mix(col,col*.12+photo*.88,(1.-wa)*(1.-far*.8))*ao;`,
+    float far=1.-smoothstep(8.,70.,dc);diffuseColor.rgb=mix(diffuseColor.rgb,mix(col,col*.12+photo*.88,(1.-wa)*(1.-far*.8))*ao,det);gR=mix(1.,gR,det);gN*=det;}`,
     roughnessmap_fragment: 'roughnessFactor=gR;',
     normal_fragment_maps: 'normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);'
   });
@@ -205,7 +206,7 @@ varying vec3 vW,vWN;`, {
     color_fragment: `
     vec3 fn=normalize(vWN);float l=length(fn.xz);vec2 s=l>.02?fn.xz/l:vec2(0.,1.);vec2 q=vec2(dot(vW.xz,vec2(-s.y,s.x)),-dot(vW.xz,s)/max(fn.y,.2));
     float aa=fwidth(q.y)+fwidth(q.x);vec4 nn=texture2D(tNoise,vW.xz*1.7);
-    vec3 c=photoAt(vW.xz,layerAt(vW.xz));c=mix(vec3(dot(c,vec3(.33))),c,1.12)*1.05+.006;
+    vec3 c=photoAt(vW.xz,layersAt(vW.xz).x);c=mix(vec3(dot(c,vec3(.33))),c,1.12)*1.05+.006;
     float near=1.-smoothstep(12.,70.,distance(vW,cameraPosition));
     if(fn.y<.985){float row=q.y/.34,ri=floor(row),cx=q.x/.24+.5*mod(ri,2.),det=(1.-smoothstep(.03,.13,aa))*near;
       c*=mix(1.,(.8+.4*h1(vec2(floor(cx),ri)))*(.55+.5*smoothstep(0.,.28,fract(row)))*(.8+.25*smoothstep(.5,.2,abs(fract(cx)-.5))),det*.8);}

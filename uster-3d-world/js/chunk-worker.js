@@ -13,21 +13,18 @@ async function unpack(url) {
   return head;
 }
 
-class Out {                                                  // growing arrays for coloured solids
-  constructor(cx, cz) { this.cx = cx; this.cz = cz; this.p = []; this.n = []; this.c = []; }
+class Out {                                                  // garden walls as triangles, everything box-shaped as one matrix and one colour each
+  constructor(cx, cz) { this.cx = cx; this.cz = cz; this.p = []; this.n = []; this.c = []; this.m = []; this.k = []; }
   tri(a, b, c, col) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; x = x / l * 127; y = y / l * 127; z = z / l * 127;
     for (const q of [a, b, c]) { this.p.push((q[0] - this.cx) * SCALE, q[1] * SCALE, (q[2] - this.cz) * SCALE, 0); this.n.push(x, y, z, 0); this.c.push(col[0], col[1], col[2], 255); }
   }
   quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
-  // box standing on a wall: u along the wall, v up, w outwards; from (u0,v0,w0) to (u1,v1,w1)
+  // box standing on a wall: u along the wall (t), v up, w outwards (n); from (u0,v0,w0) to (u1,v1,w1)
   box(o, t, n, u0, u1, v0, v1, w0, w1, col) {
-    const P = (u, v, w) => [o[0] + t[0] * u + n[0] * w, o[1] + v, o[2] + t[1] * u + n[1] * w];
-    this.quad(P(u0, v0, w1), P(u0, v1, w1), P(u1, v1, w1), P(u1, v0, w1), col);                                    // front
-    this.quad(P(u1, v0, w0), P(u1, v1, w0), P(u0, v1, w0), P(u0, v0, w0), col);                                    // back
-    this.quad(P(u0, v1, w1), P(u0, v1, w0), P(u1, v1, w0), P(u1, v1, w1), col); this.quad(P(u0, v0, w0), P(u0, v0, w1), P(u1, v0, w1), P(u1, v0, w0), col);
-    this.quad(P(u0, v0, w0), P(u0, v1, w0), P(u0, v1, w1), P(u0, v0, w1), col); this.quad(P(u1, v0, w1), P(u1, v1, w1), P(u1, v1, w0), P(u1, v0, w0), col);
+    const u = (u0 + u1) / 2, w = (w0 + w1) / 2, L = (t[0] * n[1] - t[1] * n[0] > 0 ? 1 : -1) * (u1 - u0), D = w1 - w0;                      // the sign keeps the matrix from mirroring
+    this.m.push(t[0] * L, 0, t[1] * L, 0, 0, v1 - v0, 0, 0, n[0] * D, 0, n[1] * D, 0, o[0] + t[0] * u + n[0] * w, o[1] + (v0 + v1) / 2, o[2] + t[1] * u + n[1] * w, 1); this.k.push(col[0] / 255, col[1] / 255, col[2] / 255);
   }
   done() { return { pos: Int16Array.from(this.p, Math.round), nor: Int8Array.from(this.n, Math.round), col: Uint8Array.from(this.c) }; }
 }
@@ -96,8 +93,8 @@ async function geometry({ url, cx, cz }) {
     for (let k = 0, j = R.length - 1; k < R.length; j = k++) { const a = R[j], b = R[k]; out.quad([a[0], bot, a[2]], [a[0], a[1], a[2]], [b[0], b[1], b[2]], [b[0], bot, b[2]], col); low.push(a[0], a[2], b[0], b[2], Math.max(a[1], b[1])); }
     for (const [a, b, c] of ears(R)) out.tri(R[a], R[c], R[b], col);
   });
-  const d = out.done(), t = D.trees.slice(), s = segs.slice(0, ns * 5), l = Float32Array.from(low);
-  return [{ walls: w, roofs: r, detail: d, trees: t, segs: s, low: l, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h })), props: D.props }, [w.pos.buffer, w.nor.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, r.nor.buffer, d.pos.buffer, d.nor.buffer, d.col.buffer, t.buffer, s.buffer, l.buffer]];
+  const d = out.done(), bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = D.trees.slice(), s = segs.slice(0, ns * 5), l = Float32Array.from(low);
+  return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, segs: s, low: l, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h })), props: D.props }, [w.pos.buffer, w.nor.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, r.nor.buffer, d.pos.buffer, d.nor.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, l.buffer]];
 }
 
 async function terrain({ url }) {
@@ -111,12 +108,12 @@ function mips(a, n, k) {
   const out = [a]; while (n > 1) { const m = n >> 1, s = out.at(-1), d = new Uint8Array(m * m * k), w = n * k; for (let j = 0, o = 0; j < m; j++) for (let i = 0; i < m; i++) for (let c = 0; c < k; c++, o++) { const q = (j * w + i * k) * 2 + c; d[o] = s[q] + s[q + k] + s[q + w] + s[q + w + k] + 2 >> 2; } out.push(d); n = m; }
   return out;
 }
-async function masks({ urls }) {
+async function masks({ urls, size }) {
   const [a, b] = await Promise.all(urls.map(async u => {
     const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(b, 0, 0); b.close(); return x.getImageData(0, 0, c.width, c.height).data;
   })), N = a.length / 4, n = Math.sqrt(N), A = new Uint8Array(N * 4), B = new Uint8Array(N * 2);
   for (let i = 0; i < N; i++) { A[i * 4] = a[i * 4]; A[i * 4 + 1] = a[i * 4 + 1]; A[i * 4 + 2] = a[i * 4 + 2]; A[i * 4 + 3] = b[i * 4]; B[i * 2] = b[i * 4 + 1]; B[i * 2 + 1] = b[i * 4 + 2]; }
-  const r = [mips(A, n, 4), mips(B, n, 2)]; return [r, r.flat().map(m => m.buffer)];
+  const fit = m => m.filter(d => d.length <= m[0].length * (size / n) ** 2), r = [fit(mips(A, n, 4)), fit(mips(B, n, 2))]; return [r, r.flat().map(m => m.buffer)];
 }
 onmessage = async e => { const { id, kind, ...a } = e.data; try { const [r, t] = await { geometry, terrain, masks }[kind](a); postMessage({ id, r }, t); } catch (x) { postMessage({ id, error: String(x.message || x) }); } };

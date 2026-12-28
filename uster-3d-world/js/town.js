@@ -4,15 +4,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundMaterial, facadeMaterial, roofMaterial } from './materials.js';
 
 // Heights for the whole map in memory; the drawn surface gets coarser with distance.
-// Near the player the ground is drawn in 128 m blocks of 2 or 4 m cells, everywhere else one 8 m mesh per chunk.
-const BLOCK = 128, FINE = 190, SHARP = 110;
+// Near the player the ground is drawn in 128 m blocks of 2 or 4 m cells, everywhere else as one mesh of 8 or 16 m cells per map piece.
+const BLOCK = 128, FINE = 190;
 export class Terrain {
-  constructor(w, data) {
-    this.w = w; this.nx = data.nx; this.nz = data.nz; this.c = data.cell; this.d = data.h; this.far = data.far; this.farN = Math.round(Math.sqrt(data.far.length)); this.farHalf = 8000;
+  constructor(w, data, q) {
+    this.w = w; this.q = q; this.nx = data.nx; this.nz = data.nz; this.c = data.cell; this.d = data.h; this.far = data.far; this.farN = Math.round(Math.sqrt(data.far.length)); this.farHalf = 8000;
     this.plats = w.platforms.map(([p, h, roof]) => ({ p, h: h / 100, roof }));
     this.grp = new THREE.Group(); this.mat = groundMaterial(); this.index = new Map(); this.blocks = new Map(); this.coarse = []; this.last = null;
-    for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) { const m = this.patch(w.x0 + i * w.chunk, w.z0 + j * w.chunk, w.chunk, 4, .22); this.coarse.push({ m, x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk }); }
-    this.grp.add(this.hills());
+    for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) { this.coarse.push({ m: [], x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk }); }
+    if (q.view > 5000) this.grp.add(...this.hills());
   }
   h(x, z) {
     const { nx, nz, d, c, w } = this, fx = THREE.MathUtils.clamp((x - w.x0) / c, 0, nx - 1.001), fz = THREE.MathUtils.clamp((z - w.z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j;
@@ -40,15 +40,16 @@ export class Terrain {
     }
     rim.forEach((v, k) => { const o = n * n + k; pos[o * 3] = pos[v * 3]; pos[o * 3 + 1] = pos[v * 3 + 1] - 1.5 * step; pos[o * 3 + 2] = pos[v * 3 + 2]; nor.copyWithin(o * 4, v * 4, v * 4 + 4); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setIndex(ix);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2, z0 + size / 2), Math.hypot(size * .7072, (hi - lo) / 2 + 3)); const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; this.grp.add(m); return m;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2, z0 + size / 2), Math.hypot(size * .7072, (hi - lo) / 2 + 3)); slim(g); const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; this.grp.add(m); return m;
   }
   update(p, force) {
     if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < 10) return; this.last = { x: p.x, z: p.z };
     const S = this.w.chunk, dist = (x, z, s) => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(z - p.z, 0, p.z - z - s)); for (const b of this.blocks.values()) b.m.visible = false;
     for (const c of this.coarse) {
-      const near = dist(c.x, c.z, S) < FINE; c.m.visible = !near; if (!near) continue;
+      const d = dist(c.x, c.z, S), lod = d < FINE ? -1 : d < this.q.coarse ? 0 : 1; for (const m of c.m) if (m) m.visible = false; if (d > this.q.view) continue;
+      if (lod >= 0) { (c.m[lod] ||= this.patch(c.x, c.z, S, lod ? 8 : 4, lod ? .5 : .22)).visible = true; continue; }
       for (let z = c.z; z < c.z + S; z += BLOCK) for (let x = c.x; x < c.x + S; x += BLOCK) {
-        const step = dist(x, z, BLOCK) < SHARP ? 1 : 2, k = x + '|' + z + '|' + step; let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = { m: this.patch(x, z, BLOCK, step, step === 1 ? 0 : .05) }); b.m.visible = true; b.t = performance.now();
+        const step = dist(x, z, BLOCK) < this.q.sharp ? 1 : 2, k = x + '|' + z + '|' + step; let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = { m: this.patch(x, z, BLOCK, step, step === 1 ? 0 : .05) }); b.m.visible = true; b.t = performance.now();
       }
     }
     if (this.blocks.size > 160) for (const [k, b] of [...this.blocks].sort((a, b) => a[1].t - b[1].t).slice(0, this.blocks.size - 110)) if (!b.m.visible) { this.grp.remove(b.m); b.m.geometry.dispose(); this.blocks.delete(k); }
@@ -63,18 +64,22 @@ export class Terrain {
       for (let r = 0; r < R; r++) for (let k = 0; k < K; k++) { const q = o + r * (K + 1) + k; ix.push(q, q + 1, q + K + 1, q + 1, q + K + 2, q + K + 1); }
     };
     const m = [[w.x0, w.z0], [w.x1, w.z0], [w.x1, w.z1], [w.x0, w.z1]], M = [[rx0, rz0], [rx1, rz0], [rx1, rz1], [rx0, rz1]]; for (let k = 0; k < 4; k++) strip(m[k], m[(k + 1) % 4], M[k], M[(k + 1) % 4]);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return new THREE.Mesh(g, this.mat);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
+    const part = new Map(); for (let i = 0; i < ix.length; i += 3) { const k = Math.floor((pos[ix[i] * 3] + H) / 4001) * 4 + Math.floor((pos[ix[i] * 3 + 2] + H) / 4001); if (!part.has(k)) part.set(k, []); part.get(k).push(ix[i], ix[i + 1], ix[i + 2]); }
+    return [...part.values()].map(q => { const o = new THREE.BufferGeometry(), b = new THREE.Box3(), v = new THREE.Vector3(); o.setAttribute('position', g.attributes.position); o.setAttribute('normal', g.attributes.normal); o.setIndex(q); for (const i of q) b.expandByPoint(v.fromBufferAttribute(g.attributes.position, i)); o.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); return new THREE.Mesh(o, this.mat); });
   }
 }
 export function inPoly(p, x, y) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > y !== p[j + 1] > y && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; }
 
+const keep = new URLSearchParams(location.search).has('keep');      // tools/check.cjs looks at the shapes
+export const slim = g => { if (keep) return g; g.boundingSphere || g.computeBoundingSphere(); for (const a of Object.values(g.attributes)) a.onUpload(function () { this.bytes = this.array.byteLength; this.array = null; }); return g; };
 // Meshes from the vertex arrays the worker built. Coordinates are 1/80 m around the chunk centre.
 let mats; export function townMeshes(d, cx, cz) {
-  mats ||= { walls: facadeMaterial(), roofs: roofMaterial(), detail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }) };
-  return ['walls', 'roofs', 'detail'].filter(k => d[k].pos.length).map(k => {
+  mats ||= { walls: facadeMaterial(), roofs: roofMaterial(), garden: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }) };
+  return ['walls', 'roofs', 'garden'].filter(k => d[k].pos.length).map(k => {
     const a = d[k], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a.pos, 4)); g.setAttribute('normal', new THREE.BufferAttribute(a.nor, 4, true));
     if (a.f) { g.setAttribute('aF', new THREE.BufferAttribute(a.f, 4)); g.setAttribute('aS', new THREE.BufferAttribute(a.s, 4)); } if (a.col) g.setAttribute('color', new THREE.BufferAttribute(a.col, 4, true));
-    const m = new THREE.Mesh(g, mats[k]); m.name = k; m.position.set(cx, 0, cz); m.scale.setScalar(1 / 80); m.castShadow = m.receiveShadow = true; return m;
+    slim(g); const m = new THREE.Mesh(g, mats[k]); m.name = k; m.position.set(cx, 0, cz); m.scale.setScalar(1 / 80); m.castShadow = m.receiveShadow = true; return m;
   });
 }
 
@@ -109,12 +114,14 @@ export function markings(w, ter) {
   }
   return flat(white, paint(0xd8d8d2));
 }
-let yellow; export function crossings(list, ter) {               // yellow bars, as everywhere in Switzerland
-  const yel = { p: [], u: [] }; for (const [x, z, a, W] of list) {
-    const X = x / 100, Z = z / 100, A = a / 1000, n = Math.floor(W / 100), c = Math.cos(A), s = Math.sin(A);
-    for (let i = 0; i < n; i++) { const o = (i + .5) * 1 - n / 2, px = X - s * o, pz = Z + c * o; ribbon(yel, [[px - c * 1.9, pz - s * 1.9], [px + c * 1.9, pz + s * 1.9]], 0, .5, .03, ter); }
+export class Crossings {                                    // yellow bars, as everywhere in Switzerland; one mesh for the whole map
+  constructor(ter) { this.ter = ter; this.o = { p: [], u: [] }; this.mesh = flat(this.o, paint(0xe0a91a)); this.mesh.frustumCulled = false; }
+  add(list) {
+    for (const [x, z, a, W] of list) {
+      const X = x / 100, Z = z / 100, A = a / 1000, n = Math.floor(W / 100), c = Math.cos(A), s = Math.sin(A);
+      for (let i = 0; i < n; i++) { const o = (i + .5) * 1 - n / 2, px = X - s * o, pz = Z + c * o; ribbon(this.o, [[px - c * 1.9, pz - s * 1.9], [px + c * 1.9, pz + s * 1.9]], 0, .5, .03, this.ter); }
+    } const old = this.mesh.geometry; this.mesh.geometry = flat(this.o, null).geometry; old.dispose();
   }
-  return flat(yel, yellow ||= paint(0xe0a91a));
 }
 
 export function railway(w, ter) {
@@ -152,19 +159,5 @@ export function railway(w, ter) {
   if (glass.length) grp.add(new THREE.Mesh(mergeGeometries(glass), new THREE.MeshStandardMaterial({ color: 0xa9c4c4, transparent: true, opacity: .28, roughness: .05, depthWrite: false })));
   const bt = canvasTex(512, 128, (c, W, H) => { c.fillStyle = '#1f3f94'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = '600 86px "Helvetica Neue",Arial,sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('Uster', W / 2, H / 2 + 6); });
   const bg = boards.flatMap(([x, y, z, r]) => [0, Math.PI].map(k => new THREE.PlaneGeometry(2.4, .6).translate(0, 0, .04).rotateY(k + r).translate(x, y, z))); if (bg.length) grp.add(new THREE.Mesh(mergeGeometries(bg), new THREE.MeshStandardMaterial({ map: bt, emissiveMap: bt, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 })));
-  return grp;
-}
-
-export function signs(w, ter) {
-  const grp = new THREE.Group(), CW = 512, CH = 64, cols = 8, n = w.signs.length, rows = Math.ceil(n / cols), pal = [['#f3f0e8', '#1d1d1b'], ['#1d2a33', '#f4f1ea'], ['#8c1f1f', '#fff5e6'], ['#234a34', '#f3efdf'], ['#e9d9b0', '#3b2410'], ['#28465f', '#fff'], ['#2b2b2b', '#f0c869'], ['#ffffff', '#23456b']];
-  const tex = canvasTex(CW * cols, CH * rows, c => w.signs.forEach((s, i) => { const x = i % cols * CW, y = (i / cols | 0) * CH, [bg, fg] = pal[(s[5].length * 7 + i) % pal.length], f = ['600', '700 italic', '500'][i % 3], fam = ['"Helvetica Neue",Arial,sans-serif', 'Georgia,serif', '"Trebuchet MS",sans-serif'][s[5].length % 3]; c.fillStyle = bg; c.fillRect(x, y, CW, CH); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; let z = 44; do c.font = `${f.split(' ').reverse().join(' ')} ${z--}px ${fam}`; while (c.measureText(s[5]).width > CW - 24); c.fillText(s[5], x + CW / 2, y + CH / 2 + 3); }));
-  const G = w.signs.map((s, i) => { const W = Math.max(s[4] / 100, 2), H = W / 8, x = s[0] / 100, z = s[1] / 100, nx = s[2] / 1000, nz = s[3] / 1000, g = new THREE.BoxGeometry(W, H, .12), uv = g.attributes.uv; for (let k = 0; k < 24; k++) { const front = k >= 16 && k < 20; uv.setXY(k, (i % cols + (front ? uv.getX(k) * .99 + .005 : .003)) / cols, 1 - ((i / cols | 0) + (front ? 1 - uv.getY(k) : .5)) / rows); } return g.rotateY(Math.atan2(nx, nz)).translate(x + nx * .1, Math.max(ter.h(x + nx, z + nz), s[7] / 100) + 3.05, z + nz * .1); });
-  const m = new THREE.Mesh(mergeGeometries(G), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0, roughness: .55 })); m.castShadow = true; grp.add(m); grp.userData.mat = m.material;
-  // blue enamel street name plates where differently named streets meet
-  const nodes = new Map(); for (const [a, b, wd, ni, pts] of w.graph.e) { if (ni < 0) continue; const P = pairs(pts); for (const [id, p, q] of [[a, P[0], P[1]], [b, P.at(-1), P.at(-2)]]) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; (nodes.get(id) || nodes.set(id, []).get(id)).push({ p, ni, wd, d: [(q[0] - p[0]) / L, (q[1] - p[1]) / L] }); } }
-  const pl = [], post = []; for (const a of nodes.values()) { const u = [...new Set(a.map(e => e.ni))]; if (u.length < 2) continue; for (const ni of u.slice(0, 2)) { const e = a.find(q => q.ni === ni), o = Math.max(...a.map(q => q.wd)) / 2 + 1, x = e.p[0] + e.d[0] * (o + 3) - e.d[1] * (e.wd / 2 + .8), z = e.p[1] + e.d[1] * (o + 3) + e.d[0] * (e.wd / 2 + .8); pl.push([x, z, -Math.atan2(e.d[1], e.d[0]), ni]); } }
-  const used = [...new Set(pl.map(p => p[3]))], c2 = 4, r2 = Math.ceil(used.length / c2), t2 = canvasTex(512 * c2, 64 * r2, c => used.forEach((ni, i) => { const x = i % c2 * 512, y = (i / c2 | 0) * 64; c.fillStyle = '#17479e'; c.fillRect(x, y, 512, 64); c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect(x + 5, y + 5, 502, 54); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; let z = 42; do c.font = `500 ${z--}px "Helvetica Neue",Arial,sans-serif`; while (c.measureText(w.names[ni]).width > 480); c.fillText(w.names[ni], x + 256, y + 35); }));
-  const G2 = pl.flatMap(([x, z, r, ni]) => { const i = used.indexOf(ni), y = ter.h(x, z); post.push(new THREE.CylinderGeometry(.035, .035, 2.7, 6).translate(x, y + 1.35, z)); return [0, Math.PI].map(k => { const g = new THREE.PlaneGeometry(1.3, .1625).translate(0, 0, .045), uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setXY(q, (i % c2 + uv.getX(q)) / c2, 1 - ((i / c2 | 0) + 1 - uv.getY(q)) / r2); return g.rotateY(k + r).translate(x, y + 2.5, z); }); });
-  if (G2.length) grp.add(new THREE.Mesh(mergeGeometries(G2), new THREE.MeshStandardMaterial({ map: t2, roughness: .35 })), ...chunks(post, new THREE.MeshStandardMaterial({ color: 0x8d9296, metalness: .6, roughness: .45 }), 512));
   return grp;
 }
