@@ -6,8 +6,8 @@ import { U, roomMaterial } from './materials.js';
 import { KIOSK } from './interiors/kiosk.js';
 
 export const PLANS = [KIOSK], OPEN = PLANS.map(p => p.at);      // OPEN: one point inside each of them, for the worker
-// door: starts to open at this distance, seconds to open, seconds it waits before closing; near: distance up to which goods and people are drawn
-const FEEL = { sense: 4.6, slide: .34, wait: 1.2, near: 60 }, WALL = .24, WHITE = [.5 / 1024, 1 - .5 / 1024], { clamp } = THREE.MathUtils;
+// door: starts to open at this distance, seconds to open, seconds it waits before closing; near and far: distance up to which goods and people, and glass and the walls' own shadow are drawn
+const FEEL = { sense: 4.6, slide: .34, wait: 1.2, near: 60, far: 130 }, WALL = .24, WHITE = [.5 / 1024, 1 - .5 / 1024], { clamp } = THREE.MathUtils;
 const rgb = new Map(), lin = c => { let a = rgb.get(c); if (!a) rgb.set(c, a = new THREE.Color(c).toArray()); return a; }, P = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3();
 
 export class Shape {                                         // collects triangles; t: place in the picture, k: how much of the room's light arrives there
@@ -34,12 +34,12 @@ export class Shape {                                         // collects triangl
 
 class Room {
   constructor(game, plan) {
-    const { ter, phys, scene, q } = game, C = plan.corners, [ax, az] = C[0], a = this.a = Math.atan2(C[1][1] - az, C[1][0] - ax); this.game = game; this.plan = plan; this.cos = Math.cos(a); this.sin = Math.sin(a); this.x = ax; this.z = az; this.q = { x: 0, y: Math.sin(-a / 2), z: 0, w: Math.cos(a / 2) }; this.blocks = []; this.hard = { v: [], i: [] }; this.simple = !q.near;
+    const { ter, phys, scene, q } = game, C = plan.corners, [ax, az] = C[0], a = this.a = Math.atan2(C[1][1] - az, C[1][0] - ax); this.game = game; this.plan = plan; this.cos = Math.cos(a); this.sin = Math.sin(a); this.x = ax; this.z = az; this.q = { x: 0, y: Math.sin(-a / 2), z: 0, w: Math.cos(a / 2) }; this.blocks = []; this.hard = { v: [], i: [] }; this.simple = !q.near; const picture = plan.picture?.(q) || null;
     const R = this.r = C.map(c => this.in(...c)); this.L = Math.max(...R.map(r => r[0])); this.D = Math.max(...R.map(r => r[1])); let top = -1e9; for (let u = -1; u <= this.L + 1; u += .5) for (let v = 0; v <= this.D + 1.5; v += .5) top = Math.max(top, ter.h(...this.out(u, v))); this.floor = top + .02;      // the ground must not come through
     this.shell = new Shape(); this.glass = new Shape(); this.body = new Shape(); this.panes = []; this.door = { f: 0, t: 0, on: false, parts: [] }; this.walls(); this.base(); const near = this.body.count; plan.furnish(this); this.solid(); this.lit = near;
     this.grp = new THREE.Group(); this.grp.position.set(ax, this.floor, az); this.grp.rotation.y = -a; const add = (s, mat, k) => { const m = this[k] = new THREE.Mesh(s.geometry(k === 'inner' && (t => this.light(t))), mat); m.name = 'room ' + k; m.receiveShadow = true; this.grp.add(m); return m; };
-    add(this.shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }), 'outer').castShadow = true; add(this.body, roomMaterial(plan.picture(q)), 'inner'); add(this.glass, new THREE.MeshStandardMaterial({ color: 0xa9c4c4, transparent: true, opacity: .17, roughness: .05, depthWrite: false }), 'front').receiveShadow = false; for (const k of ['outer', 'front']) for (const d of this.door.parts) if (d.of === k) d.old = this[k].geometry.attributes.position.array.slice(d.from * 3, d.to * 3);
-    scene.add(this.grp); this.shell = this.glass = this.body = null;
+    add(this.shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }), 'outer').castShadow = true; add(this.body, roomMaterial(picture), 'inner'); add(this.glass, new THREE.MeshStandardMaterial({ color: 0xa9c4c4, transparent: true, opacity: .17, roughness: .05, depthWrite: false }), 'front').receiveShadow = false; for (const k of ['outer', 'front']) for (const d of this.door.parts) if (d.of === k) d.old = this[k].geometry.attributes.position.array.slice(d.from * 3, d.to * 3);
+    plan.arrive?.(this); scene.add(this.grp); this.shell = this.glass = this.body = null;
   }
   in(x, z) { const X = x - this.x, Z = z - this.z; return [X * this.cos + Z * this.sin, -X * this.sin + Z * this.cos]; }      // map to room and back
   out(u, v) { return [this.x + u * this.cos - v * this.sin, this.z + u * this.sin + v * this.cos]; }
@@ -88,10 +88,12 @@ class Room {
   }
   update(dt) {
     const { cam, q } = this.game, { door: d, grp } = this, [u, v] = this.in(cam.position.x, cam.position.z), away = Math.hypot(Math.max(0, -u, u - this.L), Math.max(0, -v, v - this.D), Math.max(0, Math.abs(cam.position.y - this.floor) - 4)); grp.visible = away < q.view * 1.3; if (!grp.visible) return;
-    this.close = away < FEEL.near; this.inner.geometry.setDrawRange(0, this.close ? Infinity : this.lit); if (d.new) { d.new = false; const s = d.f * d.f * (3 - 2 * d.f) * .96; for (const { of, from, to, D, old } of d.parts) { const b = this[of].geometry.attributes.position; for (let i = 0; i < old.length; i += 3) { b.array[from * 3 + i] = old[i] + D[0] * s; b.array[from * 3 + i + 2] = old[i + 2] + D[1] * s; } b.addUpdateRange(from * 3, (to - from) * 3); b.needsUpdate = true; } }
+    this.close = away < FEEL.near; this.front.visible = this.outer.castShadow = away < FEEL.far; this.inner.geometry.setDrawRange(0, this.close ? Infinity : this.lit); if (d.new) { d.new = false; const s = d.f * d.f * (3 - 2 * d.f) * .96; for (const { of, from, to, D, old } of d.parts) { const b = this[of].geometry.attributes.position; for (let i = 0; i < old.length; i += 3) { b.array[from * 3 + i] = old[i] + D[0] * s; b.array[from * 3 + i + 2] = old[i + 2] + D[1] * s; } b.addUpdateRange(from * 3, (to - from) * 3); b.needsUpdate = true; } }
     this.plan.live?.(this, dt);
   }
 }
+
+export function moveSigns(w) { for (const { sign } of PLANS) { const s = sign && w.signs.find(s => s[5] === sign[0]); if (s) Object.assign(s, sign[1]); } }      // before labels.js reads them
 
 export class Interiors {
   constructor(game) {
