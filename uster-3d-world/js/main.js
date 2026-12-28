@@ -22,6 +22,7 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { TownMap, SPOTS } from './map.js';
 import { Hud } from './hud.js';
+import { Shop } from './shop.js';
 import { Walk } from './walk.js';
 import { Drive } from './car.js';
 import { Helis, Fly } from './heli.js';
@@ -53,13 +54,13 @@ async function boot() {
   await progress('Hanging the shop signs', .45); moveSigns(w); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);
-  const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const cars = game.cars = new Cars(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
+  const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const shop = game.shop = new Shop(game), cars = game.cars = new Cars(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
 
   // ---- ways of moving
   const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game), fly = game.fly = new Fly(game), chute = game.chute = new Chute(game); scene.add(chute.grp); let mode = walk;
   const use = (m, ...a) => { mode.leave(); mode = m; m.enter(...a); };
-  game.use = use; const act = () => {                         // get in or out
-    if (p.car) { if (Math.abs(p.v) < 4) use(walk, ...drive.beside()); return; } if (p.heli) { if (fly.landed) use(walk, ...fly.beside()); else fly.out(); return; } if (p.chute) return;
+  game.use = use; const act = () => {                         // get in or out, buy
+    if (p.car) { if (Math.abs(p.v) < 4) use(walk, ...drive.beside()); return; } if (p.heli) { if (fly.landed) use(walk, ...fly.beside()); else fly.out(); return; } if (p.chute) return; if (shop.at) return shop.toggle();
     const o = helis.pick(), c = drive.pick(); if (o) use(fly, o); else if (c) use(drive, c);
   };
   const place = game.place = (x, z, yaw = p.yaw, y) => {      // y: height of the feet, if they were on a roof for example
@@ -74,7 +75,7 @@ async function boot() {
     sky.setHour(h); const m = Math.floor(h * 60 + .5) % 1440; $('#clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('#hour').value = h;
     props.bulb.emissiveIntensity = U.night.value * 6; shops.mesh.userData.glow.value = U.night.value * .75;
   }; $('#hour').oninput = e => hour(+e.target.value);
-  const input = game.input = new Input(game, { KeyE: act, Space: () => mode.jump?.(), KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyC: () => { p.fp = !p.fp; } });
+  const input = game.input = new Input(game, { KeyE: act, Space: () => mode.jump?.(), KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyC: () => { p.fp = !p.fp; }, Escape: () => shop.toggle(false), ...Object.fromEntries(shop.rows.flatMap((_, i) => ['Digit', 'Numpad'].map(k => [k + (i + 1), () => shop.key(i)]))) });
 
   const segs = []; world.onchunk = (c, d) => {                              // everything a map piece brings along
     scene.add(...c.meshes); trees.add(d.trees); if (d.props.zebra) bars.add(d.props.zebra); props.add(d.props, d.boxes); phys.add(c, d); solid.add(d); if (Q.has('test')) segs.push(d.segs); map.buildings(d.b); helis.arrive(c); view.dirty = true;
@@ -86,7 +87,7 @@ async function boot() {
   };
   const advance = game.advance = dt => {                     // physics and everything that moves, in fixed steps
     if (p.pos.y - ter.h(p.pos.x, p.pos.z) < 70 && phys.near(p.pos.x, p.pos.z)) cars.near(p.pos);      // from high up nothing small can be hit
-    try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) mode.step?.(h); rooms.step(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt); chute.show(dt);
+    try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) { mode.step?.(h); shop.step(h); } rooms.step(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt); chute.show(dt);
   };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); if (lawn) lawn.geometry.instanceCount = q.grass * (s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
   let last = 0;
@@ -97,17 +98,17 @@ async function boot() {
     const c = cam.position, high = Math.max(0, c.y - ter.h(c.x, c.z) - 4), up = Math.max(0, p.pos.y - ter.h(p.pos.x, p.pos.z)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
     world.update(mode.ahead?.() || p.pos); world.rise(high, far / 1.1); ter.update(p.pos, false, high, far / 1.1); const refill = view.update(cam), night = U.night.value;
     trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
-    rooms.update(dt); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
+    rooms.update(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
   };
 
-  const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); at?.helis?.forEach((v, i) => { helis.list[i].at = v; }); hour(at?.h ?? +(Q.get('t') || 10.5));
+  const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); at?.helis?.forEach((v, i) => { helis.list[i].at = v; }); shop.state = at?.shop; hour(at?.h ?? +(Q.get('t') || 10.5));
   world.progress = () => progress('Raising the buildings', .5 + .045 * world.c.filter(c => c.geo === 2 && world.dist(c, p.pos) < 420).length);
   await world.near(sx, sz, 400, true); world.progress = null; if (at) { place(sx, sz, at.yaw, at.y); const o = helis.list[at.fly]; if (o?.ready) { use(fly, o); p.pos.set(o.x, o.y, o.z); p.yaw = at.yaw; } p.pitch = at.pitch; } else go(SPOTS[0]);
   await progress('Compiling materials', .96); r.compile(scene, cam); lights.warm(); tick(0, .016);
   const start = () => { game.first = false; game.playing = true; $('#start').style.display = 'none'; document.body.classList.add('on'); };
   $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare().then(() => lights.later()); if (choice.why === 'test') game.ready.then(() => stats.run());
   window.uster = {                                         // for tools/check.cjs and tools/shots.cjs
-    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, chute, rooms, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
+    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, chute, rooms, shop, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
     travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), board: o => use(fly, o), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { advance(dt); mode.update(dt); }
   };
 }
