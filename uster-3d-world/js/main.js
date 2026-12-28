@@ -13,6 +13,7 @@ import { View } from './pool.js';
 import { MODES, Governor, choose, watch, store } from './quality.js';
 import { Settings, restart, back } from './settings.js';
 import { usage } from './usage.js';
+import { Stats, next } from './stats.js';
 import { Obstacles } from './collide.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -25,7 +26,8 @@ const $ = s => document.querySelector(s), Q = new URLSearchParams(location.searc
 const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches; if (touch) document.body.classList.add('touch');
 const progress = (text, k) => { $('#go').textContent = text; $('#bar i').style.width = k * 100 + '%'; return new Promise(r => setTimeout(r, 0)); };
 
-const choice = await choose(), q = MODES[choice.key]; let r;
+let choice = await choose(); if (choice.why === 'test' && choice.died) { next({ key: choice.key, failed: 'the browser gave up' }); choice = await choose(); }
+const q = MODES[choice.key]; let r;
 try { r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: q.msaa, powerPreference: 'high-performance' }); } catch (e) { $('#go').textContent = 'This browser cannot show 3D graphics'; throw e; }
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, .12, q.view * 1.1); cam.rotation.order = 'YXZ'; let scale = 1;
@@ -33,10 +35,10 @@ const size = () => { r.setPixelRatio(scale * Math.min(devicePixelRatio, Math.sqr
 
 // Everything the modules share. The player's position is the feet on foot and the middle of the car when driving.
 const p = { pos: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: true, bob: 0, car: null, v: 0, eye: 1.68 };
-const game = { r, scene, cam, touch, p, q, playing: false, first: true, sound: new Sound() }, settings = new Settings(game, choice);
+const game = { r, scene, cam, touch, p, q, choice, playing: false, first: true, sound: new Sound() }, settings = game.settings = new Settings(game, choice);
 addEventListener('touchstart', () => { game.touch = true; document.body.classList.add('touch'); }, { once: true });      // a tablet that also has a mouse
 addEventListener('pointerdown', () => { if (game.playing) { game.sound.start(); game.back = false; } });
-watch(choice.key, hidden => { if (hidden) return document.addEventListener('visibilitychange', () => restart(game), { once: true }); if (choice.key !== 'fallback') store.set('safe', choice.key); restart(game); });
+watch(choice.key, hidden => { if (hidden) return document.addEventListener('visibilitychange', () => restart(game), { once: true }); if (choice.why === 'test') next({ key: choice.key, failed: 'out of graphics memory' }); else if (choice.key !== 'fallback') store.set('safe', choice.key); restart(game); });
 
 async function boot() {
   await progress('Loading map data', .05); const world = new World(r, q), w = await world.open(), ter = world.ter;
@@ -50,8 +52,8 @@ async function boot() {
   // ---- ways of moving
   const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game); let mode = walk;
   const use = (m, ...a) => { mode.leave(); mode = m; m.enter(...a); };
-  const act = () => { if (!p.car) { const c = drive.pick(); if (c) use(drive, c); } else if (Math.abs(p.v) < 4) { const at = drive.beside(); use(walk, ...at); } };
-  const place = (x, z, yaw = p.yaw) => {
+  game.use = use; const act = () => { if (!p.car) { const c = drive.pick(); if (c) use(drive, c); } else if (Math.abs(p.v) < 4) { const at = drive.beside(); use(walk, ...at); } };
+  const place = game.place = (x, z, yaw = p.yaw) => {
     use(walk, ...solid.free(clamp(x, limits.x0 + 1, limits.x1 - 1), clamp(z, limits.z0 + 1, limits.z1 - 1))); p.yaw = yaw; p.vy = 0; hud.t = 0;
     world.at = { x: p.pos.x, z: p.pos.z }; world.pump(); world.cull(); ter.update(p.pos, true); view.dirty = true; pace.skip();
   };
@@ -59,7 +61,7 @@ async function boot() {
   const travel = async (x, z, then) => { if (world.find(x, z).geo < 2) { hud.tip.textContent = 'Loading this part of town'; game.playing = false; await world.near(x, z); game.playing = true; } then(); };
 
   const map = game.map = new TownMap(game, (a, z) => Array.isArray(a) ? travel(a[1], a[2], () => go(a)) : travel(a, z, () => place(a, z))), hud = new Hud(game);
-  const hour = h => {
+  const hour = game.hour = h => {
     sky.setHour(h); const m = Math.floor(h * 60 + .5) % 1440; $('#clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('#hour').value = h;
     props.bulb.emissiveIntensity = U.night.value * 6; shops.mesh.userData.glow.value = U.night.value * .75;
   }; $('#hour').oninput = e => hour(+e.target.value);
@@ -73,12 +75,13 @@ async function boot() {
   const actors = (dt, extra) => { traffic.update(dt, p.pos, extra); people.update(dt, p.pos, (x, z) => solid.inside(x, z)); trains.update(dt); };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); if (lawn) lawn.geometry.instanceCount = q.grass * (s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
   let last = 0;
+  const stats = game.stats = new Stats(game, usage);
   const tick = (now, fixed) => {
-    const raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
+    const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
     if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
     actors(dt, drive.used.filter(c => c !== p.car)); world.update(p.pos); ter.update(p.pos); const refill = view.update(cam), night = U.night.value;
     trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, drive.used); people.draw(view); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = cam.position.y - p.pos.y < 40; }
-    lights.update(dt); sky.follow(p.pos, p.yaw, view.steps); if (game.playing) hud.update(dt); r.render(scene, cam);
+    lights.update(dt); sky.follow(p.pos, p.yaw, view.steps); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
   };
 
   const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); hour(at?.h ?? +(Q.get('t') || 10.5));
@@ -86,9 +89,9 @@ async function boot() {
   await world.near(sx, sz, 400, true); world.progress = null; if (at) { place(sx, sz, at.yaw); p.pitch = at.pitch; } else go(SPOTS[0]);
   await progress('Compiling materials', .96); r.compile(scene, cam); tick(0, .016);
   const start = () => { game.first = false; game.playing = true; $('#start').style.display = 'none'; document.body.classList.add('on'); };
-  $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at) { game.back = true; start(); } if (!Q.has('test')) { r.setAnimationLoop(tick); world.live = true; } game.ready = lights.prepare();
+  $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare(); if (choice.why === 'test') game.ready.then(() => stats.run());
   window.uster = {                                         // for tools/check.cjs and tools/shots.cjs
-    game, choice, settings, pace, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, segs: solid.segs, key_: input.keys, mv: input.stick,
+    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, segs: solid.segs, key_: input.keys, mv: input.stick,
     travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), collide: (...a) => solid.push(...a), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { mode.update(dt); actors(dt, []); }
   };
 }
