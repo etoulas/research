@@ -26,8 +26,8 @@ export function carGeo(kind) {                          // 0 hatchback, 1 estate
   return { paint, detail: J(D), far, L, W };
 }
 export const PAINT = [0xc9ccce, 0xf0f0ee, 0x15171a, 0x3a3f45, 0x7d8388, 0x1e3a5f, 0x7c1b1b, 0x2f4a3a, 0x8c8678, 0x24272b, 0xe4e5e6, 0x40617c];
-export const paintMat = () => new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: .35, roughness: .38, clearcoat: 1, clearcoatRoughness: .08, side: THREE.DoubleSide });
-export const detailMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .22, metalness: .1, side: THREE.DoubleSide });
+const paintMat = () => new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: .35, roughness: .38, clearcoat: 1, clearcoatRoughness: .08, side: THREE.DoubleSide });
+const detailMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .22, metalness: .1, side: THREE.DoubleSide });
 
 const FAR = { lamp: 420, bus: 300 };                        // furniture is drawn up to 170 m unless listed here
 const box = new THREE.BoxGeometry(1, 1, 1); box.deleteAttribute('uv');

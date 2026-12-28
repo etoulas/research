@@ -1,5 +1,5 @@
 // Sky dome with clouds, sun, image based lighting, and the sun with two shadow maps: a sharp one around the player that
-// is redrawn every frame, and a wide one for everything that stands still, redrawn only when the player or the sun has moved.
+// is redrawn every frame (or every other one, see half), and a wide one for everything that stands still, redrawn only when the player or the sun has moved.
 import * as THREE from 'three';
 import { U } from './materials.js';
 const LAT = 47.35 * Math.PI / 180, DECL = 17 * Math.PI / 180;      // early August sun path
@@ -48,8 +48,8 @@ export class Sky {
     this.envScene.add(mk(1));
     this.maps = [q.near, q.wide].filter(Boolean).map(([R, size]) => {
       const l = new THREE.DirectionalLight(0, 0), wide = R === q.wide[0], S = l.shadow; l.castShadow = true; S.mapSize.set(size, size); Object.assign(S.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 700 }); S.camera.updateProjectionMatrix(); S.camera.userData.wide = wide;
-      S.bias = -.0002; S.normalBias = wide ? .11 : .05; S.radius = wide ? 1.3 : 2.4; S.autoUpdate = !wide; S.map = depthMap(size); scene.add(l, l.target); return { l, R, wide, x: 1e9, z: 0 };
-    }); this.light = this.maps[0].l; this.steps = -1;
+      S.bias = -.0002; S.normalBias = wide ? .11 : .05; S.radius = wide ? 1.3 : 2.4; S.autoUpdate = false; S.map = depthMap(size); scene.add(l, l.target); return { l, R, wide, x: 1e9, z: 0 };
+    }); this.light = this.maps[0].l; this.steps = -1; this.half = false; this.n = 0;
     scene.fog = new THREE.FogExp2(0xffffff, q.view > 5000 ? .00042 : 1.9 / q.view); this.dir = this.u.sun.value;
   }
   setHour(h) {
@@ -65,9 +65,9 @@ export class Sky {
     this.r.toneMappingExposure = .9 + .45 * U.night.value; this.steps = -1;
   }
   follow(p, yaw, steps) {                                // steps: counts up when the set of static things around the player has changed
-    const d = this.moon ? new THREE.Vector3(.4, .8, .3).normalize() : this.dir.clone().setY(Math.max(this.dir.y, .06)).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d).normalize(), y = d.clone().cross(x), fresh = steps !== this.steps; this.steps = steps;
+    const d = this.moon ? new THREE.Vector3(.4, .8, .3).normalize() : this.dir.clone().setY(Math.max(this.dir.y, .06)).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d).normalize(), y = d.clone().cross(x), fresh = steps !== this.steps; this.steps = steps; this.n++;
     for (const { l, R, wide } of this.maps) {
-      if (wide) { if (!fresh) continue; l.shadow.needsUpdate = true; } const t = 2 * R / l.shadow.mapSize.x, c = new THREE.Vector3().copy(p); if (!wide) { c.x -= Math.sin(yaw) * R * .55; c.z -= Math.cos(yaw) * R * .55; }      // the sharp map looks ahead
+      if (wide ? !fresh : this.half && this.n & 1 && !fresh) continue; l.shadow.needsUpdate = true; const t = 2 * R / l.shadow.mapSize.x, c = new THREE.Vector3().copy(p); if (!wide) { c.x -= Math.sin(yaw) * R * .55; c.z -= Math.cos(yaw) * R * .55; }      // the sharp map looks ahead
       const a = Math.round(c.dot(x) / t) * t, b = Math.round(c.dot(y) / t) * t;                                                                          // snap to its pixels so edges do not crawl
       l.target.position.set(0, 0, 0).addScaledVector(x, a).addScaledVector(y, b).addScaledVector(d, c.dot(d)); l.position.copy(l.target.position).addScaledVector(d, 350); l.target.updateMatrixWorld();
     }
