@@ -40,8 +40,8 @@ export class Cars {
   hold(c) { c.still = true; c.body.setBodyType(this.phys.R.RigidBodyType.Fixed, false); this.is(c.body, 'parked'); }
   loosen(c) { if (!c.still) return; c.still = false; c.body.setBodyType(this.phys.R.RigidBodyType.Dynamic, true); this.is(c.body, c.bin ? 'loose' : 'active'); }
   stir(h) {                                                   // once per step, before it
-    const { p, traffic, trains } = this.game, M = this.movers; M.length = 0; const add = (o, B, L, W) => { const v = B.linvel(); if (v.x || v.y || v.z) M.push({ x: o.x, z: o.z, y: o.y, a: o.a, L, W, vx: v.x, vz: v.z, r: .12 + Math.hypot(v.x, v.z) * h * 2 }); };
-    for (const c of this.live) if (!c.still) add(c, c.body, c.bin ? .5 : SIZE[c.k][0], c.bin ? .5 : SIZE[c.k][1]); for (const c of traffic.c) if (c.body && c.e && c.hit != null) add({ x: c.x, z: c.z, y: c.body.translation().y, a: c.a }, c.body, ...SIZE[c.k]); trains.movers(M, h);
+    const { p, traffic, trains, helis } = this.game, M = this.movers; M.length = 0; const add = (o, B, L, W) => { const v = B.linvel(); if (v.x || v.y || v.z) M.push({ x: o.x, z: o.z, y: o.y, a: o.a, L, W, vx: v.x, vz: v.z, r: .12 + Math.hypot(v.x, v.z) * h * 2 }); };
+    for (const c of this.live) if (!c.still) add(c, c.body, c.bin ? .5 : SIZE[c.k][0], c.bin ? .5 : SIZE[c.k][1]); for (const c of traffic.c) if (c.body && c.e && c.hit != null) add({ x: c.x, z: c.z, y: c.body.translation().y, a: c.a }, c.body, ...SIZE[c.k]); trains.movers(M, h); for (const o of helis.low) if (!o.still) { add(o, o.body, ...o.size); if (M.at(-1)?.a === o.a) M.at(-1).o = o; }
     for (const c of this.live) if (c.still) { const L = c.bin ? .5 : SIZE[c.k][0], W = c.bin ? .5 : SIZE[c.k][1]; if (M.some(m => Math.abs(m.y - c.y) < 4 && touching(m, c, m.L + 2 * m.r, m.W + 2 * m.r, L, W)) || (c.bin && !p.car && Math.hypot(c.x - p.pos.x, c.z - p.pos.z) < .75 && p.pos.y < c.y + .8)) { this.loosen(c); if (c.bin) this.kick(c, M); } }
   }
   kick(c, M) {                                                // a bin hit at speed flies off, tumbling

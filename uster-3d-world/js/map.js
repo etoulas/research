@@ -4,11 +4,12 @@ import { pairs, triples } from './town.js';
 import { panel } from './settings.js';
 
 const $ = s => document.querySelector(s), MINOR = /foot|path|steps/;
-// name, where to stand, what to look at
+// name, where to stand, what to look at; heli: number of the helicopter that comes back there, y: height of the roof to stand on
 export const SPOTS = [
   ['Station square', 42, 54, -10, 5], ['Platforms', 47, 23, -60, -62], ['Old station', 102, 54, 81, 18], ['Illuster', -62, 72, -120, 92], ['Stadthaus', 96, 318, 95, 250],
   ['Stadtpark', -190, 330, -150, 362], ['Reformed church', -130, 585, -74, 555], ['Uster castle', 48, 632, 7, 593], ['St. Andreas', 350, 170, 399, 128], ['Hospital', 400, -335, 470, -290],
-  ['Hegetsbergstrasse', 1150, 46, 1000, -110], ['Oberuster', 985, 604, 1040, 650], ['Hallenbad Buchholz', 560, -985, 611, -1023], ['Winikon', 200, -1290, 150, -1200]];
+  ['Hegetsbergstrasse', 1150, 46, 1000, -110], ['Oberuster', 985, 604, 1040, 650], ['Hallenbad Buchholz', 560, -985, 611, -1023], ['Winikon', 200, -1290, 150, -1200],
+  ['Hospital helipad', 474, -307, 467, -311, { heli: 0, y: 28.9 }], ['Stadthaus helicopter', 111, 272, 105, 265, { heli: 1 }]];
 
 export class TownMap {
   constructor(game, onPick) {                                                  // onPick(x, z) or onPick(spot)
