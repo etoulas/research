@@ -13,7 +13,7 @@ export class Walk {
     this.col = world.createCollider(R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(IS.you)); this.shape = new R.Capsule(HALF, RADIUS); this.slim = new R.Capsule(HALF - .05, .24); this.foot = new R.Ball(RADIUS - .04);
     const k = this.k = world.createCharacterController(.02); k.enableAutostep(FEEL.step, .15, false); k.setMaxSlopeClimbAngle(FEEL.slope * Math.PI / 180); k.setMinSlopeSlideAngle((FEEL.slope + 3) * Math.PI / 180); k.setApplyImpulsesToDynamicBodies(true); k.setCharacterMass(60);
   }
-  enter(x, z, y = this.game.ter.walk(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; }
+  enter(x, z, y = this.game.solid.level(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; }
   leave() { this.grip = this.path = null; }
   jump() {                                                     // in a deep fall it opens the parachute, unless there is a wall to hold on to
     const { game } = this, { p } = game; if (this.path) return; if (p.ground) { p.vy = FEEL.jump; p.ground = false; this.since = 0; } else if (this.falling && !this.wall(-Math.sin(p.yaw), -Math.cos(p.yaw)).some(Boolean)) this.dive(true);
@@ -34,7 +34,8 @@ export class Walk {
     const was = p.ground, b = was && p.vy <= 0 ? this.below() : null, r = this.drift; if (was) { if (b) { const v = b.velocityAtPoint({ x: c.x, y: c.y - MID, z: c.z }); r.set(v.x, v.y, v.z); p.yaw += b.angvel().y * h; } else if (p.vy <= 0) r.set(0, 0, 0); } else r.y = 0;      // what you stand on takes you along, also during a jump
     if (b?.isKinematic()) return this.aboard(h, r);
     p.vy -= 9.81 * h; const y0 = c.y; if (was && p.vy <= 0) k.enableSnapToGround(FEEL.step); else k.disableSnapToGround();
-    const m = this.move((vel.x + r.x) * h, p.vy * h + r.y * h, (vel.z + r.z) * h); this.speed = Math.hypot(m.x / h - r.x, m.z / h - r.z);
+    const X = (vel.x + r.x) * h, Z = (vel.z + r.z) * h, m = this.move(X, p.vy * h + r.y * h, Z), want = Math.hypot(X, Z); if (want > .02 && Math.hypot(m.x, m.z) < want * .1) { c.y += .02; const n = this.move(X, p.vy * h + r.y * h - .02, Z); m.x += n.x; m.y += n.y + .02; m.z += n.z; }      // on level floors the engine sometimes stops for a step without a reason
+    this.speed = Math.hypot(m.x / h - r.x, m.z / h - r.z);
     if (k.computedGrounded() && p.vy <= 0 && (m.y > p.vy * h * .5 || this.floor())) { if (p.vy < -5) { this.dip = Math.min(.45, -p.vy * .03); this.vel.multiplyScalar(.4); sound.thud(-p.vy / 12); } p.vy = 0; p.ground = true; } else { if (p.vy > 0 && m.y < p.vy * h * .4) p.vy = 0; p.ground = false; }
     if (was && p.ground && Math.abs(c.y - y0 - r.y * h) > .05) this.lift -= c.y - y0;      // steps are smoothed for the eyes
     this.shove();

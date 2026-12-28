@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { G } from './materials.js';
 import { Terrain, townMeshes } from './town.js';
+import { OPEN } from './interiors.js';
 
 const STEP = 1.2e6;                                          // bytes sent to the graphics chip per frame at most while playing
 
@@ -57,7 +58,7 @@ export class World {
     for (const s of this.sets) for (const c of this.wanted(s).filter(c => c[s.key] === 0).slice(0, Math.max(0, 2 - busy(s.key)))) { c[s.key] = 1; this.job(this.texture(c, s)); }
   }
   async geometry(c) {
-    try { const d = await again(() => this.pool.run('geometry', { url: url(`c_${c.i}_${c.j}.bin`), cx: c.cx, cz: c.cz })); c.meshes = townMeshes(d, c.cx, c.cz); this.onchunk(c, d); c.geo = 2; this.cull(); } catch (e) { console.error(e); c.geo = 3; this.failed++; }
+    try { const d = await again(() => this.pool.run('geometry', { url: url(`c_${c.i}_${c.j}.bin`), cx: c.cx, cz: c.cz, open: OPEN })); c.meshes = townMeshes(d, c.cx, c.cz); this.onchunk(c, d); c.geo = 2; this.cull(); } catch (e) { console.error(e); c.geo = 3; this.failed++; }
   }
   async texture(c, s) {
     try {

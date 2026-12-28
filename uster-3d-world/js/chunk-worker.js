@@ -51,12 +51,13 @@ function weld(list) {                                        // all triangles as
   return { v: Float32Array.from(v), i };
 }
 
-async function geometry({ url, cx, cz }) {
-  const D = await unpack(url), B = D.b, wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
+const within = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
+async function geometry({ url, cx, cz, open }) {             // open: points in buildings whose walls are built by interiors.js
+  const D = await unpack(url), B = D.b; for (const b of B) b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
   for (let i = 0, o = 0; i < NW; i++) {
     const [bi, ax, az, ex, ez, H, bot, nt_] = wl.subarray(i * 8, i * 8 + 8), b = B[bi], shop = nt_ >= 10000, nt = nt_ % 10000, a = [ax / 100, az / 100], e = [ex / 100, ez / 100];
-    const W = Math.hypot(e[0] - a[0], e[1] - a[1]) || .01, tx = (e[0] - a[0]) / W, tz = (e[1] - a[1]) / W, nx = tz, nz = -tx, g = b.g / 100, h = H / 100, seed = (bi * .61803 + cx * .001 + cz * .0017) % 1, S = seed < 0 ? seed + 1 : seed, fh = b.k / 100;
+    const W = Math.hypot(e[0] - a[0], e[1] - a[1]) || .01, tx = (e[0] - a[0]) / W, tz = (e[1] - a[1]) / W, nx = tz, nz = -tx, g = b.g / 100, h = H / 100, seed = (bi * .61803 + cx * .001 + cz * .0017) % 1, S = seed < 0 ? seed + 1 : seed, fh = b.k / 100; if (b.o && bot < 200) { o += nt * 6; continue; }
     for (let k = 0; k < nt; k++, o += 6) {
       const q = D.wt, cr = (q[o + 2] - q[o]) * (q[o + 5] - q[o + 1]) - (q[o + 3] - q[o + 1]) * (q[o + 4] - q[o]);
       for (const m of cr < 0 ? [0, 2, 4] : [0, 4, 2]) {
@@ -101,7 +102,7 @@ async function geometry({ url, cx, cz }) {
     for (const [a, b, c] of ears(R)) out.tri(R[a], R[c], R[b], col);
   });
   const d = out.done(), bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos]), hard = Float32Array.from(out.hard);
-  return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, segs: s, solid, hard, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h })), props: D.props }, [w.pos.buffer, w.nor.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, r.nor.buffer, d.pos.buffer, d.nor.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, solid.v.buffer, solid.i.buffer, hard.buffer]];
+  return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, segs: s, solid, hard, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h, o: b.o })), props: D.props }, [w.pos.buffer, w.nor.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, r.nor.buffer, d.pos.buffer, d.nor.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, solid.v.buffer, solid.i.buffer, hard.buffer]];
 }
 
 async function terrain({ url }) {
