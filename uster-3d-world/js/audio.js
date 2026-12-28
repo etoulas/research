@@ -13,6 +13,15 @@ export class Sound {
     g.gain.setValueAtTime(.07, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .09);
     s.connect(this.filter('bandpass', 500 + Math.random() * 500)).connect(g).connect(ac.destination); s.start(0, Math.random(), .1);
   }
+  burst(type, f, vol, len, rate = 1) {                                         // short filtered noise
+    const { ac } = this; if (!ac) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = this.noise; s.playbackRate.value = rate; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len); s.connect(this.filter(type, f)).connect(g).connect(ac.destination); s.start(0, Math.random(), len);
+  }
+  thud(k) { this.burst('lowpass', 160, Math.min(.5, .15 + .3 * k), .22, .6); }                      // landing, k about 0 to 1
+  crash(k) { this.burst('lowpass', 500 + 900 * k, .15 + .5 * k, .25 + .35 * k, .7); this.burst('highpass', 2500, .03 + .12 * k, .15 + .5 * k); }
+  shout(k, s = 1) {                                                            // a short "hey"; s: size of the person
+    const { ac } = this; if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime, f = 260 / s ** 4 * (.7 + Math.random() * .8), F = this.filter('bandpass', 900); F.Q.value = 2.5; o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.35, t + .08); o.frequency.linearRampToValueAtTime(f * .8, t + .32);
+    F.frequency.setValueAtTime(700, t); F.frequency.linearRampToValueAtTime(1900, t + .3); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.22 * k, t + .04); g.gain.exponentialRampToValueAtTime(.001, t + .36); o.connect(F).connect(g).connect(ac.destination); o.start(); o.stop(t + .4);
+  }
   engine(v) {                                                                  // speed in m/s, or null for off
     if (!this.vol) return; if (v === null) { this.vol.gain.value = 0; return; }
     const s = Math.abs(v); this.vol.gain.value = .035; this.osc.frequency.value = 48 + s % 9 * 9 + s * 2;

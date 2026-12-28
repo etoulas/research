@@ -13,7 +13,7 @@ export function notice(text, ...choices) {                   // choices: [label,
   const el = $('#note'), close = () => el.replaceChildren(); el.replaceChildren(make('span', text), ...choices.map(([t, f]) => make('button', t, () => { close(); f(); })), make('button', 'OK', close));
 }
 export function restart(game) {                              // load the page again and come back to the same place and time
-  const { p, sky } = game; if (!game.first) session.set('at', { x: p.pos.x, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, h: sky.hour });
+  const { p, sky } = game; if (!game.first) session.set('at', { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, h: sky.hour });
   const u = new URL(location.href); u.searchParams.delete('q'); history.replaceState(null, '', u); location.reload();
 }
 export function back() { const at = session.get('at'); session.set('at', null); return at; }

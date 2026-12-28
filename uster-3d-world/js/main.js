@@ -10,11 +10,13 @@ import { Traffic, People, Trains } from './actors.js';
 import { Sky } from './sky.js';
 import { Lights } from './lights.js';
 import { View } from './pool.js';
-import { MODES, Governor, choose, watch, store } from './quality.js';
+import { MODES, Governor, choose, watch, store, session } from './quality.js';
 import { Settings, restart, back } from './settings.js';
 import { usage } from './usage.js';
 import { Stats, next } from './stats.js';
-import { Obstacles } from './collide.js';
+import { Physics } from './physics.js';
+import { Outlines } from './collide.js';
+import { Cars } from './cars.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { TownMap, SPOTS } from './map.js';
@@ -41,20 +43,21 @@ addEventListener('pointerdown', () => { if (game.playing) { game.sound.start(); 
 watch(choice.key, hidden => { if (hidden) return document.addEventListener('visibilitychange', () => restart(game), { once: true }); if (choice.why === 'test') next({ key: choice.key, failed: 'out of graphics memory' }); else if (choice.key !== 'fallback') store.set('safe', choice.key); restart(game); });
 
 async function boot() {
-  await progress('Loading map data', .05); const world = new World(r, q), w = await world.open(), ter = world.ter;
+  await progress('Loading map data', .05); const engine = Physics.load().then(R => ({ R }), e => ({ e })), world = new World(r, q), w = await world.open(), ter = world.ter;
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
-  await progress('Shaping the terrain', .35); makeNoise(q.fine); const sky = new Sky(scene, r, q); scene.add(ter.grp, railway(w, ter), markings(w, ter));
-  await progress('Hanging the shop signs', .45); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
+  const { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
+  await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); const sky = new Sky(scene, r, q); scene.add(ter.grp, rails, markings(w, ter));
+  await progress('Hanging the shop signs', .45); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);
-  const solid = new Obstacles(ter, limits), view = new View(); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
+  const solid = new Outlines(ter, phys), view = new View(); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const cars = game.cars = new Cars(game); trains.solid(phys); scene.add(cars.sparks); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
 
   // ---- ways of moving
   const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game); let mode = walk;
   const use = (m, ...a) => { mode.leave(); mode = m; m.enter(...a); };
-  game.use = use; const act = () => { if (!p.car) { const c = drive.pick(); if (c) use(drive, c); } else if (Math.abs(p.v) < 4) { const at = drive.beside(); use(walk, ...at); } };
-  const place = game.place = (x, z, yaw = p.yaw) => {
-    use(walk, ...solid.free(clamp(x, limits.x0 + 1, limits.x1 - 1), clamp(z, limits.z0 + 1, limits.z1 - 1))); p.yaw = yaw; p.vy = 0; hud.t = 0;
+  game.use = use; const act = () => { if (!p.car) { const c = drive.pick(); if (c) use(drive, c); } else if (Math.abs(p.v) < 4) use(walk, ...drive.beside()); };
+  const place = game.place = (x, z, yaw = p.yaw, y) => {      // y: height of the feet, if they were on a roof for example
+    x = clamp(x, limits.x0 + 1, limits.x1 - 1); z = clamp(z, limits.z0 + 1, limits.z1 - 1); const at = solid.free(x, z), up = y > ter.walk(x, z) + .5 && phys.fits(solid.body, { x, y: y + 1, z }) && !solid.shut(x, y, z); use(walk, ...(up ? [x, z, y] : at)); cars.near(p.pos); phys.sync(); p.yaw = yaw; hud.t = 0;
     world.at = { x: p.pos.x, z: p.pos.z }; world.pump(); world.cull(); ter.update(p.pos, true); view.dirty = true; pace.skip();
   };
   const face = (x, z) => Math.atan2(p.pos.x - x, p.pos.z - z), go = s => { place(s[1], s[2]); p.yaw = face(s[3], s[4]); p.pitch = .04; };
@@ -67,32 +70,38 @@ async function boot() {
   }; $('#hour').oninput = e => hour(+e.target.value);
   const input = game.input = new Input(game, { KeyE: act, Space: () => mode.jump?.(), KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyC: () => { p.fp = !p.fp; } });
 
-  world.onchunk = (c, d) => {                              // everything a map piece brings along
-    scene.add(...c.meshes); trees.add(d.trees); if (d.props.zebra) bars.add(d.props.zebra); for (const s of props.add(d.props, d.boxes)) solid.wall(s); solid.add(d); map.buildings(d.b); view.dirty = true;
+  const segs = []; world.onchunk = (c, d) => {                              // everything a map piece brings along
+    scene.add(...c.meshes); trees.add(d.trees); if (d.props.zebra) bars.add(d.props.zebra); props.add(d.props, d.boxes); phys.add(c, d); solid.add(d); if (Q.has('test')) segs.push(d.segs); map.buildings(d.b); view.dirty = true;
   };
 
   // ---- frame loop
-  const actors = (dt, extra) => { traffic.update(dt, p.pos, extra); people.update(dt, p.pos, (x, z) => solid.inside(x, z)); trains.update(dt); };
+  const broken = e => {                                      // the engine cannot go on after an error of its own: load again, at the same place unless that was just tried
+    if (!(e instanceof WebAssembly.RuntimeError) || Q.has('test')) return; r.setAnimationLoop(null); const again = Date.now() - (session.get('broke') || 0) < 2e4; session.set('broke', Date.now()); if (again) game.first = true; restart(game);
+  };
+  const advance = game.advance = dt => {                     // physics and everything that moves, in fixed steps
+    if (phys.near(p.pos.x, p.pos.z)) cars.near(p.pos);
+    try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) mode.step?.(h); cars.stir(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt);
+  };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); if (lawn) lawn.geometry.instanceCount = q.grass * (s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
   let last = 0;
   const stats = game.stats = new Stats(game, usage);
   const tick = (now, fixed) => {
     const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
-    if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
-    actors(dt, drive.used.filter(c => c !== p.car)); world.update(p.pos); ter.update(p.pos); const refill = view.update(cam), night = U.night.value;
-    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, drive.used); people.draw(view); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = cam.position.y - p.pos.y < 40; }
+    advance(dt); if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
+    world.update(p.pos); ter.update(p.pos); const refill = view.update(cam), night = U.night.value;
+    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = cam.position.y - p.pos.y < 40; }
     lights.update(dt); sky.follow(p.pos, p.yaw, view.steps); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
   };
 
   const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); hour(at?.h ?? +(Q.get('t') || 10.5));
   world.progress = () => progress('Raising the buildings', .5 + .045 * world.c.filter(c => c.geo === 2 && world.dist(c, p.pos) < 420).length);
-  await world.near(sx, sz, 400, true); world.progress = null; if (at) { place(sx, sz, at.yaw); p.pitch = at.pitch; } else go(SPOTS[0]);
+  await world.near(sx, sz, 400, true); world.progress = null; if (at) { place(sx, sz, at.yaw, at.y); p.pitch = at.pitch; } else go(SPOTS[0]);
   await progress('Compiling materials', .96); r.compile(scene, cam); tick(0, .016);
   const start = () => { game.first = false; game.playing = true; $('#start').style.display = 'none'; document.body.classList.add('on'); };
   $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare(); if (choice.why === 'test') game.ready.then(() => stats.run());
   window.uster = {                                         // for tools/check.cjs and tools/shots.cjs
-    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, segs: solid.segs, key_: input.keys, mv: input.stick,
-    travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), collide: (...a) => solid.push(...a), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { mode.update(dt); actors(dt, []); }
+    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
+    travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { advance(dt); mode.update(dt); }
   };
 }
 boot().catch(e => { console.error(e); $('#go').textContent = 'Could not load: ' + e.message; });
