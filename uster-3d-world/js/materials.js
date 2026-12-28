@@ -101,6 +101,7 @@ varying vec3 vW;float gR;vec3 gN;
     col=mix(col,vec3(.018,.035,.03),wa);gR=mix(gR,.06,wa);gN=mix(gN,vec3(wv.x,0.,wv.y)*.35,wa);}
     // contact shade next to buildings
     float ao=mix(.5,1.,smoothstep(0.,2.6,-B.g))*mix(.8,1.,smoothstep(0.,4.,-B.g));
+    ao=mix(ao,.82,smoothstep(.2,2.,B.g));                                  // open ground under a roof
     float far=1.-smoothstep(8.,70.,dc);diffuseColor.rgb=mix(diffuseColor.rgb,mix(col,col*.12+photo*.88,(1.-wa)*(1.-far*.8))*ao,det);gR=mix(1.,gR,det);gN*=det;}`,
     roughnessmap_fragment: 'roughnessFactor=gR;',
     normal_fragment_maps: 'normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);'
@@ -195,6 +196,14 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     diffuseColor.rgb=col*col*mix(1.25,1.,col.r);`,
     roughnessmap_fragment: 'roughnessFactor=fR;',
     emissivemap_fragment: 'totalEmissiveRadiance+=fE*fE*2.2;'
+  });
+}
+
+export function roomMaterial(map) {     // rooms you can enter: the light of lamps and windows is calculated beforehand and comes with the shape (interiors.js), only the sun shines in
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: .6 });
+  return patch(m, 'room', {}, 'attribute vec2 aL;varying vec2 vL;\n', 'vL=aL;', 'varying vec2 vL;', {
+    aomap_fragment: `float day_=1.-uNight;reflectedLight.indirectDiffuse=material.diffuseColor*(vL.x*vec3(1.,.9,.76)*mix(.62,.8,uNight)+vL.y*day_*vec3(.9,.97,1.05)*1.5);
+    reflectedLight.indirectSpecular*=.25;reflectedLight.directDiffuse*=day_;reflectedLight.directSpecular*=day_;`
   });
 }
 
