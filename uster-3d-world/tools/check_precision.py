@@ -50,12 +50,12 @@ for s in pq.read_table(f"{SRC}/segment.parquet").to_pylist():
     if G[i][0].distance(c) < .3: D.append(G[i][1] - w[0])
 line(f"street width minus OpenStreetMap tag, median of {len(D)}", f"{np.median(D):+.2f}; middle half {np.percentile(D, 25):+.2f} to {np.percentile(D, 75):+.2f}")
 
-# buildings: 3D walls against the cadastral outlines, storeys against the register
+# buildings: 3D walls that start at the ground and rise above it, against the cadastral outlines (the models also have walls that lie entirely below ground)
 plan = [g for g, p in cover if p["art"] == "Gebäude"]; PT = STRtree([g.exterior if g.geom_type == "Polygon" else g.boundary for g in plan]); M = []; rows = same = n = 0; seen = []
 for i in range(NI):
     for j in range(NJ):
-        h, a = unpack(f"c_{i}_{j}.bin"); w = a["walls"].reshape(-1, 8); L = np.hypot(w[:, 1] - w[:, 3], w[:, 2] - w[:, 4]) / 100; k = (L > 3) & (w[:, 6] < 60) & np.isin(w[:, 0], [q for q, b in enumerate(h["b"]) if b["s"] in (0, 1, 2)]); M.append(np.column_stack([(w[k, 1] + w[k, 3]) / 200, (w[k, 2] + w[k, 4]) / 200])); n += len(h["b"]); seen += [shapely.Polygon(np.array(b["p"][0]).reshape(-1, 2) / 100) for b in h["b"] if b["p"] and len(b["p"][0]) >= 6]
-M = np.concatenate(M); q = shapely.points(M); d = shapely.distance(q, PT.geometries[PT.nearest(q)]); line(f"walls to surveyed outline, 50/75/90 % of {len(M)}", pct(d, (50, 75, 90)), np.median(d) < .5)
+        h, a = unpack(f"c_{i}_{j}.bin"); w = a["walls"].reshape(-1, 8); L = np.hypot(w[:, 1] - w[:, 3], w[:, 2] - w[:, 4]) / 100; k = (L > 3) & (w[:, 6] < 60) & (w[:, 5] > 30) & np.isin(w[:, 0], [q for q, b in enumerate(h["b"]) if b["s"] in (0, 1, 2)]); M.append(np.column_stack([(w[k, 1] + w[k, 3]) / 200, (w[k, 2] + w[k, 4]) / 200])); n += len(h["b"]); seen += [shapely.Polygon(np.array(b["p"][0]).reshape(-1, 2) / 100) for b in h["b"] if b["p"] and len(b["p"][0]) >= 6]
+M = np.concatenate(M); q = shapely.points(M); d = shapely.distance(q, PT.geometries[PT.nearest(q)]); line(f"walls to surveyed outline, 50/90/95 % of {len(M)}", pct(d, (50, 90, 95)), np.percentile(d, 90) < .5)
 S = STRtree([s.buffer(0) for s in seen]); inb = [g for g in plan if g.area > 15 and F.box(5).contains(g)]; miss = [g for g in inb if not any(S.geometries[i].intersection(g).area > .3 * g.area for i in S.query(g))]
 dsm = F.cached(CACHE, "dsm", lambda: swiss.raster(SWISS, "dsm", .5)) - world["origin"]["h"]
 def height(g): x0, z0, x1, z1 = g.bounds; i, j = int((x0 - X0) * 2), int((z0 - Z0) * 2); m = F.paint([g.buffer(-.4)], X0 + i / 2, Z0 + j / 2, int((x1 - x0) * 2) + 2, int((z1 - z0) * 2) + 2, .5) > 0; sl = (slice(j, j + m.shape[0]), slice(i, i + m.shape[1])); d = dsm[sl] - raw[sl]; m = m[:d.shape[0], :d.shape[1]]; return float(np.median(d[m])) if m.any() else 0.

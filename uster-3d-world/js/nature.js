@@ -50,7 +50,8 @@ export class Trees {                                      // near ones as models
     float k=floor(aC.a*255.+.5);vMapUv=vec2((uv.x+k)*.25,uv.y);vT=aC.rgb;vec2 sz=k<.5?vec2(${SIZE[0]}.):k<1.5?vec2(${SIZE[1]}.):vec2(${SIZE[2]}.);
     float r=mod(aT.x*7.3+aT.z*3.1,6.2832),cr=cos(r),sr=sin(r);vec3 q=position*sz.xyx;q=vec3(cr*q.x+sr*q.z,q.y,cr*q.z-sr*q.x);`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(q.x,2.5,q.z));').replace('#include <begin_vertex>', 'vec3 transformed=q*aT.w*step(uAt.z,distance(aT.xz,uAt.xy))+aT.xyz;');
-      s.fragmentShader = 'varying vec3 vT;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vT;').replace('#include <normal_fragment_begin>', flat);
+      s.fragmentShader = 'varying vec3 vT;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vT;').replace('#include <normal_fragment_begin>', flat)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat own=mix(.12,.55,vMapUv.y);reflectedLight.directDiffuse*=own;reflectedLight.directSpecular*=own;reflectedLight.indirectDiffuse*=.75+.3*vMapUv.y;reflectedLight.indirectSpecular*=.7;');      // the models shade themselves, below more than above
     };
     this.far = new THREE.Mesh(g, m); this.far.frustumCulled = false; this.grp.add(this.far, ...this.near.map(p => p.grp));
   }
