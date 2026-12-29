@@ -35,7 +35,7 @@ export class Terrain {
   }
   patch(x0, z0, size, step, sink, lid) {                  // step = how many 2 m cells one drawn cell covers, lid: bits of the underpasses whose openings are closed
     const { nx, nz, c, d, w } = this, n = size / (c * step) + 1, { ix, rim } = this.grid(n), N = n * n + rim.length, pos = new Float32Array(N * 3), nor = new Int8Array(N * 4), I = Math.round((x0 - w.x0) / c), J = Math.round((z0 - w.z0) / c);
-    let lo = 1e9, hi = -1e9; const at = (i, j) => d[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)];
+    let lo = 1e9, hi = -1e9; const at = (i, j) => Math.round(d[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)] * 100) / 100;      // whole centimetres, without the mark for the grass
     for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
       const a = I + i * step, b = J + j * step, y = at(a, b), gx = at(a - 1, b) - at(a + 1, b), gz = at(a, b - 1) - at(a, b + 1), l = Math.hypot(gx, 2 * c, gz); lo = Math.min(lo, y); hi = Math.max(hi, y);
       pos[o * 3] = x0 + i * c * step; pos[o * 3 + 1] = y - sink; pos[o * 3 + 2] = z0 + j * c * step; nor[o * 4] = gx / l * 127; nor[o * 4 + 1] = 2 * c / l * 127; nor[o * 4 + 2] = gz / l * 127;
