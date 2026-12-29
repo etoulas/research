@@ -93,7 +93,7 @@ class Room {
   }
   update(dt) {
     const { cam, q } = this.game, { door: d, grp } = this, [u, v] = this.in(cam.position.x, cam.position.z), away = Math.hypot(Math.max(0, -u, u - this.L), Math.max(0, -v, v - this.D), Math.max(0, Math.abs(cam.position.y - this.floor) - 4)); grp.visible = away < q.view * 1.3; if (!grp.visible) return;
-    this.close = away < FEEL.near; this.front.visible = this.outer.castShadow = away < FEEL.far; this.inner.geometry.setDrawRange(0, this.close ? Infinity : this.lit); if (d.new) { d.new = false; const s = d.f * d.f * (3 - 2 * d.f) * .96; for (const { of, from, to, D, old } of d.parts) { const b = this[of].geometry.attributes.position; for (let i = 0; i < old.length; i += 3) { b.array[from * 3 + i] = old[i] + D[0] * s; b.array[from * 3 + i + 2] = old[i + 2] + D[1] * s; } b.addUpdateRange(from * 3, (to - from) * 3); b.needsUpdate = true; } }
+    this.close = away < FEEL.near; this.front.visible = this.outer.castShadow = away < FEEL.far; this.inner.visible = away < 320; this.inner.geometry.setDrawRange(0, this.close ? Infinity : this.lit); if (d.new) { d.new = false; const s = d.f * d.f * (3 - 2 * d.f) * .96; for (const { of, from, to, D, old } of d.parts) { const b = this[of].geometry.attributes.position; for (let i = 0; i < old.length; i += 3) { b.array[from * 3 + i] = old[i] + D[0] * s; b.array[from * 3 + i + 2] = old[i + 2] + D[1] * s; } b.addUpdateRange(from * 3, (to - from) * 3); b.needsUpdate = true; } }
     this.plan.live?.(this, dt);
   }
 }

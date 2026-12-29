@@ -8,8 +8,8 @@ async function unpack(url) {
   let b = await r.arrayBuffer(); const m = new Uint8Array(b, 0, 2);
   if (m[0] === 31 && m[1] === 139) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();      // some servers unpack it on their own
   const n = new DataView(b).getUint32(0, true);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { i2: Int16Array, i4: Int32Array, u2: Uint16Array };
-  for (const [k, [t, o, len]] of Object.entries(head.sec)) head[k] = new T[t](b, 4 + n + o, len);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { i1: Int8Array, u1: Uint8Array, i2: Int16Array, u2: Uint16Array, i4: Int32Array, f4: Float32Array };
+  for (const [k, [t, o, len]] of Object.entries(head.sec)) head[k] = new T[t](b, 4 + n + o, len); head.sec = null;
   return head;
 }
 
@@ -26,6 +26,9 @@ class Out {                                                  // garden walls as 
     const u = (u0 + u1) / 2, w = (w0 + w1) / 2, L = (t[0] * n[1] - t[1] * n[0] > 0 ? 1 : -1) * (u1 - u0), D = w1 - w0;                      // the sign keeps the matrix from mirroring
     this.m.push(t[0] * L, 0, t[1] * L, 0, 0, v1 - v0, 0, 0, n[0] * D, 0, n[1] * D, 0, o[0] + t[0] * u + n[0] * w, o[1] + (v0 + v1) / 2, o[2] + t[1] * u + n[1] * w, 1); this.k.push(col[0] / 255, col[1] / 255, col[2] / 255);
     if (hard) this.hard.push(o[0] + t[0] * u + n[0] * w, o[1] + (v0 + v1) / 2, o[2] + t[1] * u + n[1] * w, -Math.atan2(t[1], t[0]), (u1 - u0) / 2, (v1 - v0) / 2, D / 2);
+  }
+  bar(a, b, r, h, col, n) {                                    // a rail from a to b, r: half its width, h: height; its ends stay upright on slopes
+    const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2]; this.m.push(x, y, z, 0, 0, h, 0, 0, -z * 2 * r * n, 0, x * 2 * r * n, 0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 1); this.k.push(col[0] / 255, col[1] / 255, col[2] / 255);
   }
   done() { return { pos: Int16Array.from(this.p, Math.round), nor: Int8Array.from(this.n, Math.round), col: Uint8Array.from(this.c) }; }
 }
@@ -52,17 +55,22 @@ function weld(list) {                                        // all triangles as
 }
 
 const within = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
-async function geometry({ url, cx, cz, open }) {             // open: points in buildings whose walls are built by interiors.js
-  const D = await unpack(url), B = D.b; for (const b of B) b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
+function cut(T, C) {                                         // a wall triangle [[u, y] * 3] without the rectangles C [[u0, u1, y]], which reach down without end
+  let L = [T]; for (const [u0, u1, y] of C) { const side = (P, k, v, s) => { const r = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length], p = (a[k] - v) * s, q = (b[k] - v) * s; if (p >= 0) r.push(a); if (p * q < 0) { const t = p / (p - q); r.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return r; };
+    L = L.flatMap(P => { const mid = side(side(P, 0, u0, 1), 0, u1, -1); return [side(P, 0, u0, -1), side(P, 0, u1, 1), side(mid, 1, y, 1)]; }).filter(P => P.length > 2); } return L.flatMap(P => P.slice(2).map((q, i) => [P[0], P[i + 1], q]));
+}
+async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
+  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); for (const b of B) b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
   for (let i = 0, o = 0; i < NW; i++) {
     const [bi, ax, az, ex, ez, H, bot, nt_] = wl.subarray(i * 8, i * 8 + 8), b = B[bi], shop = nt_ >= 10000, nt = nt_ % 10000, a = [ax / 100, az / 100], e = [ex / 100, ez / 100];
     const W = Math.hypot(e[0] - a[0], e[1] - a[1]) || .01, tx = (e[0] - a[0]) / W, tz = (e[1] - a[1]) / W, nx = tz, nz = -tx, g = b.g / 100, h = H / 100, seed = (bi * .61803 + cx * .001 + cz * .0017) % 1, S = seed < 0 ? seed + 1 : seed, fh = b.k / 100; if (b.o && bot < 200) { o += nt * 6; continue; }
+    const C = more?.cut[i]?.map(([u0, u1, y]) => [u0, u1, y - b.g]);                                               // an underpass goes through its foundation
     for (let k = 0; k < nt; k++, o += 6) {
-      const q = D.wt, cr = (q[o + 2] - q[o]) * (q[o + 5] - q[o + 1]) - (q[o + 3] - q[o + 1]) * (q[o + 4] - q[o]);
-      for (const m of cr < 0 ? [0, 2, 4] : [0, 4, 2]) {
-        const u = q[o + m], y0 = q[o + m + 1], y = y0 <= bot + 3 && bot < 200 ? y0 - 300 : y0, c = v * 4;        // walls reach 3 m into the ground, so slopes leave no gap
-        w.pos[c] = Math.round((a[0] + tx * u / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * u / 100 - cz) * SCALE);
+      const q = D.wt, cr = (q[o + 2] - q[o]) * (q[o + 5] - q[o + 1]) - (q[o + 3] - q[o + 1]) * (q[o + 4] - q[o]); let T = [(cr < 0 ? [0, 2, 4] : [0, 4, 2]).map(m => { const y = q[o + m + 1]; return [q[o + m], y <= bot + 3 && bot < 200 ? y - 300 : y]; })];      // walls reach 3 m into the ground, so slopes leave no gap
+      if (C) { T = cut(T[0], C); if (T.length > 1) { const n = (v + (NT - k) * 3 + T.length * 3 + 60) * 4; for (const m of ['pos', 'nor', 'f', 's']) if (w[m].length < n) { const g = new w[m].constructor(n + 400); g.set(w[m]); w[m] = g; } } }
+      for (const [u, y] of T.flat()) {
+        const c = v * 4; w.pos[c] = Math.round((a[0] + tx * u / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * u / 100 - cz) * SCALE);
         w.nor[c] = Math.round(nx * 127); w.nor[c + 2] = Math.round(nz * 127); w.f[c] = u; w.f[c + 1] = y; w.f[c + 2] = Math.min(W * 100, 32767); w.f[c + 3] = H;
         w.s[c] = (b.s === 7 ? 3 : b.s) + (shop ? 8 : 0); w.s[c + 1] = S * 255; w.s[c + 2] = Math.min(255, Math.round(fh * 25)); w.s[c + 3] = b.c; v++;
       }
@@ -95,16 +103,24 @@ async function geometry({ url, cx, cz, open }) {             // open: points in 
   }
   // surveyed garden and retaining walls
   const WALLC = [0x9b968b, 0x8a857a, 0xa8a399, 0x7d7a72].map(rgb);
-  D.gw.forEach((q, i) => {
+  D.gw.flatMap((q, i) => more?.gw[i] ? more.gw[i].map(r => [i, r]) : [[i, q]]).forEach(([i, q]) => {
     const col = WALLC[i % 4], bot = q[0] / 100, R = []; for (let k = 1; k < q.length; k += 3) R.push([q[k] / 100, q[k + 2] / 100, q[k + 1] / 100]);
     let area = 0; for (let k = 0, j = R.length - 1; k < R.length; j = k++) area += R[j][0] * R[k][2] - R[k][0] * R[j][2]; if (area < 0) R.reverse();
     for (let k = 0, j = R.length - 1; k < R.length; j = k++) { const a = R[j], b = R[k]; out.quad([a[0], bot, a[2]], [a[0], a[1], a[2]], [b[0], b[1], b[2]], [b[0], bot, b[2]], col); }
     for (const [a, b, c] of ears(R)) out.tri(R[a], R[c], R[b], col);
   });
-  const d = out.done(), bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos]), hard = Float32Array.from(out.hard);
+  // bridges: concrete edges and underside; railings on them and around the openings of underpasses. People and cars are stopped by a sheet, the bars are only for the eyes
+  const concrete = rgb(0x9f9b92), steel = rgb(0x5f6a70), fence = [], posts = new Set(); for (const q of more?.quads || []) { const p = [0, 3, 6, 9].map(k => [q[k] / 100, q[k + 1] / 100, q[k + 2] / 100]); out.quad(...p, concrete); }
+  for (const [ax, ay, az, bx, by, bz, kind] of more?.rails || []) {
+    const a = [ax / 100, ay / 100, az / 100], b = [bx / 100, by / 100, bz / 100], up = (q, y) => [q[0], q[1] + y, q[2]], L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, foot = kind === 1 ? .13 : 0, k = 1 / L;
+    if (foot) out.bar(up(a, -.02), up(b, -.02), .12, .3, concrete, k); for (const y of [foot + .28, foot + .62, foot + .98]) out.bar(up(a, y), up(b, y), y > foot + .9 ? .03 : .014, y > foot + .9 ? .05 : .03, steel, k); for (const q of [a, b]) if (!posts.has(q.join())) posts.add(q.join()) && out.box(q, [(b[0] - a[0]) * k, (b[2] - a[2]) * k], [-(b[2] - a[2]) * k, (b[0] - a[0]) * k], -.025, .025, -.1, foot + .98, -.025, .025, steel);
+    for (const t of [[a, b, up(b, 1.05 + foot)], [a, up(b, 1.05 + foot), up(a, 1.05 + foot)]]) for (const q of t) fence.push(Math.round((q[0] - cx) * SCALE), Math.round(q[1] * SCALE), Math.round((q[2] - cz) * SCALE), 0);
+  }
+  const d = out.done(), bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = more?.trees ? D.trees.filter((v, i) => !more.trees.includes(i >> 2)) : D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos, fence]), hard = Float32Array.from(out.hard);
   return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, segs: s, solid, hard, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h, o: b.o })), props: D.props }, [w.pos.buffer, w.nor.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, r.nor.buffer, d.pos.buffer, d.nor.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, solid.v.buffer, solid.i.buffer, hard.buffer]];
 }
 
+async function levels({ url }) { const d = await unpack(url); return [d, Object.values(d).filter(v => ArrayBuffer.isView(v)).map(v => v.buffer).filter((b, i, a) => a.indexOf(b) === i)]; }
 async function terrain({ url }) {
   const D = await unpack(url), { nx, nz } = D, s = new Int32Array(nx * nz), h = new Float32Array(nx * nz), d = D.h;
   for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) { s[o] = d[o] + (i ? s[o - 1] : 0) + (j ? s[o - nx] : 0) - (i && j ? s[o - nx - 1] : 0); h[o] = s[o] / 100; }
@@ -124,4 +140,4 @@ async function masks({ urls, size }) {
   for (let i = 0; i < N; i++) { A[i * 4] = a[i * 4]; A[i * 4 + 1] = a[i * 4 + 1]; A[i * 4 + 2] = a[i * 4 + 2]; A[i * 4 + 3] = b[i * 4]; B[i * 2] = b[i * 4 + 1]; B[i * 2 + 1] = b[i * 4 + 2]; }
   const fit = m => m.filter(d => d.length <= m[0].length * (size / n) ** 2), r = [fit(mips(A, n, 4)), fit(mips(B, n, 2))]; return [r, r.flat().map(m => m.buffer)];
 }
-onmessage = async e => { const { id, kind, ...a } = e.data; try { const [r, t] = await { geometry, terrain, masks }[kind](a); postMessage({ id, r }, t); } catch (x) { postMessage({ id, error: String(x.message || x) }); } };
+onmessage = async e => { const { id, kind, ...a } = e.data; try { const [r, t] = await { geometry, terrain, levels, masks }[kind](a); postMessage({ id, r }, t); } catch (x) { postMessage({ id, error: String(x.message || x) }); } };

@@ -42,7 +42,7 @@ export class Props {
   constructor(ter, q, hard) {                            // hard: takes solid parts, see Physics.small
     this.ter = ter; this.hard = hard; this.q = q; this.grp = new THREE.Group(); this.lamps = []; this.parked = []; this.bins = []; this.things = new Map(); this.steps = -1;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }), inst = (geo, k, lite) => {
-      const far = (FAR[k] || 170) * q.things, part = (g, cast) => [{ geo: g, mat, cast }], levels = lite ? [{ to: 45 * q.things, parts: part(geo, true) }, { to: far, parts: part(lite) }] : [{ to: far, parts: part(geo, true) }]; this.things.set(k, new Pool(levels));
+      const far = (FAR[k] || 170) * q.things, part = (g, cast) => [{ geo: g, mat, cast }], cast = q.things > .7 || !['hydrant', 'post', 'bollard'].includes(k), levels = lite ? [{ to: 45 * q.things, parts: part(geo, cast) }, { to: far, parts: part(lite) }] : [{ to: far, parts: part(geo, cast) }]; this.things.set(k, new Pool(levels));
     };
     const slats = []; for (let i = 0; i < 4; i++) slats.push(B(-.18 + i * .12, .45, 0, .1, .04, 1.8, 0x8a5a35)); for (let i = 0; i < 3; i++) slats.push(B(-.3 - i * .03, .6 + i * .13, 0, .035, .1, 1.8, 0x8a5a35));
     for (const s of [-.7, .7]) slats.push(B(0, .22, s, .46, .44, .06, 0x3a3d40), B(-.32, .65, s, .05, .5, .06, 0x3a3d40));
@@ -77,7 +77,7 @@ export class Props {
   add(P, boxes) {                                        // furniture and cars of one map piece
     const { ter } = this, L = k => (P[k] || []).map(o => [o[0] / 100, o[1] / 100, o[2] / 1000]);                                          // x axis points to the street
     for (const k of this.things.keys()) this.place(k, L(k).map(([x, z, a]) => [x, ter.walk(x, z), z, a])); this.boxes.add(boxes.m, boxes.c);
-    this.lamps.push(...L('lamp').map(([x, z, a]) => new THREE.Vector3(x + Math.cos(a), ter.h(x, z) + 5.9, z + Math.sin(a))));
+    this.lamps.push(...L('lamp').map(([x, z, a]) => new THREE.Vector3(x + Math.cos(a), ter.at(x, z) + 5.9, z + Math.sin(a))));
     const M = [], K = []; for (const [k, wd, h, c] of [['hedge', .8, 1.5, 0x2f4420], ['fence', .06, 1.3, 0x77705f]]) { const col = new THREE.Color(c).toArray(); for (const l of P[k] || []) { const p = pairs(l); for (let i = 0; i + 1 < p.length; i++) {
       const [a, b] = [p[i], p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 3), turn = -Math.atan2(b[1] - a[1], b[0] - a[0]); if (len < .2) continue;
       for (let q = 0; q < n; q++) { const t = (q + .5) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, m = []; stand({ set: v => m.push(...v) }, 0, x, ter.h(x, z) + h / 2 - .1, z, turn, len / n + .05, h, wd); M.push(...m); K.push(...col); this.hard(0, x, ter.h(x, z) + h / 2 - .1, z, turn, len / n / 2 + .03, h / 2, wd / 2); }

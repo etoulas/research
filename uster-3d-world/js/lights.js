@@ -30,9 +30,9 @@ export class Lights {
   later() { this.todo = this.first(); this.half = !this.grp.visible; }
   update(dt) {
     if (this.todo?.length) { if (this.half === this.grp.visible) this.todo = null; else this.draw(this.todo.splice(0, 4), this.half); }
-    const { p, props } = this.game, n = U.night.value; this.grp.visible = n > .04; if (!this.grp.visible) return;
-    if ((this.t -= dt) < 0) { this.t = .5; const near = props.lamps.map(l => [l.distanceToSquared(p.pos), l]).sort((a, b) => a[0] - b[0]); this.lamps.forEach((l, i) => near[i] && l.position.copy(near[i][1])); }
-    for (const l of this.lamps) l.intensity = n * 26; const { car, heli } = p, { beam } = this; beam.intensity = car ? n * 120 : 0; car?.o.updateMatrixWorld();
+    const { p, props, ter } = this.game, n = U.night.value; this.grp.visible = n > .04; if (!this.grp.visible) return;
+    if ((this.t -= dt) < 0) { this.t = .5; const near = (ter.levels.hall(p.pos.x, p.pos.y, p.pos.z) ? ter.pass.lamps : props.lamps).map(l => [l.distanceToSquared(p.pos), l]).sort((a, b) => a[0] - b[0]); this.lamps.forEach((l, i) => near[i] && l.position.copy(near[i][1]) && (l.k = near[i][1].k || 1)); }
+    for (const l of this.lamps) l.intensity = n * 26 * (l.k || 1); const { car, heli } = p, { beam } = this; beam.intensity = car ? n * 120 : 0; car?.o.updateMatrixWorld();
     if (heli) {                                              // shines where you look, but never above the horizon; about as bright on the ground from any height
       const y = Math.sin(Math.min(p.pitch, -.3)), c = Math.sqrt(1 - y * y), d = Math.min(260, Math.max(12, (heli.y - this.game.ter.h(heli.x, heli.z)) / -y)); beam.position.set(1.6, .7, 0).applyQuaternion(heli.o.quaternion).add(heli.o.position); beam.target.position.copy(beam.position).add(V.set(-Math.sin(p.yaw) * c, y, -Math.cos(p.yaw) * c)); beam.intensity = n * heli.spin * 7 * d ** 1.2;
     } beam.distance = heli ? 420 : 60; beam.angle = heli ? .3 : .55;

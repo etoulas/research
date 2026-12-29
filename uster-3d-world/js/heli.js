@@ -76,7 +76,7 @@ export class Helis {
     const B = o.body, c = B.worldCom(), y = this.floor(c.x, c.z, c.y + .5, B); Q.setFromAxisAngle(Y, -o.a); B.setRotation(Q, true); B.setTranslation({ x: c.x, y: y + .3, z: c.z }, true); B.setLinvel({ x: 0, y: 0, z: 0 }, true); B.setAngvel({ x: 0, y: 0, z: 0 }, true); o.old = null; o.down = 0;
   }
   get places() { return this.list.filter(o => !o.pilot).map(o => o.ready ? [o.x, o.z] : o.at ? [o.at[0], o.at[2]] : [o.pad.x, o.pad.z]); }      // for the maps
-  high(o) { return o.y - this.game.ter.h(o.x, o.z); }          // above the ground
+  high(o) { return o.y - this.game.ter.at(o.x, o.z, o.y); }          // above the ground
   get low() { return this.list.filter(o => o.ready && this.high(o) < 4); }      // in the way of cars and people
   pick() { const { p } = this.game; return this.list.filter(o => o.ready && !o.auto && Math.abs(o.y - p.pos.y) < 2.5).map(o => [Math.hypot(o.x - p.pos.x, o.z - p.pos.z), o]).sort((a, b) => a[0] - b[0]).find(([d]) => d < 4)?.[1]; }
 
@@ -125,7 +125,7 @@ export class Helis {
   }
   spot(o) {
     const { phys, game: { ter, limits: l, props, trains } } = this, { x: X, y: H, z: Z } = o, free = (x, z, ground) => {
-      if (x < l.x0 + 26 || x > l.x1 - 26 || z < l.z0 + 26 || z > l.z1 - 26 || o.no.some(q => Math.hypot(q.x - x, q.z - z) < 5)) return false; const y = this.floor(x, z, H + 1, o.body); if (y > H + .2 || (ground && y > ter.h(x, z) + .4)) return false;
+      if (x < l.x0 + 26 || x > l.x1 - 26 || z < l.z0 + 26 || z > l.z1 - 26 || o.no.some(q => Math.hypot(q.x - x, q.z - z) < 5)) return false; const y = this.floor(x, z, H + 1, o.body); if (y > H + .2 || (ground && y > ter.at(x, z, y) + .4)) return false;
       for (const [r, dy, up] of [[1.8, .3, .3], [ROTOR - .5, 1.2, .8], [TAIL + .4, 1.2, 1]]) for (let a = 0; a < 6.2; a += .785) { const e = this.floor(x + Math.cos(a) * r, z + Math.sin(a) * r, H + 1, o.body) - y; if (e > up || (e < -dy && r < 3)) return false; }
       if (phys.tall(x, z, TAIL + .4, y + .25) || props.parked.some(c => Math.abs(c.x - x) < 7 && Math.abs(c.z - z) < 7) || this.list.some(q => q !== o && Math.hypot(q.x - x, q.z - z) < 14) || trains.near(x, z, 6)) return false;
       return Math.hypot(x - X, z - Z) < 1 || phys.free(this.ball, { x: X, y: H + 1.6, z: Z }, { x, y: H + 1.6, z }, seek('ground', 'fixed'), o.body) === 1;
@@ -133,7 +133,7 @@ export class Helis {
   }
   after() {                                                  // where is it now, and has something hit it
     const { cars, sound, ter } = this.game; for (const o of this.list) {
-      if (!o.ready || o.still) continue; const B = o.body, t = B.translation(), l = B.linvel(), old = o.old; o.m.next(t, B.rotation()); o.x = t.x; o.y = t.y; o.z = t.z; o.q.copy(o.m.q1); o.a = heading(o.q); o.v.set(l.x, l.y, l.z); if (t.y < ter.h(t.x, t.z) - 2.2) { this.right(o); continue; } if (!old) continue;
+      if (!o.ready || o.still) continue; const B = o.body, t = B.translation(), l = B.linvel(), old = o.old; o.m.next(t, B.rotation()); o.x = t.x; o.y = t.y; o.z = t.z; o.q.copy(o.m.q1); o.a = heading(o.q); o.v.set(l.x, l.y, l.z); if (t.y < ter.at(t.x, t.z, t.y) - 2.2) { this.right(o); continue; } if (!old) continue;
       const dx = l.x - old.x, dz = l.z - old.z, side = Math.hypot(dx, dz), hit = Math.hypot(side, l.y - old.y), k = this.loud(o); if (hit < FEEL.hit) continue; if (side < 2 && hit < 6) { sound.thud(hit / 6 * k); continue; }
       sound.crash(Math.min(1, hit / 14) * k); cars.spark(o.x, o.y + 1.8, o.z, Math.min(28, Math.round(hit * 3)), old.x, old.z); o.stun = FEEL.stun; if (side > 1) { o.flee = .9; o.away.set(dx / side, 0, dz / side).multiplyScalar(FEEL.away); }
     }

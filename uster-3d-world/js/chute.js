@@ -35,7 +35,7 @@ export class Chute {
   jump() {                                                   // Space: open; beside a wall let go of it and climb
     const { game } = this, { p, walk } = game; if (!this.used) { this.pull(); return; } if (this.open === 1 && walk.wall(-Math.sin(p.yaw), -Math.cos(p.yaw)).some(Boolean)) { const { x, y, z } = walk.c; game.use(walk, x, z, y - FEET); p.ground = false; walk.since = 1; }
   }
-  below() { const { c } = this.game.walk, r = this.game.phys.ray(c.x, c.y, c.z, 0, -1, 0, 900, SOLID); return r ? r.t - FEET : c.y - FEET - this.game.ter.h(c.x, c.z); }
+  below() { const { c } = this.game.walk, r = this.game.phys.ray(c.x, c.y, c.z, 0, -1, 0, 900, SOLID); return r ? r.t - FEET : c.y - FEET - this.game.ter.at(c.x, c.z, c.y - FEET); }
   get closing() {                                             // something in the way within the next 3 s, for example a hillside or a high-rise
     const { v } = this, { c } = this.game.walk, l = v.length(); return l > 8 && !!this.game.phys.ray(c.x, c.y, c.z, v.x / l, v.y / l, v.z / l, l * 3, SOLID);
   }
@@ -47,7 +47,7 @@ export class Chute {
     } else { const S = Math.sin(p.yaw), C = Math.cos(p.yaw); x = (-S * fwd + C * side) * FEEL.drift; z = (-C * fwd - S * side) * FEEL.drift; y = -FEEL.fall; }
     const pull = o > .3 ? 1.6 : .5; v.x += (x - v.x) * Math.min(1, h * pull); v.z += (z - v.z) * Math.min(1, h * pull); if (this.used) v.y += clamp((y - v.y) * 3, -9.81, FEEL.brake * o) * h; else v.y -= 9.81 * (1 - (v.y / FEEL.fall) ** 2 * Math.sign(-v.y)) * h;
     walk.k.disableSnapToGround(); const m = walk.move(v.x * h, v.y * h, v.z * h), fast = -v.y; if (Math.hypot(m.x, m.z) < Math.hypot(v.x, v.z) * h * .7) { v.x = m.x / h; v.z = m.z / h; }      // slides along walls
-    const low = c.y - FEET < ter.h(c.x, c.z); if (low) c.y = ter.h(c.x, c.z) + FEET + .02; this.q.setFromEuler(E.set(-this.bank * FEEL.bank * o, -this.a, -(o > .3 ? clamp(fwd, -1, 1) * .12 : 1.25 * (1 - o)), 'YXZ')); this.m.next(c, this.q); p.v = Math.hypot(v.x, v.y, v.z);
+    const g = ter.at(c.x, c.z, c.y - FEET), low = c.y - FEET < g; if (low) c.y = g + FEET + .02; this.q.setFromEuler(E.set(-this.bank * FEEL.bank * o, -this.a, -(o > .3 ? clamp(fwd, -1, 1) * .12 : 1.25 * (1 - o)), 'YXZ')); this.m.next(c, this.q); p.v = Math.hypot(v.x, v.y, v.z);
     if (v.y < 1 && (low || (m.y > v.y * h * .5 && walk.floor()))) { const { x, y, z } = c, k = clamp(fast / 14, .1, 1); game.use(walk, x, z, y - FEET); walk.dip = .12 + .33 * k; walk.vel.set(v.x, 0, v.z).multiplyScalar(.5); sound.thud(k); }
   }
   show(dt) {                                                 // a landed canopy sinks down behind you

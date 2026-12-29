@@ -24,11 +24,17 @@ export class Physics {
   static async load() { const R = await import('rapier'); await R.init(); return R; }
   constructor(R, w, ter, limits) {
     this.R = R; this.ter = ter; const W = this.world = new R.World({ x: 0, y: -9.81, z: 0 }), C = R.ColliderDesc; W.timestep = STEP; this.left = 0; this.a = 1; this.ms = 0; this.cells = new Map(); this.at = null; this.r = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
-    const N = w.chunk / ter.c, { d, nx, nz } = ter;            // one grid of heights per map piece, the same triangles as Terrain.h
+    const { d, nx, nz } = ter, { blocks, d: D } = ter.levels, K = 4, NB = w.ni * K, grid = (I, J, S) => {      // one grid of heights per map piece, the same triangles as Terrain.h. Pieces with openings are split into K x K blocks, because a grid cannot have holes
+      const N = S / ter.c, a = new Float32Array((N + 1) ** 2); for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) a[i * (N + 1) + j] = d[Math.min(J * N + j, nz - 1) * nx + Math.min(I * N + i, nx - 1)]; this.fix(C.heightfield(N, N, a, { x: S, y: 1, z: S }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(w.x0 + (I + .5) * S, 0, w.z0 + (J + .5) * S), 'ground');
+    }, trimesh = (v, i, is) => this.fix(C.trimesh(v, i, is === 'ground' ? R.TriMeshFlags.FIX_INTERNAL_EDGES : 0), is);
     for (let cj = 0; cj < w.nj; cj++) for (let ci = 0; ci < w.ni; ci++) {
-      const a = new Float32Array((N + 1) ** 2); for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) a[i * (N + 1) + j] = d[Math.min(cj * N + j, nz - 1) * nx + Math.min(ci * N + i, nx - 1)];
-      this.fix(C.heightfield(N, N, a, { x: w.chunk, y: 1, z: w.chunk }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(w.x0 + (ci + .5) * w.chunk, 0, w.z0 + (cj + .5) * w.chunk), 'ground');
+      const own = Array.from({ length: K * K }, (_, k) => [ci * K + k % K, cj * K + (k / K | 0)]); if (!own.some(([i, j]) => blocks.get(j * NB + i)?.holes.size)) { grid(ci, cj, w.chunk); continue; }
+      for (const [i, j] of own) { const b = blocks.get(j * NB + i); if (!b?.holes.size) { grid(i, j, w.chunk / K); continue; }
+        const N = w.chunk / K / ter.c, x0 = w.x0 + i * w.chunk / K, z0 = w.z0 + j * w.chunk / K, v = [], ix = []; for (let r = 0; r <= N; r++) for (let q = 0; q <= N; q++) v.push(x0 + q * ter.c, d[Math.min(j * N + r, nz - 1) * nx + Math.min(i * N + q, nx - 1)], z0 + r * ter.c);
+        for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) if (!b.holes.has((q >> 1) + (r >> 1) * 32)) { const a = r * (N + 1) + q; ix.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } const o = v.length / 3; for (let k = b.v * 3; k < (b.v + b.nv) * 3; k++) v.push(D.gv[k]); for (let k = b.i; k < b.i + b.ni; k++) ix.push(o + D.gi[k]); trimesh(Float32Array.from(v), Uint32Array.from(ix), 'ground');
+      }
     }
+    trimesh(D.sfv, Uint32Array.from(D.sfi), 'ground'); trimesh(D.swv, Uint32Array.from(D.swi), 'fixed'); trimesh(D.sdv, Uint32Array.from(D.sdi), 'ground');      // floors and walls of underpasses, bridges
     const { x0, x1, z0, z1 } = limits, X = (x0 + x1) / 2, Z = (z0 + z1) / 2, L = Math.max(x1 - x0, z1 - z0); for (const [x, z, a, b] of [[x0 - 5, Z, 5, L], [x1 + 5, Z, 5, L], [X, z0 - 5, L, 5], [X, z1 + 5, L, 5]]) this.fix(C.cuboid(a, 900, b).setTranslation(x, 0, z), 'edge');      // end of the map
   }
   fix(desc, is = 'fixed') { return this.world.createCollider(desc.setCollisionGroups(IS[is]).setFriction(.8)); }
