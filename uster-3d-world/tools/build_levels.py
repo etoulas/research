@@ -179,13 +179,13 @@ for P in places:
             for t, l in own:
                 if not es or t - es[-1][0] > .12: es.append((t, l))
             up = np.array(es[-1][1].centroid.coords[0]); w = up - np.array(es[-4][1].centroid.coords[0]); w /= np.hypot(*w); out_ = up + w * 1.1
-            p.top = d["top"] if d.get("top") is not None else surface(*out_, P.H); p.floor = d["floor"]; n = len(es); p.rise = (p.top - p.floor) / n; p.steps = es
+            p.top = d["top"] if d.get("top") is not None else surface(*out_, P.H); p.floor = d["floor"]; n = len(es); p.rise = (p.top - p.floor) / n; p.steps = es; k0, y0 = d.get("rest", (0, p.floor)); p.up = lambda k, p=p, n=n, k0=k0, y0=y0: p.floor + k * (y0 - p.floor) / k0 if k < k0 else y0 + (k - k0) * (p.top - y0) / (n - k0)      # height after k steps; rest: measured height of the landing after so many steps
             mids = [np.array(l.centroid.coords[0]) for _, l in es]; first = mids[0] - (mids[1] - mids[0]) / 2; last = mids[-1] + (mids[-1] - mids[-2]) / 2
-            p.path = [[(*first, p.floor), *[(*m, p.floor + (k + .5) * p.rise) for k, m in enumerate(mids)], (*last, p.top)]]
+            p.path = [[(*first, p.floor), *[(*m, p.up(k + .5)) for k, m in enumerate(mids)], (*last, p.top)]]
             p.net = []
             for t, l in es:                                    # each edge a little longer, so that it surely cuts the outline
                 a, b = np.array(l.coords[0]), np.array(l.coords[1]); u = (b - a) / l.length * .5; p.net.append(LineString([a - u, b + u]).intersection(p.poly.buffer(.002)))
-            p.level = lambda x, z, p=p, foot=foot: p.floor + p.rise * sum(1 for t, _ in p.steps if t < math.hypot(x - foot[0], z - foot[1]))
+            p.level = lambda x, z, p=p, foot=foot: p.up(sum(1 for t, _ in p.steps if t < math.hypot(x - foot[0], z - foot[1])))
         else:
             p.path = [[(x, z, surface(x, z, P.H) if y is None else y) for x, z, y in L] for L in d["floor"]]; p.net = [l.intersection(p.poly.buffer(.01)) for l in web(P.all, P.d["step"], P.d["angle"])]
     P.faces = [(f, p) for f in faces([p.poly.boundary for p in P.parts] + [l for p in P.parts for l in p.net]) for p in [next((p for p in P.parts if p.poly.buffer(1e-3).contains(f.representative_point())), None)] if p and f.area > 2e-4]
@@ -393,21 +393,41 @@ def deck(g, L, name, thick, keep=None, y=None):
                 dx, dz = b[0] - a[0], b[1] - a[1]; l2 = dx * dx + dz * dz; t = min(1, max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)); d = math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)
                 if d < best[0] - 1e-9: best = (d, a[2] + (b[2] - a[2]) * t)
         return best[1]
-    y = y or flat
+    base = y or flat; land = []                               # where the edge of the deck meets the ground it takes exactly its height, fading out over 3 m
+    for s in np.arange(0, g.exterior.length, .2):
+        q = g.exterior.interpolate(s); c = ground(q.x, q.y) + .012 - base(q.x, q.y)
+        if abs(c) < .22: land.append((q.x, q.y, c))
+    tree = cKDTree(np.array(land)[:, :2]) if land else None
+    def plain(x, z):
+        if not land: return base(x, z)
+        d, k = tree.query((x, z)); k = land[k][2]; d = max(0, 1 - d / 3); c = ground(x, z) + .012 - base(x, z)
+        if d > .9 and abs(c) < .22 and g.exterior.distance(Point(x, z)) < .005: return base(x, z) + c
+        return base(x, z) + k * d * d * (3 - 2 * d)
+    over = lambda x, z: ground(x, z) + .012 - plain(x, z)
+    def high(x, z): return plain(x, z) + min(max(over(x, z), 0), .25)      # where the ground would poke through a little, the deck follows it
+    def up(x, z, d=.75): m = np.array([plain(x - d, z) - plain(x + d, z), 2 * d, plain(x, z - d) - plain(x, z + d)]); return m / np.linalg.norm(m)      # one smooth surface for the light, otherwise the low sun shows single triangles
     net = [g.boundary]
     for P in L:
         l = LineString([p[:2] for p in P])
         for s in np.arange(0, l.length, 3): p, q = l.interpolate(s), l.interpolate(s + .01); u = np.array([q.x - p.x, q.y - p.y]); u /= np.linalg.norm(u) or 1; net.append(LineString([(p.x - u[1] * 30, p.y + u[0] * 30), (p.x + u[1] * 30, p.y - u[0] * 30)]).intersection(g))
-        if y is not flat: net += [l.parallel_offset(o, side).intersection(g) for o in np.arange(0, 20, 2) for side in ("left", "right")]
-    fs = [f for f in faces(net) if g.buffer(.001).contains(f.representative_point())]; c = g.representative_point(); B = decks[block(c.x, c.y)]; X = extra[key(c.x, c.y)]
+        if y: net += [l.parallel_offset(o, side).intersection(g) for o in np.arange(0, 20, 2) for side in ("left", "right")]
+    bump = {(int((x - X0) // 2), int((z - Z0) // 2)) for x in np.arange(g.bounds[0], g.bounds[2], .25) for z in np.arange(g.bounds[1], g.bounds[3], .25) if over(x, z) > 0 and g.contains(Point(x, z))}; net0 = list(net); bump |= {(int((x - X0) // 2), int((z - Z0) // 2)) for x, z, _ in land}
+    for i, j in bump: a, b = X0 + i * 2, Z0 + j * 2; net += [l.intersection(g) for l in (LineString([(a, b), (a + 2, b), (a + 2, b + 2), (a, b + 2), (a, b)]), LineString([(a + 2, b), (a, b + 2)]))]      # the same triangles as the ground
+    y = high; fs, below = [[f for f in faces(n) if g.buffer(.001).contains(f.representative_point())] for n in (net, net0)]; c = g.representative_point(); B = decks[block(c.x, c.y)]; X = extra[key(c.x, c.y)]
     for f in fs:
         for t in pieces(f):
-            t3 = [(x, y(x, z), z) for x, z in t]; m = tri_normal(t3); m = m / np.linalg.norm(m); B.add(t3, [m] * 3); lo = [(a, b - thick, c_) for a, b, c_ in t3]; DS.tri(*t3, (0, 1, 0)); DS.tri(*lo, (0, -1, 0)); nn = np.cross(np.subtract(lo[1], lo[0]), np.subtract(lo[2], lo[0])); lo = lo if nn[1] < 0 else [lo[0], lo[2], lo[1]]; X["quads"].append([cm(v) for q in (*lo, lo[2]) for v in q])
+            t3 = [(x, y(x, z), z) for x, z in t]; B.add(t3, [up(x, z) for x, z in t]); DS.tri(*t3, (0, 1, 0))
+    for f in below:
+        for t in pieces(f):
+            lo = [(x, plain(x, z) - thick, z) for x, z in t]; DS.tri(*lo, (0, -1, 0)); nn = np.cross(np.subtract(lo[1], lo[0]), np.subtract(lo[2], lo[0])); lo = lo if nn[1] < 0 else [lo[0], lo[2], lo[1]]; X["quads"].append([cm(v) for q in (*lo, lo[2]) for v in q])
     rs = []
     for (a, b), who in edges(fs).items():
         if len(who) != 1: continue
-        n = wall_dir(a, b, fs[who[0]]); ya, yb = y(*a), y(*b); q = [(a[0], ya - thick, a[1]), (b[0], yb - thick, b[1]), (b[0], yb, b[1]), (a[0], ya, a[1])]; nn = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])); q = q if nn[0] * n[0] + nn[2] * n[1] < 0 else [q[1], q[0], q[3], q[2]]; X["quads"].append([cm(v) for p in q for v in p]); DS.quad(*q, (-n[0], 0, -n[1]))
-        m = Point(np.add(a, b) / 2); near = min((LineString([s[:2], e[:2]]) for P in L for s, e in zip(P, P[1:])), key=lambda l: l.distance(m)); u, w = np.subtract(near.coords[1], near.coords[0]) / near.length, np.subtract(b, a) / math.dist(a, b)
+        n = wall_dir(a, b, fs[who[0]]); ya, yb = y(*a), y(*b); q = [(a[0], ya - thick, a[1]), (b[0], yb - thick, b[1]), (b[0], yb, b[1]), (a[0], ya, a[1])]; nn = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])); q = q if nn[0] * n[0] + nn[2] * n[1] < 0 else [q[1], q[0], q[3], q[2]]; DS.quad(*q, (-n[0], 0, -n[1]))
+        if max(ya - ground(*a), yb - ground(*b)) > .03: X["quads"].append([cm(v) for p in q for v in p])      # none where the deck meets the ground: at dusk it would shine as a bright line
+    for (a, b), who in edges(below).items():
+        if len(who) != 1: continue
+        n = wall_dir(a, b, below[who[0]]); ya, yb = y(*a), y(*b); m = Point(np.add(a, b) / 2); near = min((LineString([s[:2], e[:2]]) for P in L for s, e in zip(P, P[1:])), key=lambda l: l.distance(m)); u, w = np.subtract(near.coords[1], near.coords[0]) / near.length, np.subtract(b, a) / math.dist(a, b)
         if abs(u @ w) > .8 and (keep is None or keep(m)): rs.append((a, b, ya, yb, n))
     while rs:                                                 # railings, without lone short pieces
         l = [rs.pop()]; grown = True
