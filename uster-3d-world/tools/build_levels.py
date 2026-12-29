@@ -50,7 +50,7 @@ class Mesh:                                                   # triangles with e
         m = m / l; mid = (a + b + c) / 3
         for k, q in enumerate(P):
             t = uv[k] if uv else (0, 0); id_ = (*[round(float(v), 3) for v in q], *[round(float(v), 1) for v in m], *col, pat, round(float(t[0]), 2), round(float(t[1]), 2)); i = s.v.get(id_)
-            if i is None: i = s.v[id_] = len(s.p); s.p.append(q); s.n.append(m); s.c.append((*col, pat)); s.uv.append(t); s.mid.append(mid)
+            if i is None: i = s.v[id_] = len(s.p); s.p.append((id_[0], float(q[1]), id_[2])); s.n.append(m); s.c.append((*col, pat)); s.uv.append(t); s.mid.append(mid)
             s.i.append(i)
         if s.fine: s.small.append(len(s.i) // 3 - 1)
     def quad(s, a, b, c, d, n, col, pat=0, uv=None): s.tri([a, b, c], n, col, pat, uv and [uv[0], uv[1], uv[2]]); s.tri([a, c, d], n, col, pat, uv and [uv[0], uv[2], uv[3]])
@@ -192,8 +192,14 @@ for P in places:
 
 TILE = dict(blue=(118, 158, 186), green=(126, 168, 138), yellow=(206, 182, 112), red=(176, 104, 88), none=(150, 147, 140)); STONE = (146, 143, 136); STEP = (158, 155, 148); SLAB = (124, 121, 115); ROAD = (72, 73, 76); CEIL = (170, 168, 162)      # pat: 0 plain, 1 concrete, 2 tiles, 3 floor slabs, 4 asphalt, 5 picture, 6 lamp, 7 lamp that flickers
 grey = lambda c, k: tuple(int(max(0, min(255, v * k))) for v in c)
+def fill(P, a, b, lo, hi, n):                                 # closes a gap between two heights at an edge, only to look at; without this the sky shines through
+    if max(hi[0] - lo[0], hi[1] - lo[1]) < .004: return 0
+    M = P.mesh; hi = [max(v, w) for v, w in zip(hi, lo)]; L = math.dist(a, b); first = len(M.i); M.quad((a[0], lo[0], a[1]), (b[0], lo[1], b[1]), (b[0], hi[1], b[1]), (a[0], hi[0], a[1]), (n[0], 0, n[1]), STEP, 1, [(0, 0), (L, 0), (L, hi[1] - lo[1]), (0, hi[0] - lo[0])])
+    for i in M.i[first:]:
+        if M.p[i][1] == (lo[0] if (M.p[i][0], M.p[i][2]) == (a[0], a[1]) else lo[1]): M.move[i] = -.015
+    return 1
 for P in places:
-    M, S, B = P.mesh, P.floor, P.wall = Mesh(), Solid(), Solid(); P.rims = []; col = TILE[P.d["tile"]]; fs = [f for f, _ in P.faces]; UP = (0, 1, 0); DOWN = (0, -1, 0); P.mouths = []
+    P.outline = []; M, S, B = P.mesh, P.floor, P.wall = Mesh(), Solid(), Solid(); P.rims = []; col = TILE[P.d["tile"]]; fs = [f for f, _ in P.faces]; UP = (0, 1, 0); DOWN = (0, -1, 0); P.mouths = []
     for f, p in P.faces:
         c = f.representative_point(); flat = p.level(c.x, c.y) if p.kind == "stairs" else None; look = p.d.get("look"); C, pat = (ROAD, 4) if look == "road" else (STEP, 1) if p.kind == "stairs" else (SLAB, 3)
         for t in pieces(f):
@@ -233,15 +239,16 @@ for P in places:
         f, p = P.faces[who[0]]; n = wall_dir(a, b, f); hf = p.level(*f.representative_point().coords[0]) if p.kind == "stairs" else None; fa, fb = (hf, hf) if hf is not None else (p.y(*a), p.y(*b)); out_ = m - n * .12; low = next((q for q in P.low if q["poly"].buffer(.02).contains(Point(out_))), None)
         if not p.open:
             if low:                                            # the mouth of a passage: a wall above it, facing out
-                tops = [max(P.H(*e), p.roof(*e) + .05) for e in (a, b)]; side(a, b, -n, (p.roof(*a), p.roof(*b)), tops, STONE); P.rims.append((a, b, tops, -n, "mouth")); P.mouths.append((a, b, p)); continue
+                tops = [max(P.H(*e), p.roof(*e) + .05) for e in (a, b)]; side(a, b, -n, (p.roof(*a), p.roof(*b)), tops, STONE); P.rims.append((a, b, tops, -n, "mouth")); P.mouths.append((a, b, p)); P.outline.append((LineString([a, b]), n, (fa, fb), (fa, fb), True)); continue
             end = "closed" in p.d and min(fa, fb) > p.top - .02
             side(a, b, n, (fa, fb), (p.roof(*a), p.roof(*b)), STONE, tile=tiles and not p.d.get("look") and not end, seal=.015)
             if end: P.door = (a, b, n, p.top)
             if hf is not None: B.quad(*[(e[0], y, e[1]) for e, y in ((a, p.y(*a) - .3), (b, p.y(*b) - .3), (b, p.roof(*b)), (a, p.roof(*a)))], (n[0], 0, n[1]))
             continue
-        tops = [low["y"](*e) if low else surface(*(np.array(e) - n * .12), P.H) for e in (a, b)]; ramp = (p.y(*a), p.y(*b))
+        tops = [low["y"](*e) if low else surface(*(np.array(e) - n * .12), P.H) for e in (a, b)]; ramp = (p.y(*a), p.y(*b)); solid = max(tops[0] - ramp[0], tops[1] - ramp[1]) >= JOIN and (min(tops[0] - ramp[0], tops[1] - ramp[1]) > -.02 or not low)
+        P.outline.append((LineString([a, b]), n, (fa, fb), (max(fa, tops[0]), max(fb, tops[1])) if solid else (fa, fb), False))
         if max(tops[0] - ramp[0], tops[1] - ramp[1]) < JOIN: continue
-        if min(tops[0] - ramp[0], tops[1] - ramp[1]) > -.02 or not low: side(a, b, n, (fa, fb), tops, STONE)
+        if solid: side(a, b, n, (fa, fb), tops, STONE)
         if not low and max(tops[0] - ramp[0], tops[1] - ramp[1]) > .25: P.rims.append((a, b, tops, -n, "side"))
     print(f"{P.name}: {len(fs)} faces, {len(M.i) // 3} triangles, {len(M.p)} corners;", "; ".join(f"stairs {len(p.steps)} steps of {p.rise * 100:.1f} cm to {p.top:.2f}" for p in P.parts if p.kind == "stairs"))
 
@@ -292,6 +299,11 @@ for P in places:
             if p is not None and abs(p.y(*q) - p.lift - y) < .4: y = p.y(*q) - p.lift
             Y[k, q] = y
         if kinds - set(lows): y = P.H(*q); Y["top", q] = Y[lows[0], q] if lows and abs(Y[lows[0], q] - y) < .3 else y
+    def seam(x, z):                                           # where the pieces meet the normal ground: exactly its height, between two corners as well
+        i, j = (x - X0) / 2, (z - Z0) / 2; a, b = int(math.floor(i + 1e-6)), int(math.floor(j + 1e-6)); u, v = i - a, j - b
+        return float(GRID[b, a]) if u < 1e-4 and v < 1e-4 else float(GRID[b, a] * (1 - v) + GRID[b + 1, a] * v) if u < 1e-4 else float(GRID[b, a] * (1 - u) + GRID[b, a + 1] * u) if v < 1e-4 else None
+    for (c, q) in list(Y):
+        if R.boundary.distance(Point(q)) < 1e-4 and seam(*q) is not None: Y[c, q] = seam(*q)
     N = collections.defaultdict(lambda: np.zeros(3)); out = []
     for f, k in zip(fs, ks):
         if k == "under": continue
@@ -311,13 +323,25 @@ for P in places:
         m = np.add(a, b) / 2
         if P.all.distance(Point(m)) < .01: continue
         lo, hi = [Y[k, e] for e in (a, b)], [Y["top", e] for e in (a, b)]
-        if max(hi[0] - lo[0], hi[1] - lo[1]) < JOIN: continue
-        n = wall_dir(a, b, f); own = [i for i in gtree.query(Point(m).buffer(.3)) if gwalls[i].distance(Point(m)) < .12]
+        n = wall_dir(a, b, f)
+        if max(hi[0] - lo[0], hi[1] - lo[1]) < JOIN: fill(P, a, b, lo, hi, n); fill(P, a, b, hi, lo, -n); continue
+        own = [i for i in gtree.query(Point(m).buffer(.3)) if gwalls[i].distance(Point(m)) < .12]
         crest = lambda e: max((gtops[i][np.argsort(np.hypot(*(gtops[i][:, :2] - e).T))[:2], 2].min() for i in own if gwalls[i].distance(Point(e)) < .12), default=-99)      # height of the garden wall in front of it
         P.mesh.quad((a[0], lo[0] - .1, a[1]), (b[0], lo[1] - .1, b[1]), (b[0], hi[1], b[1]), (a[0], hi[0], a[1]), (n[0], 0, n[1]), STONE, 1, [(0, 0), (1, 0), (1, 1), (0, 1)]) if not own or any(crest(e) < h + .03 for e, h in zip((a, b), hi)) else None
         P.wall.quad((a[0], lo[0] - .1, a[1]), (b[0], lo[1] - .1, b[1]), (b[0], hi[1], b[1]), (a[0], hi[0], a[1]), (n[0], 0, n[1]))
         if max(hi[0] - lo[0], hi[1] - lo[1]) > .8: P.rims.append((a, b, hi, -n, "wall" if own else "side"))
 
+    # small faces wherever the ground beside an opening is higher or lower than the edge of the opening
+    tree = shapely.STRtree([o[0] for o in P.outline]); closed = 0
+    for (a, b), who in edges(fs).items():
+        if len(who) < 2: continue
+        k, l = ks[who[0]], ks[who[1]]
+        if k in ("pit", "under"): k, l = l, k
+        if k in ("pit", "under") or l not in ("pit", "under"): continue
+        m = Point(np.add(a, b) / 2); o = next((P.outline[q] for q in tree.query(m.buffer(.01)) if P.outline[q][0].distance(m) < .006), None)
+        if o is None or o[4] and k == "top": continue
+        line, n, floor, wall, _ = o; t = [line.project(Point(e)) / line.length for e in (a, b)]; mix = lambda v: [v[0] + (v[1] - v[0]) * q for q in t]; g = [Y[k, e] for e in (a, b)]; closed += fill(P, a, b, mix(wall), g, n) + fill(P, a, b, g, mix(floor), -n)
+    print(f"{P.name}: {closed} small faces beside the openings")
 # ---------------------------------------------------------------- 5. garden walls, houses and platforms make room
 raised = cuts = 0
 for P in places:
