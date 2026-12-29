@@ -13,7 +13,7 @@ import { View } from './pool.js';
 import { MODES, Governor, choose, watch, store, session } from './quality.js';
 import { Settings, restart, back } from './settings.js';
 import { usage } from './usage.js';
-import { Stats, next } from './stats.js';
+import { Stats, stopped, where } from './stats.js';
 import { Physics } from './physics.js';
 import { Outlines } from './collide.js';
 import { Interiors, moveSigns } from './interiors.js';
@@ -30,9 +30,9 @@ import { Chute } from './chute.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), { clamp } = THREE.MathUtils;
 const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches; if (touch) document.body.classList.add('touch');
-const progress = (text, k) => { $('#go').textContent = text; $('#bar i').style.width = k * 100 + '%'; return new Promise(r => setTimeout(r, 0)); };
+const progress = (text, k) => { if (choice.why === 'test') where('while loading: ' + text); $('#go').textContent = text; $('#bar i').style.width = k * 100 + '%'; return new Promise(r => setTimeout(r, 0)); };
 
-let choice = await choose(); if (choice.why === 'test' && choice.died) { next({ key: choice.key, failed: 'the browser gave up' }); choice = await choose(); }
+let choice = await choose(); if (choice.why === 'test' && choice.died) { stopped('the browser gave up'); choice = await choose(); }
 const q = MODES[choice.key]; let r;
 try { r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: q.msaa, powerPreference: 'high-performance' }); } catch (e) { $('#go').textContent = 'This browser cannot show 3D graphics'; throw e; }
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -44,7 +44,7 @@ const p = { pos: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: true, bob
 const game = { r, scene, cam, touch, p, q, choice, playing: false, first: true, sound: new Sound() }, settings = game.settings = new Settings(game, choice);
 addEventListener('touchstart', () => { game.touch = true; document.body.classList.add('touch'); }, { once: true });      // a tablet that also has a mouse
 addEventListener('pointerdown', () => { if (game.playing) { game.sound.start(); game.back = false; } });
-watch(choice.key, hidden => { if (hidden) return document.addEventListener('visibilitychange', () => restart(game), { once: true }); if (choice.why === 'test') next({ key: choice.key, failed: 'out of graphics memory' }); else if (choice.key !== 'fallback') store.set('safe', choice.key); restart(game); });
+game.leave = watch(choice.key, hidden => { if (hidden) return document.addEventListener('visibilitychange', () => restart(game), { once: true }); if (choice.why === 'test') stopped('out of graphics memory'); else if (choice.key !== 'fallback') store.set('safe', choice.key); restart(game); });
 
 async function boot() {
   await progress('Loading map data', .05); const engine = Physics.load().then(R => ({ R }), e => ({ e })), world = new World(r, q), w = await world.open(), ter = world.ter;
@@ -106,7 +106,7 @@ async function boot() {
   await world.near(sx, sz, 400, true); world.progress = null; if (at) { place(sx, sz, at.yaw, at.y); const o = helis.list[at.fly]; if (o?.ready) { use(fly, o); p.pos.set(o.x, o.y, o.z); p.yaw = at.yaw; } p.pitch = at.pitch; } else go(SPOTS[0]);
   await progress('Compiling materials', .96); r.compile(scene, cam); lights.warm(); tick(0, .016);
   const start = () => { game.first = false; game.playing = true; $('#start').style.display = 'none'; document.body.classList.add('on'); };
-  $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare().then(() => lights.later()); if (choice.why === 'test') game.ready.then(() => stats.run());
+  $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare().then(() => lights.later()); if (choice.why === 'test') where('after loading'); if (choice.why === 'test') game.ready.then(() => stats.run());
   window.uster = {                                         // for tools/check.cjs and tools/shots.cjs
     game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, chute, rooms, shop, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
     travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), board: o => use(fly, o), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { advance(dt); mode.update(dt); }
