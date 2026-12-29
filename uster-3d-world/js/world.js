@@ -75,7 +75,7 @@ export class World {
   }
   point(c, s, l) { this.idx.image.data[(c.j * this.w.ni + c.i) * 2 + s.ch] = l; this.idx.needsUpdate = true; }          // tells the shaders where to look
   update(p) { if (Math.hypot(p.x - this.at.x, p.z - this.at.z) > 12) { this.at = { x: p.x, z: p.z }; this.pump(); this.cull(); } }
-  rise(h, view) { if (Math.abs(h - (this.h || 0)) < 8 + h * .05) return; this.h = h; this.view = view; this.cull(); }      // seen from h metres up, up to view metres
+  rise(h, view) { if (Math.abs(h - (this.h || 0)) < 8 + h * .05 && Math.abs(view - (this.view || view)) < view * .2) return; this.h = h; this.view = view; this.cull(); }      // seen from h metres up, up to view metres
   cull() { const { h = 0, view = this.q.view } = this; for (const c of this.c) if (c.geo === 2) { const d = Math.hypot(this.dist(c, this.at), h); for (const m of c.meshes) m.visible = d < (m.name === 'garden' ? this.q.boxes : view); } }
   async near(x, z, R = 0, tex = false) {                 // resolves once everything within R metres is there
     this.at = { x, z }; this.pump(); this.cull(); const p = { x, z }; let n = 0;

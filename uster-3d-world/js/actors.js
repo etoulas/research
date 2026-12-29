@@ -131,7 +131,7 @@ export class People {                                     // each person is one 
   step(h, game) {
     const { p: you, cars, traffic, solid, phys, sound } = this.game = game, foot = (p, x = p.x, z = p.z) => this.ter.walk(x, z, p.e?.y), pl = you.pos, danger = []; this.n1 = (this.n1 || 0) + 1; if (you.car) danger.push(you.car); for (const o of game.helis.low) if (!o.still) danger.push(o); for (const c of [...cars.used, ...traffic.c]) if (c !== you.car && c.body && (c.hit != null || c.gone === false) && !c.still) danger.push(c);
     this.p.forEach((p, i) => {
-      if (!p.e || Math.hypot(p.x - pl.x, p.z - pl.z) > 130) { const e = (i < Math.min(5, this.n / 4) && this.feet.near(pl, 0, 120)) || this.net.near(pl, p.e ? 60 : 6, 120); if (e) { p.e = e; p.t = rnd() * e.L; p.dir = rnd() < .5 ? 1 : -1; p.side = rnd() < .5 ? 1 : -1; p.a = null; p.off = p.up = 0; p.jump = null; p.net = e.y && e.wd < 0 ? this.feet : this.net; } else if (!p.e) return; }
+      if (!p.e || Math.hypot(p.x - pl.x, p.z - pl.z) > 130) { const e = (i < Math.min(5, this.n / 4) && this.feet.near(pl, 0, 120)) || this.net.near(pl, p.e ? 60 : 6, 120); if (e) { p.e = e; p.t = rnd() * e.L; p.dir = rnd() < .5 ? 1 : -1; p.side = rnd() < .5 ? 1 : -1; p.a = p.lit = null; p.off = p.up = 0; p.jump = null; p.net = e.y && e.wd < 0 ? this.feet : this.net; } else if (!p.e) return; }
       p.x0 = p.x; p.z0 = p.z; for (const c of danger) this.dodge(p, c, h, phys, sound); if (p.jump) return this.leap(p, h, phys);
       if ((this.n1 + i) % 6 === 0) p.halt = this.crossing(p, traffic.c); const close = p.halt || Math.hypot(p.x - pl.x, p.z - pl.z) < 1.1 && !you.car && !you.heli && Math.abs(pl.y - foot(p)) < 2, v = close || p.wait > 0 ? 0 : p.v; p.wait -= h; p.t += v * h; p.ph += v * h * 4.1; let g = 0; while (p.t > p.e.L && g++ < 5) p.net.next(p); const o = p.net.pos(p.e, p.dir, p.t, p.side * (p.e.wd / 2 + 1.05 - p.off), p.q), A = Math.atan2(o.dx, o.dz);
       if (p.a == null) { p.a = A; p.x = p.x0 = o.x; p.z = p.z0 = o.z; } let d = A - p.a; d -= Math.round(d / 6.2832) * 6.2832; p.a += d * Math.min(1, h * 5); const gap = Math.hypot(o.x - p.x, o.z - p.z), k = Math.min(1, h * 2.5, 2.4 * h / (gap || 1)); let x = p.x + (o.x - p.x) * k, z = p.z + (o.z - p.z) * k; if (gap > 8 && (p.hide || Math.hypot(p.x - pl.x, p.z - pl.z) > 50)) { x = p.x0 = o.x; z = p.z0 = o.z; }
@@ -141,7 +141,7 @@ export class People {                                     // each person is one 
       }
       if (p.tight) p.off = Math.min(p.e.wd / 2 + .6, p.off + 1.6 * h); else if (p.room) p.off = Math.max(0, p.off - .25 * h);
       if ((x !== p.x || z !== p.z) && p.tight) { const D = Math.hypot(x - p.x, z - p.z) || 1; if (phys.ray(p.x, foot(p) + .5, p.z, (x - p.x) / D, 0, (z - p.z) / D, D + .2, BUILT)) { x = p.x; z = p.z; if ((p.stop = (p.stop || 0) + h) > 5) { p.e = null; p.stop = 0; } } else p.stop = 0; if (!p.e) return; }
-      p.x = x; p.z = z; p.y = foot(p); this.aside(p, traffic.c, h); p.w = v ? Math.sin(p.ph) : 0; p.hide = !p.e.y && solid.inside(p.x, p.z); if ((this.n1 + i) % 8 === 0) p.lit = p.e.y && this.ter.levels.hall(p.x, p.y + .5, p.z) ? 10 : 0;
+      p.x = x; p.z = z; p.y = foot(p); this.aside(p, traffic.c, h); p.w = v ? Math.sin(p.ph) : 0; p.hide = !p.e.y && solid.inside(p.x, p.z); if (p.lit == null || (this.n1 + i) % 8 === 0) p.lit = p.e.y && this.ter.levels.hall(p.x, p.y + .5, p.z) ? 10 : 0;
     });
   }
   aside(p, cars, h) {                                        // never inside a car
