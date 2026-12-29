@@ -57,8 +57,8 @@ float box1(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.-smo
 
 export function groundMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
-  return patch(m, 'ground', G, 'varying vec3 vW;\n', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + LOOKUP + PHOTO + `
-varying vec3 vW;float gR;vec3 gN;
+  return patch(m, 'ground', G, 'attribute float aD;varying float vD;varying vec3 vW;\n', 'vD=aD;vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + LOOKUP + PHOTO + `
+varying vec3 vW;varying float vD;float gR;vec3 gN;
 #define N_(k) textureGrad(tNoise,p*k,px_*k,py_*k)`, {
     color_fragment: `
     vec2 p=vW.xz,lay=layersAt(p),px_=dFdx(p),py_=dFdy(p);float dc=distance(vW,cameraPosition),det=step(lay.y,250.)*(1.-smoothstep(uDetail*.7,uDetail,dc));
@@ -66,6 +66,7 @@ varying vec3 vW;float gR;vec3 gN;
     if(det>0.){
     vec4 A=vec4(-4.);vec3 B=vec3(-4.);                                    // distances in metres: A road, pavement, water; B rail bed, building, other paved ground
     vec2 ga=px_*(.9922/uChunk),gb=py_*(.9922/uChunk);vec3 m=vec3(maskUv(p),lay.y);A=(textureGrad(tMa,m,ga,gb)*255.-128.)/32.;B=vec3(A.a,(textureGrad(tMb,m,ga,gb).rg*255.-128.)/32.);
+    if(vD>.5){A.b=B.x=-4.;A.g=max(A.g,-A.r);}                              // on a bridge the stream or the railway is below; what is not road is pavement
     vec2 fw=abs(px_)+abs(py_);float px=max(fw.x,fw.y)*.7+.012;
     float near=1.-smoothstep(25.,140.,dc);vec4 nm=N_(.11),nl=N_(.013),nf=vec4(.5),ng=vec4(.5);if(near>0.){nf=N_(.9);ng=N_(3.7);}
     vec3 photo=base*.82;if(near>0.)base=mix(base,softAt(p),near*.75);base=mix(base,vec3(.055,.092,.022),.6);

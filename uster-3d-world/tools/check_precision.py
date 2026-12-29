@@ -1,6 +1,6 @@
 """How close the published files are to the survey: measures data/ against the sources, prints numbers and pass/fail.
 usage: check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR DATA_DIR"""
-import sys, os, json, gzip, struct
+import sys, os, json, gzip, struct, math
 import numpy as np, shapely, pyarrow.parquet as pq
 from shapely.strtree import STRtree
 from scipy import ndimage as ndi
@@ -54,11 +54,34 @@ line(f"street width minus OpenStreetMap tag, median of {len(D)}", f"{np.median(D
 plan = [g for g, p in cover if p["art"] == "Gebäude"]; PT = STRtree([g.exterior if g.geom_type == "Polygon" else g.boundary for g in plan]); M = []; rows = same = n = 0; seen = []
 for i in range(NI):
     for j in range(NJ):
-        h, a = unpack(f"c_{i}_{j}.bin"); w = a["walls"].reshape(-1, 8); L = np.hypot(w[:, 1] - w[:, 3], w[:, 2] - w[:, 4]) / 100; k = (L > 3) & (w[:, 6] < 60) & (w[:, 5] > 30) & np.isin(w[:, 0], [q for q, b in enumerate(h["b"]) if b["s"] in (0, 1, 2)]); M.append(np.column_stack([(w[k, 1] + w[k, 3]) / 200, (w[k, 2] + w[k, 4]) / 200])); n += len(h["b"]); seen += [shapely.Polygon(np.array(b["p"][0]).reshape(-1, 2) / 100) for b in h["b"] if b["p"] and len(b["p"][0]) >= 6]
+        hc, a = unpack(f"c_{i}_{j}.bin"); w = a["walls"].reshape(-1, 8); L = np.hypot(w[:, 1] - w[:, 3], w[:, 2] - w[:, 4]) / 100; k = (L > 3) & (w[:, 6] < 60) & (w[:, 5] > 30) & np.isin(w[:, 0], [q for q, b in enumerate(hc["b"]) if b["s"] in (0, 1, 2)]); M.append(np.column_stack([(w[k, 1] + w[k, 3]) / 200, (w[k, 2] + w[k, 4]) / 200])); n += len(hc["b"]); seen += [shapely.Polygon(np.array(b["p"][0]).reshape(-1, 2) / 100) for b in hc["b"] if b["p"] and len(b["p"][0]) >= 6]
 M = np.concatenate(M); q = shapely.points(M); d = shapely.distance(q, PT.geometries[PT.nearest(q)]); line(f"walls to surveyed outline, 50/90/95 % of {len(M)}", pct(d, (50, 90, 95)), np.percentile(d, 90) < .5)
 S = STRtree([s.buffer(0) for s in seen]); inb = [g for g in plan if g.area > 15 and F.box(5).contains(g)]; miss = [g for g in inb if not any(S.geometries[i].intersection(g).area > .3 * g.area for i in S.query(g))]
 dsm = F.cached(CACHE, "dsm", lambda: swiss.raster(SWISS, "dsm", .5)) - world["origin"]["h"]
 def height(g): x0, z0, x1, z1 = g.bounds; i, j = int((x0 - X0) * 2), int((z0 - Z0) * 2); m = F.paint([g.buffer(-.4)], X0 + i / 2, Z0 + j / 2, int((x1 - x0) * 2) + 2, int((z1 - z0) * 2) + 2, .5) > 0; sl = (slice(j, j + m.shape[0]), slice(i, i + m.shape[1])); d = dsm[sl] - raw[sl]; m = m[:d.shape[0], :d.shape[1]]; return float(np.median(d[m])) if m.any() else 0.
 up = [(round(height(g), 1), round(g.area), [round(v) for v in g.centroid.coords[0]]) for g in miss]; stand = [u for u in up if u[0] > 2]
 line(f"surveyed buildings over 15 m2 that rise above ground but are missing in the world, of {len(inb)}", f"{len(stand)} {stand[:8]}", len(stand) < 6, ""); line("surveyed, but level with the ground (underground garages, shelters, tanks)", f"{len(up) - len(stand)}, together {sum(u[1] for u in up if u[0] <= 2)} m2; largest {sorted(u[1:] for u in up if u[0] <= 2)[-3:]}", None, "")
+# bridges and underpasses: the triangles you stand on against the laser scan. Where the scan shows something else (trees, railings, lamps, cars, roofs above; ground through gaps) is counted, not compared
+L, a = unpack("levels.bin"); j, i = np.nonzero(road & ~house); k = rng.choice(len(j), 200000, replace=False); j, i = j[k], i[k]; o = float(np.median(dsm[j, i] - ground(i / 2 + X0 + .25, j / 2 + Z0 + .25))); scan = lambda x, z: dsm[((z - Z0) * 2).astype(int), ((x - X0) * 2).astype(int)] - o
+line("highest point the laser hit in every field of 0,5 m, above the terrain on roads (taken off below)", f"{o:.2f}")
+def heights(T, x, z):                                         # highest of these triangles at each place
+    out = np.full(len(x), -np.inf)
+    for t in T:
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = t; D = (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
+        if abs(D) < 1e-6: continue
+        u, v = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D; k = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6); out[k] = np.maximum(out[k], ay + (by - ay) * u[k] + (cy - ay) * v[k])
+    return out
+gv, gi = a["gv"].reshape(-1, 3), a["gi"].astype(int); D = np.concatenate([gv[gi[b[8]:b[8] + b[9]] + b[6]] for b in L["blocks"] if b[9]]).reshape(-1, 3, 3)
+grid = lambda g: (lambda X, Z: (X.ravel(), Z.ravel()))(*np.meshgrid(np.arange(math.floor(g.bounds[0] * 2) / 2 + .25, g.bounds[2], .5), np.arange(math.floor(g.bounds[1] * 2) / 2 + .25, g.bounds[3], .5)))
+for d in L["decks"]:
+    g = shapely.Polygon(np.array(d["p"]).reshape(-1, 2) / 100).buffer(0); x, z = grid(g); k = shapely.contains_xy(g.buffer(-.5), x, z); k = k if k.sum() > 12 else shapely.contains_xy(g, x, z); x, z = x[k], z[k]; y = heights(D[(D[:, :, 0].max(1) > g.bounds[0]) & (D[:, :, 0].min(1) < g.bounds[2]) & (D[:, :, 2].max(1) > g.bounds[1]) & (D[:, :, 2].min(1) < g.bounds[3])], x, z); e = y - scan(x, z); e = e[np.isfinite(e)]; m = np.abs(e) < .5
+    line(f"bridge {d['n']} at {g.centroid.x:.0f}, {g.centroid.y:.0f}: deck against laser scan, median and 95 % of {m.sum()} places ({100 * (1 - m.mean()):.0f} % covered)", f"{np.median(e[m]):+.2f} / {np.percentile(np.abs(e[m]), 95):.2f}" if m.sum() > 8 else "nothing to compare, trees or a house above", abs(np.median(e[m])) < .2 if m.sum() > 8 else None, "m" if m.sum() > 8 else "")
+T = a["sfv"].reshape(-1, 3)[a["sfi"].astype(int)].reshape(-1, 3, 3)
+for p in L["places"]:                                         # on stairs the laser's highest point in a field is compared with the highest point of the floor in the same field
+    b = p["box"]; m = (T[:, :, 0].mean(1) > b[0] - 1) & (T[:, :, 0].mean(1) < b[3] + 1) & (T[:, :, 2].mean(1) > b[2] - 1) & (T[:, :, 2].mean(1) < b[5] + 1); O, C = T[m & (a["sfk"] == 0)], T[m & (a["sfk"] == 1)]; name = f"underpass {p['n']}"
+    for g in F.polys(shapely.union_all([shapely.Polygon(t[:, [0, 2]]).buffer(.001) for t in O]).buffer(-.5)):
+        x, z = grid(g); k = shapely.contains_xy(g, x, z); x, z = x[k], z[k]
+        if len(x) < 8: continue
+        y = np.max([heights(O, x + u, z + v) for u in (-.24, 0, .24) for v in (-.24, 0, .24)], 0); e = y - scan(x, z); q = np.abs(e) < .6; ok = q.sum() > 8 and q.mean() > .3
+        line(f"{name}: stairs or ramp at {g.centroid.x:.0f}, {g.centroid.y:.0f} from {y.min():.1f} to {y.max():.1f} m against laser scan, median and 95 % of {q.sum()} places ({100 * (1 - q.mean()):.0f} % covered)", f"{np.median(e[q]):+.2f} / {np.percentile(np.abs(e[q]), 95):.2f}" if ok else "nothing to compare, roof or trees above", abs(np.median(e[q])) < .2 if ok else None, "m" if ok else "")
 print("buildings", n, "|", "all targets met" if not bad else f"{bad} targets missed"); sys.exit(bad > 0)

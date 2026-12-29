@@ -1,5 +1,5 @@
 """The five underpasses, drawn by hand along the corner points of the official survey (tunnel outlines, stairs, walls). Metres: x east, z south, y up from the station.
-hall: covered passage: outline, floor heights along its middle, height of the ceiling. ramp: open to the sky, or under a platform roof. stairs: outline, foot (x, z), top (None: whatever is up there).
+hall: covered passage: outline, floor heights along its middle, height of the ceiling. ramp: open to the sky, or under a platform roof. stairs: outline, foot (x, z), top (None: whatever is up there), rest: number of steps up to the landing and its height, where the laser scan shows it.
 low: ground in front of a mouth that the 2 m terrain grid shows as a slope; floor heights along a line, or None: from the laser scan. rough: here the terrain grid was lowered too far for a building."""
 from shapely.geometry import Polygon, LineString
 
@@ -57,10 +57,10 @@ PLACES = [
   dict(name="Bahnhofstrasse", angle=.68, step=1.2, tile="red", lamps=[[(125.8, 101), (133.4, 90.6), (137.4, 85.6)]], flicker=(129, 96),
     wall=[(128, 98.7, "poster1", 1.2, 1.4), (131.3, 95.2, "tag3", 1.8, 1.3), (136, 89.6, "poster0", 1.2, 1.4)],
     parts=[
-    dict(kind="hall", ceil=-.86, shape=[(124.2, 100.8), (132.4, 90), (132, 89), (130.8, 88), (132.3, 86.3), (133.4, 87.3), (137.1, 84), (138.8, 85.9), (134.4, 91.5), (126.2, 102.3)], floor=[[(125.2, 101.6, -3.1), (133, 91, -3.25), (138, 85, -3.4)]]),
-    dict(kind="stairs", foot=(125.2, 101.55), floor=-3.1, shape=[(124.2, 100.8), (126.2, 102.3), (121.6, 108.7), (119.3, 107)]),
-    dict(kind="stairs", foot=(131.55, 87.15), floor=-3.25, shape=[(130.8, 88), (132.3, 86.3), (125.9, 80.5), (124, 82.6)]),
-    dict(kind="stairs", foot=(137.95, 84.95), floor=-3.4, shape=[(137.1, 84), (138.8, 85.9), (141.4, 83.7), (145, 82.2), (143.9, 79.5), (139.8, 81.2)])]),
+    dict(kind="hall", ceil=-.66, shape=[(124.2, 100.8), (132.4, 90), (132, 89), (130.8, 88), (132.3, 86.3), (133.4, 87.3), (137.1, 84), (138.8, 85.9), (134.4, 91.5), (126.2, 102.3)], floor=[[(125.2, 101.6, -2.86), (133, 91, -3.1), (138, 85, -3.16)]]),
+    dict(kind="stairs", foot=(125.2, 101.55), floor=-2.86, rest=(8, -1.64), shape=[(124.2, 100.8), (126.2, 102.3), (121.6, 108.7), (119.3, 107)]),
+    dict(kind="stairs", foot=(131.55, 87.15), floor=-3.1, rest=(14, -1.64), shape=[(130.8, 88), (132.3, 86.3), (125.9, 80.5), (124, 82.6)]),
+    dict(kind="stairs", foot=(137.95, 84.95), floor=-3.16, rest=(11, -1.5), shape=[(137.1, 84), (138.8, 85.9), (141.4, 83.7), (145, 82.2), (143.9, 79.5), (139.8, 81.2)])]),
 ]
 
 # Bridges: every surveyed one of more than 12 m² with more than half a metre of air below that carries a road or a path. Here only what the script can't find out on its own.
