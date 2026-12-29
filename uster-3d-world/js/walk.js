@@ -57,8 +57,8 @@ export class Walk {
     for (const s of L) { const t = col.contactCollider(s, 0); if (!t || t.distance > 0) continue; const d = .02 - t.distance, n = t.normal2, x = n.x * d, y = Math.max(0, n.y * d), z = n.z * d, m = this.move(x, y, z, seek('ground', 'fixed', 'edge')); if (Math.hypot(m.x, m.y, m.z) < d * .3) this.move(0, .1, 0, seek('fixed')); }
   }
   rescue() {                                                   // under the ground or locked in a house
-    const { game: { p, ter, solid }, c } = this; if (c.y - MID < ter.h(c.x, c.z) - .6) { c.y = ter.walk(c.x, c.z) + MID + .05; p.vy = 0; }
-    this.lost = !this.path && solid.shut(c.x, c.y - MID, c.z) ? this.lost + 1 : 0; if (this.lost > 1) { this.lost = 0; this.enter(...solid.free(c.x, c.z)); }
+    const { game: { p, ter, solid }, c } = this; const y = c.y - MID, g = ter.at(c.x, c.z, y); if (y < g - .6) { this.saved = (this.saved || 0) + 1; c.y = (g < ter.at(c.x, c.z) - 1.5 ? g : ter.walk(c.x, c.z)) + MID + .05; p.vy = 0; }
+    this.lost = !this.path && solid.shut(c.x, c.y - MID, c.z) ? this.lost + 1 : 0; if (this.lost > 1) { this.lost = 0; this.enter(...solid.free(c.x, c.z, c.y - MID)); }
   }
 
   // ---- climbing: hold the jump key against anything steep

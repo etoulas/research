@@ -8,23 +8,22 @@ import { groundMaterial, facadeMaterial, roofMaterial } from './materials.js';
 // Near the player the ground is drawn in 128 m blocks of 2 or 4 m cells, everywhere else as one mesh of 8 or 16 m cells per map piece.
 const BLOCK = 128;
 export class Terrain {
-  constructor(w, data, q) {
-    this.w = w; this.q = q; this.nx = data.nx; this.nz = data.nz; this.c = data.cell; this.d = data.h; this.far = data.far; this.farN = Math.round(Math.sqrt(data.far.length)); this.farHalf = 8000;
-    this.plats = w.platforms.map(([p, h, roof]) => ({ p, h: h / 100, roof }));
+  constructor(w, data, q, levels, pass) {                    // levels: bridges and underpasses, see levels.js; pass: what the underpasses look like
+    this.w = w; this.levels = levels; this.pass = pass; this.q = q; this.nx = data.nx; this.nz = data.nz; this.c = data.cell; this.d = data.h; this.far = data.far; this.farN = Math.round(Math.sqrt(data.far.length)); this.farHalf = 8000;
+    this.plats = w.platforms.map(([p, h, roof], i) => ({ p, h: h / 100, roof, open: levels.slabs.get(i) }));
     this.grp = new THREE.Group(); this.mat = groundMaterial(); this.index = new Map(); this.blocks = new Map(); this.coarse = []; this.last = null;
     for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) { this.coarse.push({ m: [], x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk }); }
-    this.hill = this.hills(); this.grp.add(...this.hill);      // the Fallback mode shows them only from the air
+    this.hill = this.hills(); this.grp.add(...this.hill, pass.mesh);      // the Fallback mode shows them only from the air
   }
   h(x, z) {
     const { nx, nz, d, c, w } = this, fx = THREE.MathUtils.clamp((x - w.x0) / c, 0, nx - 1.001), fz = THREE.MathUtils.clamp((z - w.z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j;
     const a = d[j * nx + i], b = d[j * nx + i + 1], e = d[(j + 1) * nx + i], f = d[(j + 1) * nx + i + 1];
     return u + v <= 1 ? a + (b - a) * u + (e - a) * v : f + (e - f) * (1 - u) + (b - f) * (1 - v);
   }
-  walk(x, z) {                                            // ground plus station platforms
-    const g = this.h(x, z);
-    for (const p of this.plats) if (inPoly(p.p, x * 10, z * 10)) return p.y + p.h;
-    return g;
-  }
+  // The height of the ground for something at height y, for example the floor of an underpass below a street. Without y the highest one, with -99 the lowest
+  at(x, z, y = 1e9) { const L = this.levels; if (!L.any(x, z)) return this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.c ? L.pick(y, g) : g; }
+  slab(x, z) { for (const p of this.plats) if (inPoly(p.p, x * 10, z * 10) && (!p.open || p.open.some(([o, ...h]) => inPoly(o, x, z) && !h.some(q => inPoly(q, x, z))))) return p.y + p.h; }      // station platforms
+  walk(x, z, y = 1e9) { const L = this.levels, s = this.slab(x, z); if (!L.any(x, z)) return s ?? this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.pick(y, s === undefined ? g : null, s); }
   grid(n) {                                               // n x n vertices plus a skirt that hides the steps between detail levels
     if (this.index.has(n)) return this.index.get(n); const ix = [];
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
@@ -32,7 +31,7 @@ export class Terrain {
     rim.forEach((v, k) => { const q = (k + 1) % rim.length; ix.push(v, rim[q], n * n + k, rim[q], n * n + q, n * n + k); });
     const r = { ix: new THREE.BufferAttribute(new Uint16Array(ix), 1), rim }; this.index.set(n, r); return r;
   }
-  patch(x0, z0, size, step, sink) {                       // step = how many 2 m cells one drawn cell covers
+  patch(x0, z0, size, step, sink, lid) {                  // step = how many 2 m cells one drawn cell covers, lid: bits of the underpasses whose openings are closed
     const { nx, nz, c, d, w } = this, n = size / (c * step) + 1, { ix, rim } = this.grid(n), N = n * n + rim.length, pos = new Float32Array(N * 3), nor = new Int8Array(N * 4), I = Math.round((x0 - w.x0) / c), J = Math.round((z0 - w.z0) / c);
     let lo = 1e9, hi = -1e9; const at = (i, j) => d[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)];
     for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
@@ -40,17 +39,29 @@ export class Terrain {
       pos[o * 3] = x0 + i * c * step; pos[o * 3 + 1] = y - sink; pos[o * 3 + 2] = z0 + j * c * step; nor[o * 4] = gx / l * 127; nor[o * 4 + 1] = 2 * c / l * 127; nor[o * 4 + 2] = gz / l * 127;
     }
     rim.forEach((v, k) => { const o = n * n + k; pos[o * 3] = pos[v * 3]; pos[o * 3 + 1] = pos[v * 3 + 1] - 1.5 * step; pos[o * 3 + 2] = pos[v * 3 + 2]; nor.copyWithin(o * 4, v * 4, v * 4 + 4); });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setIndex(ix);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2, z0 + size / 2), Math.hypot(size * .7072, (hi - lo) / 2 + 3)); slim(g); const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; this.grp.add(m); return m;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setIndex(ix); const far = this.more(g, x0, z0, size, n, step, sink, lid);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2, z0 + size / 2), Math.max(far, Math.hypot(size * .7072, (hi - lo) / 2 + 3))); slim(g); const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; this.grp.add(m); return m;
+  }
+  more(g, x0, z0, size, n, step, sink, lid) {               // pieces around the openings of underpasses, and the roads on bridges; returns how far they reach
+    const { w, levels: { blocks, d } } = this, N = (w.x1 - w.x0) / BLOCK, L = []; for (let z = z0; z < z0 + size; z += BLOCK) for (let x = x0; x < x0 + size; x += BLOCK) { const b = blocks.get((z - w.z0) / BLOCK * N + (x - w.x0) / BLOCK); if (b) L.push(b); } if (!L.length) return 0;      // near an underpass there is no skirt: it would hang from the ceiling
+    const pos = [g.attributes.position.array], nor = [g.attributes.normal.array], ix = [...g.index.array]; let o = pos[0].length / 3, far = 0; const add = (v, nv, i, ni) => { if (!nv) return; const P = d.gv.slice(v * 3, (v + nv) * 3); for (let k = 0; k < nv * 3; k += 3) { P[k + 1] -= sink; far = Math.max(far, Math.hypot(P[k] - x0 - size / 2, P[k + 2] - z0 - size / 2) + 8); } pos.push(P); nor.push(d.gn.slice(v * 4, (v + nv) * 4)); for (let k = i; k < i + ni; k++) ix.push(o + d.gi[k]); o += nv; };
+    for (const b of L) { if (size === BLOCK && b.holes.size) { let k = 0; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++, k += 6) if (b.holes.has((i * step >> 1) + (j * step >> 1) * 32)) ix.fill(0, k, k + 6); this.grid(n).rim.forEach((v, r, a) => { const w = a[(r + 1) % a.length], P = pos[0], x = (P[v * 3] + P[w * 3]) / 2, z = (P[v * 3 + 2] + P[w * 3 + 2]) / 2; if (this.pass.places.some(q => x > q.box[0] - 3 && x < q.box[3] + 3 && z > q.box[2] - 3 && z < q.box[5] + 3)) ix.fill(0, k + r * 6, k + r * 6 + 6); }); add(b.v, b.nv, b.i, b.ni); let i = b.i + b.ni; for (const [k, l] of b.lids) { if (lid >> k & 1) for (let q = i; q < i + l; q++) ix.push(o - b.nv + d.gi[q]); i += l; } } add(b.dv, b.dnv, b.di, b.dni); }
+    const join = (a, T) => { const r = new T(a.reduce((s, q) => s + q.length, 0)); let k = 0; for (const q of a) { r.set(q, k); k += q.length; } return r; }; g.setAttribute('position', new THREE.BufferAttribute(join(pos, Float32Array), 3)); g.setAttribute('normal', new THREE.BufferAttribute(join(nor, Int8Array), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); return far;
+  }
+  under(p, h, view) {                                       // which underpasses are drawn: the near ones, as long as the ground there is drawn in blocks. Returns one bit for each
+    const { pass, q } = this, on = new Set(); pass.places.forEach(({ box: [x0, , z0, x1, , z1] }, i) => { if (Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1), h) < Math.min(view, q.blocks, q.under)) on.add(i); }); pass.show(on); return [...on].reduce((s, i) => s | 1 << i, 0);
   }
   update(p, force, h = 0, view = this.q.view) {           // h: height of the camera above the ground, view: how far the map is drawn
     if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < 10 && Math.abs(h - this.last.h) < 5 + h * .05) return; this.last = { x: p.x, z: p.z, h }; for (const m of this.hill) m.visible = this.q.view > 5000 || h > 30;
-    const S = this.w.chunk, dist = (x, z, s) => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(z - p.z, 0, p.z - z - s), h); for (const b of this.blocks.values()) b.m.visible = false;
+    const S = this.w.chunk, dist = (x, z, s) => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(z - p.z, 0, p.z - z - s), h); for (const b of this.blocks.values()) b.m.visible = false; const open = this.under(p, h, view), N = (this.w.x1 - this.w.x0) / BLOCK;
     for (const c of this.coarse) {
       const d = dist(c.x, c.z, S), lod = d < this.q.blocks ? -1 : d < this.q.coarse ? 0 : 1; for (const m of c.m) if (m) m.visible = false; if (d > view) continue;
       if (lod >= 0) { (c.m[lod] ||= this.patch(c.x, c.z, S, lod ? 8 : 4, lod ? .5 : .22)).visible = true; continue; }
-      for (let z = c.z; z < c.z + S; z += BLOCK) for (let x = c.x; x < c.x + S; x += BLOCK) {
-        const step = dist(x, z, BLOCK) < this.q.sharp ? 1 : 2, k = x + '|' + z + '|' + step; let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = { m: this.patch(x, z, BLOCK, step, step === 1 ? 0 : .05) }); b.m.visible = true; b.t = performance.now();
+      for (let Z = c.z; Z < c.z + S; Z += 2 * BLOCK) for (let X = c.x; X < c.x + S; X += 2 * BLOCK) {      // four coarse blocks become one
+        let four = [[X, Z], [X + BLOCK, Z], [X, Z + BLOCK], [X + BLOCK, Z + BLOCK]].map(([x, z]) => {
+          const n = (z - this.w.z0) / BLOCK * N + (x - this.w.x0) / BLOCK, D = dist(x, z, BLOCK), L = this.levels.blocks.get(n); return [x, z, BLOCK, D < this.q.sharp ? 1 : D < this.q.blocks || L ? 2 : 4, L ? L.lids.reduce((s, [i]) => s | 1 << i & ~open, 0) : 0];
+        }); if (four.every(b => b[3] === 4)) four = [[X, Z, 2 * BLOCK, 4, 0]];
+        for (const a of four) { const k = a.join('|'); let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = { m: this.patch(a[0], a[1], a[2], a[3], [0, 0, .05, 0, .22][a[3]], a[4]) }); b.m.visible = true; b.t = performance.now(); }
       }
     }
     if (this.blocks.size > 160) for (const [k, b] of [...this.blocks].sort((a, b) => a[1].t - b[1].t).slice(0, this.blocks.size - 110)) if (!b.m.visible) { this.grp.remove(b.m); b.m.geometry.dispose(); this.blocks.delete(k); }
@@ -96,7 +107,7 @@ function ribbon(out, pts, off, w, y, ter, u0 = 0, um = 1) {      // pts in metre
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .01) continue; const nx = -(bz - az) / L, nz = (bx - ax) / L, st = Math.ceil(L / 4);
     for (let k = 0; k < st; k++) {
       const P = [k / st, (k + 1) / st].map(t => { const x = ax + (bx - ax) * t + nx * off, z = az + (bz - az) * t + nz * off; return [x, z, s + L * t, pts[i][2] === undefined ? undefined : pts[i][2] + (pts[i + 1][2] - pts[i][2]) * t]; });
-      const V = [[P[0], -1], [P[0], 1], [P[1], 1], [P[1], -1]].map(([p, e]) => { const x = p[0] + nx * w / 2 * e, z = p[1] + nz * w / 2 * e; return [x, (p[3] ?? ter.h(x, z)) + y, z, e * .5 + .5, p[2] * um]; });
+      const V = [[P[0], -1], [P[0], 1], [P[1], 1], [P[1], -1]].map(([p, e]) => { const x = p[0] + nx * w / 2 * e, z = p[1] + nz * w / 2 * e; return [x, (p[3] ?? ter.at(x, z)) + y, z, e * .5 + .5, p[2] * um]; });
       for (const q of [0, 2, 1, 0, 3, 2]) { out.p.push(V[q][0], V[q][1], V[q][2]); out.u.push(V[q][3], V[q][4]); }
     } s += L;
   } return s;
@@ -125,9 +136,18 @@ export class Crossings {                                    // yellow bars, as e
   }
 }
 
+function slab({ open, y, h }, ter) {                         // a platform with openings for stairs: its sides reach into the ground, but not into passages
+  const v = [], quad = (a, b, lo) => v.push(a[0], y + h, a[1], a[0], lo, a[1], b[0], y + h, b[1], b[0], y + h, b[1], a[0], lo, a[1], b[0], lo, b[1]);
+  for (const rings of open) {
+    const R = rings.map(r => { const q = []; for (let i = 0; i < r.length; i += 2) q.push(new THREE.Vector2(r[i], r[i + 1])); return q; }); if (THREE.ShapeUtils.area(R[0]) > 0) R[0].reverse(); for (const q of R.slice(1)) if (THREE.ShapeUtils.area(q) < 0) q.reverse();
+    const T = THREE.ShapeUtils.triangulateShape(R[0], R.slice(1)), all = R.flat(); for (const t of T) { const [a, b, c] = t.map(i => all[i]), up = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0; for (const p of up ? [a, b, c] : [a, c, b]) v.push(p.x, y + h, p.y); }
+    for (const q of R) q.forEach((a, i) => { const b = q[(i + 1) % q.length], n = Math.max(1, Math.ceil(a.distanceTo(b) / 1.5)), at = k => [a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n]; for (let k = 0; k < n; k++) { const s = at(k), e = at(k + 1), low = [0, .25, .5, .75, 1].some(t => { const x = s[0] + (e[0] - s[0]) * t, z = s[1] + (e[1] - s[1]) * t; return ter.walk(x, z, -99) < y - 1.3; }); quad(s, e, low ? y - .08 : y - 1.5); } });
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); return g;
+}
 export function railway(w, ter) {
   const grp = new THREE.Group(), solid = grp.userData.solid = [], sl = { p: [], u: [] }, ST = [], rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
-  const deck = [], G = [], rail = (P, off) => { for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]]; if (!w.inside(a[0], a[1]) || !w.inside(b[0], b[1])) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8), nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; for (let k = 0; k < n; k++) { const f = t => { const x = a[0] + (b[0] - a[0]) * t + nx * off, z = a[1] + (b[1] - a[1]) * t + nz * off; return new THREE.Vector3(x, a[2] + (b[2] - a[2]) * t + .16, z); }, p = f(k / n), q = f((k + 1) / n), g = new THREE.BoxGeometry(.07, .15, p.distanceTo(q) + .02); g.applyMatrix4(new THREE.Matrix4().lookAt(q, p, new THREE.Vector3(0, 1, 0)).setPosition(p.add(q).multiplyScalar(.5))); G.push(g); } } };
+  const deck = [], G = [], rail = (P, off) => { for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]]; if (!w.inside(a[0], a[1]) || !w.inside(b[0], b[1])) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8), nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; for (let k = 0; k < n; k++) { const f = t => { const x = a[0] + (b[0] - a[0]) * t + nx * off, z = a[1] + (b[1] - a[1]) * t + nz * off; return new THREE.Vector3(x, a[2] + (b[2] - a[2]) * t + .16, z); }, p = f(k / n), q = f((k + 1) / n), g = new THREE.BoxGeometry(.07, .15, p.distanceTo(q) + .02); g.setIndex([...g.index.array.slice(0, 18)]); for (const v of Object.values(g.attributes)) { v.array = v.array.slice(0, 12 * v.itemSize); v.count = 12; } g.applyMatrix4(new THREE.Matrix4().lookAt(q, p, new THREE.Vector3(0, 1, 0)).setPosition(p.add(q).multiplyScalar(.5))); G.push(g); } } };
   w.rails.forEach((r, ri) => {
     const P = triples(r); { let part = []; for (const p of [...P, [1e9, 1e9]]) if (w.inside(p[0], p[1])) part.push(p); else { if (part.length > 1) ribbon(sl, part, 0, 2.6, .06, ter, 0, 1 / 2.4); part = []; } } for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, y = (a[2] + b[2]) / 2, gap = y - ter.h(x, z); if (gap > .5 && w.inside(x, z, 6)) deck.push(new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]) + .1, .7, 3.9).rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])).translate(x, y - .32, z)); } rail(P, -.7175); rail(P, .7175);
     let s = 0; const tot = P.reduce((a, p, i) => i ? a + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0, 0); if (tot < 400) return;
@@ -147,7 +167,7 @@ export function railway(w, ter) {
   // platforms with canopies
   const con = [], can = [], glass = [], boards = []; ter.plats.forEach(pl => {
     const P = pairs(pl.p).slice(0, -1); { const q = P.map(p => ter.h(...p)).sort((a, b) => a - b); pl.y = q[q.length >> 1]; } if (THREE.ShapeUtils.area(P.map(p => new THREE.Vector2(...p))) < 0) P.reverse();
-    const sh = new THREE.Shape(P.map(p => new THREE.Vector2(p[0], -p[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: pl.h + 1.5, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, pl.y - 1.5, 0); con.push(tint(g, 0x9d9a93));
+    if (pl.open) con.push(tint(slab(pl, ter), 0x9d9a93)); else { const sh = new THREE.Shape(P.map(p => new THREE.Vector2(p[0], -p[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: pl.h + 1.5, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, pl.y - 1.5, 0); con.push(tint(g, 0x9d9a93)); }
     const cen = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]); let far = P[0], fd = 0; for (const p of P) for (const q of P) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > fd) { fd = d; far = [p, q]; } }
     if (fd < 60) return; const own = !pl.roof, [a, b] = far, L = Math.min(fd * .72, 150), dx = (b[0] - a[0]) / fd, dz = (b[1] - a[1]) / fd, ry = -Math.atan2(dz, dx), y = pl.y + pl.h;
     // find the mid-line of the platform at each station point, so the roof follows it

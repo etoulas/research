@@ -13,7 +13,7 @@ export class Outlines {
   }
   open(room, corners) { this.rooms.push(room); this.add({ b: [{ s: 0, p: [corners.flat().map(v => v * 100)] }] }); }      // a building you can enter: its walls are its outline
   room(x, z) { return this.rooms.find(r => r.has(x, z)); }                     // the room you can walk around in
-  level(x, z) { return this.room(x, z)?.floor ?? this.ter.walk(x, z); }        // height of the feet of someone standing there
+  level(x, z, y) { return this.room(x, z)?.floor ?? this.ter.walk(x, z, y); }  // height of the feet of someone standing there; y: about how high, see Terrain.at
   inside(x, z) {                                                               // in a building? courtyards count as outside
     const X = x * 100, Z = z * 100;
     for (const rings of this.cells.get(key(Math.floor(x / SIZE), Math.floor(z / SIZE))) || []) {
@@ -28,14 +28,15 @@ export class Outlines {
     if (!this.inside(x, z) || this.room(x, z)) return false; const up = this.phys.ray(x, y + 1, z, 0, 1, 0, 90, BUILT); if (!up?.back) return false; let n = 0;
     for (let a = .1; a < 6.3; a += .785) if (this.phys.ray(x, y + 1, z, Math.cos(a), 0, Math.sin(a), 60, BUILT)?.back) n++; return n > 5;
   }
-  free(x, z) {                                                                 // nearest place where a person can stand
+  free(x, z, y) {                                                              // nearest place where a person can stand, and its height
     const { phys } = this, room = this.room(x, z); phys.near(x, z, true); phys.sync();
-    if (room) for (let R = 0; R < 8; R += .3) for (let a = 0; a < 6.28; a += .5) { const X = x + Math.cos(a) * R, Z = z + Math.sin(a) * R; if (this.room(X, Z) === room && phys.fits(this.body, { x: X, y: room.floor + 1.05, z: Z }, SOLID)) return [X, Z]; }      // meant to be in there: stays in there
+    if (room) for (let R = 0; R < 8; R += .3) for (let a = 0; a < 6.28; a += .5) { const X = x + Math.cos(a) * R, Z = z + Math.sin(a) * R; if (this.room(X, Z) === room && phys.fits(this.body, { x: X, y: room.floor + 1.05, z: Z }, SOLID)) return [X, Z, room.floor]; }      // meant to be in there: stays in there
     for (let R = 0; R < 60; R += 1.5) for (let a = 0; a < 6.28; a += .5) {
       const X = x + Math.cos(a) * R, Z = z + Math.sin(a) * R;
-      if ([[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]].some(([u, v]) => this.inside(X + u, Z + v))) continue;
-      if (phys.fits(this.body, { x: X, y: this.level(X, Z) + 1.05, z: Z }, SOLID)) return [X, Z];
+      const Y = this.level(X, Z, y), low = Y < this.ter.walk(X, Z) - 1; if (y !== undefined && this.level(x, z, y) < this.ter.walk(x, z) - 1 && !low) continue;      // from an underpass only to another place in it
+      if (!low && [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]].some(([u, v]) => this.inside(X + u, Z + v))) continue;
+      if (phys.fits(this.body, { x: X, y: Y + 1.05, z: Z }, SOLID)) return [X, Z, Y];
     }
-    return [x, z];
+    return [x, z, this.level(x, z, y)];
   }
 }

@@ -64,7 +64,7 @@ async function boot() {
     const o = helis.pick(), c = drive.pick(); if (o) use(fly, o); else if (c) use(drive, c);
   };
   const place = game.place = (x, z, yaw = p.yaw, y) => {      // y: height of the feet, if they were on a roof for example
-    x = clamp(x, limits.x0 + 1, limits.x1 - 1); z = clamp(z, limits.z0 + 1, limits.z1 - 1); const at = solid.free(x, z), up = y > ter.walk(x, z) + .5 && phys.fits(solid.body, { x, y: y + 1, z }) && !solid.shut(x, y, z); use(walk, ...(up ? [x, z, y] : at)); cars.near(p.pos); phys.sync(); p.yaw = yaw; hud.t = 0;
+    x = clamp(x, limits.x0 + 1, limits.x1 - 1); z = clamp(z, limits.z0 + 1, limits.z1 - 1); const at = solid.free(x, z, y), up = y > ter.walk(x, z, y) + .5 && phys.fits(solid.body, { x, y: y + 1, z }) && !solid.shut(x, y, z); use(walk, ...(up ? [x, z, y] : at)); cars.near(p.pos); phys.sync(); p.yaw = yaw; hud.t = 0;
     world.at = { x: p.pos.x, z: p.pos.z }; world.pump(); world.cull(); ter.update(p.pos, true); view.dirty = true; pace.skip();
   };
   const face = (x, z) => Math.atan2(p.pos.x - x, p.pos.z - z), go = s => { if (s[5]) helis.home(helis.list[s[5].heli]); place(s[1], s[2], p.yaw, s[5]?.y); p.yaw = face(s[3], s[4]); p.pitch = .04; };
@@ -86,7 +86,7 @@ async function boot() {
     if (!(e instanceof WebAssembly.RuntimeError) || Q.has('test')) return; r.setAnimationLoop(null); const again = Date.now() - (session.get('broke') || 0) < 2e4; session.set('broke', Date.now()); if (again) game.first = true; restart(game);
   };
   const advance = game.advance = dt => {                     // physics and everything that moves, in fixed steps
-    if (p.pos.y - ter.h(p.pos.x, p.pos.z) < 70 && phys.near(p.pos.x, p.pos.z)) cars.near(p.pos);      // from high up nothing small can be hit
+    if (p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y) < 70 && phys.near(p.pos.x, p.pos.z)) cars.near(p.pos);      // from high up nothing small can be hit
     try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) { mode.step?.(h); shop.step(h); } rooms.step(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt); chute.show(dt);
   };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); if (lawn) lawn.geometry.instanceCount = q.grass * (s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
@@ -95,10 +95,10 @@ async function boot() {
   const tick = (now, fixed) => {
     const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
     advance(dt); if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
-    const c = cam.position, high = Math.max(0, c.y - ter.h(c.x, c.z) - 4), up = Math.max(0, p.pos.y - ter.h(p.pos.x, p.pos.z)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
+    const c = cam.position, high = Math.max(0, c.y - ter.at(c.x, c.z, c.y) - 4), up = Math.max(0, p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
     world.update(mode.ahead?.() || p.pos); world.rise(high, far / 1.1); ter.update(p.pos, false, high, far / 1.1); const refill = view.update(cam), night = U.night.value;
     trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
-    rooms.update(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
+    rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
   };
 
   const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); at?.helis?.forEach((v, i) => { helis.list[i].at = v; }); shop.state = at?.shop; hour(at?.h ?? +(Q.get('t') || 10.5));

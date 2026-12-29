@@ -6,8 +6,8 @@ export const SIZE = [[3.95, 1.74, 1.45, .8], [4.6, 1.8, 1.45, .8], [4.45, 1.86, 
 const NEAR = 40, FAR = 64,
    MASS = 1300, MIDDLE = .42, UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3(), v = new THREE.Vector3(), e = new THREE.Euler();
 
-export function ground(ter, x, z, a, q) {                    // a car's height and tilt on the terrain, heading a
-  const C = Math.cos(a), S = Math.sin(a), f = ter.h(x + C * 1.3, z + S * 1.3), r = ter.h(x - C * 1.3, z - S * 1.3), l = ter.h(x + S, z - C), k = ter.h(x - S, z + C);
+export function ground(ter, x, z, a, q, y) {                 // a car's height and tilt on the ground, heading a; y: about how high it is now, see Terrain.at
+  const C = Math.cos(a), S = Math.sin(a), f = ter.at(x + C * 1.3, z + S * 1.3, y), r = ter.at(x - C * 1.3, z - S * 1.3, y), l = ter.at(x + S, z - C, y), k = ter.at(x - S, z + C, y);
   q.setFromEuler(e.set(Math.atan2(l - k, 2), -a, Math.atan2(f - r, 2.6), 'YXZ')); return (f + r) / 2;
 }
 export const heading = q => { v.set(1, 0, 0).applyQuaternion(q); return Math.atan2(v.z, v.x); }, upright = q => v.copy(UP).applyQuaternion(q).y;
@@ -42,7 +42,7 @@ export class Cars {
   stir(h) {                                                   // once per step, before it
     const { p, traffic, trains, helis } = this.game, M = this.movers; M.length = 0; const add = (o, B, L, W) => { const v = B.linvel(); if (v.x || v.y || v.z) M.push({ x: o.x, z: o.z, y: o.y, a: o.a, L, W, vx: v.x, vz: v.z, r: .12 + Math.hypot(v.x, v.z) * h * 2 }); };
     for (const c of this.live) if (!c.still) add(c, c.body, c.bin ? .5 : SIZE[c.k][0], c.bin ? .5 : SIZE[c.k][1]); for (const c of traffic.c) if (c.body && c.e && c.hit != null) add({ x: c.x, z: c.z, y: c.body.translation().y, a: c.a }, c.body, ...SIZE[c.k]); trains.movers(M, h); for (const o of helis.low) if (!o.still) { add(o, o.body, ...o.size); if (M.at(-1)?.a === o.a) M.at(-1).o = o; }
-    for (const c of this.live) if (c.still) { const L = c.bin ? .5 : SIZE[c.k][0], W = c.bin ? .5 : SIZE[c.k][1]; if (M.some(m => Math.abs(m.y - c.y) < 4 && touching(m, c, m.L + 2 * m.r, m.W + 2 * m.r, L, W)) || (c.bin && !p.car && Math.hypot(c.x - p.pos.x, c.z - p.pos.z) < .75 && p.pos.y < c.y + .8)) { this.loosen(c); if (c.bin) this.kick(c, M); } }
+    for (const c of this.live) if (c.still) { const L = c.bin ? .5 : SIZE[c.k][0], W = c.bin ? .5 : SIZE[c.k][1]; if (M.some(m => Math.abs(m.y - c.y) < 3 && touching(m, c, m.L + 2 * m.r, m.W + 2 * m.r, L, W)) || (c.bin && !p.car && Math.hypot(c.x - p.pos.x, c.z - p.pos.z) < .75 && p.pos.y < c.y + .8)) { this.loosen(c); if (c.bin) this.kick(c, M); } }
   }
   kick(c, M) {                                                // a bin hit at speed flies off, tumbling
     for (const m of M) { const v = Math.hypot(m.vx || 0, m.vz || 0); if (v < 4 || !touching(m, c, m.L + 2 * m.r, m.W + .1, .44, .44)) continue; const x = m.vx / v, z = m.vz / v, o = (c.x - m.x) * -z + (c.z - m.z) * x, side = o + (o < 0 ? -1.2 : 1.2); c.body.setLinvel({ x: m.vx * 1.2 - z * side * 2, y: 1.2 + v * .1, z: m.vz * 1.2 + x * side * 2 }, true); c.body.setAngvel({ x: z * v * .7, y: side * 3, z: -x * v * .7 }, true); this.game.sound.thud(Math.min(.8, v / 20)); return; }
@@ -59,11 +59,11 @@ export class Cars {
     for (const c of this.live) {
       if (c.still) continue; const B = c.body, t = B.translation(), q = B.rotation(); c.m.next(t, q); if (B.isSleeping() && c !== this.game.p.car) { c.m.next(t, q); this.hold(c); continue; }
       if (!c.o) { if (Math.hypot(t.x - c.x, t.y - c.y, t.z - c.z) < .04 && c.q.angleTo(c.m.q1) < .03) continue; this.move(c); }
-      c.x = t.x; c.y = t.y; c.z = t.z; c.q.copy(q); if (!c.bin) c.a = heading(c.q); if (t.y < this.game.ter.h(t.x, t.z) - 2) this.right(c);
+      c.x = t.x; c.y = t.y; c.z = t.z; c.q.copy(q); if (!c.bin) c.a = heading(c.q); if (t.y < this.game.ter.at(t.x, t.z, t.y) - 2) this.right(c);
     }
   }
   right(c, B = c.body) {                                      // put back on its wheels where it is
-    const q = new THREE.Quaternion(), { x, z } = B.translation(), a = heading(q.copy(B.rotation())), y = Math.max(ground(this.game.ter, x, z, a, q), B.translation().y - .9); B.setTranslation({ x, y: y + .25, z }, true); B.setRotation(q, true); B.setLinvel(ZERO, true); B.setAngvel(ZERO, true);
+    const q = new THREE.Quaternion(), { x, z } = B.translation(), a = heading(q.copy(B.rotation())), Y = B.translation().y, y = Math.max(ground(this.game.ter, x, z, a, q, Y), Y - .9); B.setTranslation({ x, y: y + .25, z }, true); B.setRotation(q, true); B.setLinvel(ZERO, true); B.setAngvel(ZERO, true);
   }
   show(a, view, bins) {                                       // bins: their pool
     for (const c of this.used) if (c.body) c.m.show(c.o, a); if (this.bins.length) { bins.begin(); for (const c of this.bins) { if (c.body) c.m.show(c.o, a); const { x, z } = c.o.position, d = view.far(x, z); if (d < bins.keep || view.sees(x, z, 2)) { c.o.updateMatrix(); bins.move(c.o.matrix, [1, 1, 1], d); } } bins.flush(); }
