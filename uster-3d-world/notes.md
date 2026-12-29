@@ -201,9 +201,11 @@
 - From afar the openings stay closed with lids. That saves load and nobody can see it.
 
 ## Bridges
-- 27 of the surveyed bridges are built. Left out are a boardwalk, small crossings at ground level, railway bridges and pipes.
+- 27 of the surveyed bridges are built. 15 of them leave more than 1,85 m of room below. Left out are a boardwalk, small crossings at ground level, railway bridges and pipes.
 - The laser scan shows trees and lorries on decks. The deck is fitted to both ends and to the lower part of the scan, in strips across the bridge.
 - The terrain has no bridges, so it slopes down towards the stream before the bridge starts. Bridge ends are fitted to it over a few metres. A footbridge that would end in the air gets a ramp, except where it leads to a house door.
+- Pictures at dusk showed bright lines on the road at both ends of a bridge: the deck ended a few centimetres above the ground, and the low sun lit the end face. The deck now takes exactly the height of the ground where the two meet (1,2 cm above it), fading out over 3 m, and uses the same triangles as the ground there. At the corners, where the embankment drops away, up to 20 cm remain.
+- The ground colours come from a map seen from above, so the stream was painted onto the bridges. Decks carry a mark now: no water and no ballast, what is not road is pavement.
 - *Bruno-Schmid-Weg* can't be crossed: a small house stands on that bridge, in reality too.
 - 49 of 65 bus shelters from OpenStreetMap stood on the road, 40 of them in the lane. Cars got stuck at them on the bridge in *Zentralstrasse*. They stand at the roadside now; one had no room and is gone.
 
@@ -224,16 +226,17 @@
 - The underpasses take 1 draw call in Fallback and 2 in the other modes (one of them for the shadow). Triangles at once: at most 5 031 in Fallback, 14 652 on phones, 23 128 in Laptop, where both station underpasses can be in range and count twice because of the shadow. I had planned 15 000. The limits of the modes did not change and all of them are kept.
 - Railings, edges and undersides of bridges are part of the garden walls of each map piece and need no draw calls of their own.
 - Fallback was above its limit at first (121 calls), because the new map place in the underpass is measured too. In a covered passage it now draws the town only up to 300 m; nobody can see farther from there.
-- `levels.bin` has 595 kB.
+- `levels.bin` has 632 kB.
 
 ## Late shaders
 - All shadows share one material in three.js. Its shader depends on the side of the surface, on single or repeated objects and on the number of lights in the picture *before*. With underpasses a new combination appeared while walking. Every combination is drawn once while loading now (36 ms).
 
 ## Checks
-- New groups: under (every entrance to every other one, walking and running, at 60 and 20 pictures per second), tunnel (*Dammstrasse* by car at 30 to 100 km/h, traffic, trains above, no holes in the ground above, map jumps), bridges (8 road bridges by car, all 27 on foot, traffic, fast cars against the railings), gaps. air also changes the mode in an underpass.
+- New groups: under (every entrance to every other one, walking and running, at 60 and 20 pictures per second), tunnel (*Dammstrasse* by car at 30 to 100 km/h, traffic, trains above, no holes in the ground above, map jumps), bridges (8 road bridges by car, 26 bridges on foot, traffic, fast cars against the railings), gaps. air also changes the mode in an underpass.
 - `check_precision.py` compares every bridge and every open stair and ramp with the laser scan.
 - Not testable here: whether Phone Pro survives on the iPhone, sounds, and how it feels.
 
 ## Mistakes in my own checks
 - "Closed" at *Bruno-Schmid-Weg* counted as an error until I looked at the laser scan.
 - The first comparison with the scan measured stairs in the middle of each field, but the scan keeps the highest point of every half metre. That alone makes 12 cm on stairs.
+- The group solid once took the end of a footbridge for a house wall. The bridge leads to a house door, and whoever stands on it walks above the point where the check looked. The walker did stop 30 cm in front of the real wall.

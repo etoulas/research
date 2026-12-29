@@ -49,7 +49,7 @@ So roofs, volumes, streets and walls match the real town, while **facades are pl
 | Street edges | 0,04 m | 0,07 m | |
 | House walls above ground against the cadastral outline | less than 0,01 m | 0,35 m | 1,6 m |
 
-Bridges and underpasses are compared one by one with the laser scan. The middle deviation of the 23 bridges that are not hidden under trees or a house is 1 to 13 cm, that of the seven open stairs and ramps at three underpasses 0 to 12 cm. The two underpasses at the station can't be compared because their stairs and ramps are under roofs or trees. There the depth follows from the number of surveyed steps. At *Bahnhofstrasse* the same method was up to 25 cm off before I corrected it with the scan.
+Bridges and underpasses are compared one by one with the laser scan. The heights of the bridges were taken from the same scan, so this shows how well they were fitted, not how good the scan is. The middle deviation of the 23 bridges that are not hidden under trees or a house is 1 to 14 cm, that of the seven open stairs and ramps at three underpasses 0 to 12 cm. The two underpasses at the station can't be compared because their stairs and ramps are under roofs or trees. There the depth follows from the number of surveyed steps. At *Bahnhofstrasse* the same method was up to 25 cm off before I corrected it with the scan.
 
 An earlier version of this table said 1,8 m for 90 % of the walls. That number counted basement walls that lie entirely below ground. Of the 4,5 % of visible walls that still are more than 1,8 m from the outline, about two thirds stand inside it, half of all where the laser survey shows a real step in the building. A quarter belong to buildings that are missing in the cadastral survey.
 
@@ -79,7 +79,7 @@ M map with 18 places (or click anywhere), T time of day, O settings. Touch contr
 - **Jump out** in the air with a parachute, and land on a street or a roof. If you forget to open it, it opens by itself about 40 m above whatever is below. It also works when you fall off a high-rise. The empty helicopter lands on its own; the map brings it back to its place.
 
 - **Go underground** at the station: two underpasses lead from the station square to the platforms and to the other side of the tracks. There are two more for pedestrians at *Bahnhofstrasse* and *Zürichstrasse*. Steps echo in there and the town gets quieter.
-- **Drive under the tracks** in *Dammstrasse* and over the motorway and the stream on 8 road bridges. Traffic does the same. You can walk under most bridges.
+- **Drive under the tracks** in *Dammstrasse* and over the motorway and the stream on 8 road bridges. Traffic does the same. 15 of the 27 bridges are high enough to walk under.
 - **Go into the kiosk** at the station square, the first building that is open. The door slides open by itself. You start every visit to the page with CHF 20.00. At the counter there are coffee, Gipfeli, sandwiches, mineral water, chocolate and magazines. What you buy is in your hand for a few seconds. A coffee makes you run at 34 instead of 24 km/h for 30 seconds.
 
 ## Four device modes
