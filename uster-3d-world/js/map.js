@@ -4,12 +4,12 @@ import { pairs, triples } from './town.js';
 import { panel } from './settings.js';
 
 const $ = s => document.querySelector(s), MINOR = /foot|path|steps/;
-// name, where to stand, what to look at; heli: number of the helicopter that comes back there, y: height of the roof to stand on
+// name, where to stand, what to look at; heli: number of the helicopter that comes back there, y: height of the roof or of the floor below ground
 export const SPOTS = [
   ['Station square', 42, 54, -10, 5], ['Platforms', 47, 23, -60, -62], ['Old station', 102, 54, 81, 18], ['Illuster', -62, 72, -120, 92], ['Stadthaus', 96, 318, 95, 250],
   ['Stadtpark', -190, 330, -150, 362], ['Reformed church', -130, 585, -74, 555], ['Uster castle', 48, 632, 7, 593], ['St. Andreas', 350, 170, 399, 128], ['Hospital', 400, -335, 470, -290],
   ['Hegetsbergstrasse', 1150, 46, 1000, -110], ['Oberuster', 985, 604, 1040, 650], ['Hallenbad Buchholz', 560, -985, 611, -1023], ['Winikon', 200, -1290, 150, -1200],
-  ['Hospital helipad', 474, -307, 467, -311, { heli: 0, y: 28.9 }], ['Stadthaus helicopter', 111, 272, 105, 265, { heli: 1 }], ['Kiosk', 28.8, 40.8, 35.4, 32.6]];
+  ['Hospital helipad', 474, -307, 467, -311, { heli: 0, y: 28.9 }], ['Stadthaus helicopter', 111, 272, 105, 265, { heli: 1 }], ['Kiosk', 28.8, 40.8, 35.4, 32.6], ['Station underpass', 15.3, -12.5, 17, 12, { y: -3.88 }]];
 
 export function mark(c, x, y, r) {                            // where a helicopter stands
   c.fillStyle = '#1d5fa8'; c.strokeStyle = '#fff'; c.lineWidth = r / 4; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); c.font = `800 ${r * 1.3}px Archivo,Arial`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('H', x, y + r * .08); c.textBaseline = 'alphabetic';

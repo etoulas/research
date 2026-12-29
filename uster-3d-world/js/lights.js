@@ -26,7 +26,13 @@ export class Lights {
     set(cam.layers, 'mask', bit); this.grp.visible = on; for (const m of sky.maps) m.l.shadow.needsUpdate = on === now; r.render(scene, cam);
     for (const [o, k, v] of old.reverse()) o[k] = v; this.grp.visible = now; if (on === now) { for (const m of sky.maps) m.l.shadow.needsUpdate = true; sky.steps = -1; }
   }
-  warm() { this.draw(this.first(), this.grp.visible); }
+  warm() {
+    const now = this.grp.visible, all = this.first(), cast = new Map(); this.draw(all, now);
+    // All plain shadows share one material. three.js looks for its shader whenever single and repeated objects take turns, and what it finds depends on the side and on
+    // the number of lights in the picture before. So each kind is drawn right after another kind, after a picture by day and one by night.
+    for (const o of all) { const m = [].concat(o.material)[0]; if (o.castShadow && !o.customDepthMaterial && !m.alphaTest && !m.map && !m.alphaMap) cast.set([!!o.isInstancedMesh, !!o.instanceColor, m.side].join(), o); }
+    for (const [k, o] of cast) { const other = [...cast].find(([q]) => q.split(',')[0] !== k.split(',')[0])?.[1]; if (other) for (const lit of [now, !now]) { this.draw([other], now); if (lit !== now) this.draw([], lit); this.draw([o], now); } }
+  }
   later() { this.todo = this.first(); this.half = !this.grp.visible; }
   update(dt) {
     if (this.todo?.length) { if (this.half === this.grp.visible) this.todo = null; else this.draw(this.todo.splice(0, 4), this.half); }

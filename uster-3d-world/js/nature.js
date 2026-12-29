@@ -90,7 +90,7 @@ export function grass(ter, count, R) {            // tufts wrap around the playe
     if(lay<250.){vec3 m=vec3(maskUv(w),lay);vec4 A=(textureLod(tMa,m,0.)*255.-128.)/32.;vec2 B=(textureLod(tMb,m,0.).rg*255.-128.)/32.;k=step(A.r,-.15)*step(A.g,-.1)*step(A.b,-.2)*step(A.a,-.4)*step(B.r,-.1)*step(B.g,-.1);}
     vec2 f=clamp((w-uMap.xy)/${ter.c.toFixed(1)},vec2(0.),vec2(${ter.nx - 1}.01,${ter.nz - 1}.01)-.02);vec2 ij=floor(f),q=f-ij;float a_=texelFetch(tH,ivec2(ij),0).r,b_=texelFetch(tH,ivec2(ij)+ivec2(1,0),0).r,c_=texelFetch(tH,ivec2(ij)+ivec2(0,1),0).r,d_=texelFetch(tH,ivec2(ij)+ivec2(1,1),0).r;
     float y=q.x+q.y<=1.?a_+(b_-a_)*q.x+(c_-a_)*q.y:d_+(c_-d_)*(1.-q.x)+(b_-d_)*(1.-q.y);
-    float s_=k*(.55+.8*aO.z)*(1.-smoothstep(R*.55,R,distance(w,uP.xz)));float an=aO.z*40.;mat2 ro=mat2(cos(an),-sin(an),sin(an),cos(an));
+    float s_=k*step(abs(fract(a_*100.+.5)-.5),.15)*(.55+.8*aO.z)*(1.-smoothstep(R*.55,R,distance(w,uP.xz)));float an=aO.z*40.;mat2 ro=mat2(cos(an),-sin(an),sin(an),cos(an));
     vec3 transformed=vec3(position.x,position.y,position.z)*s_;transformed.xz=ro*transformed.xz;transformed.x+=sin(uTime*2.+w.x*.8+w.y*.5)*.12*transformed.y;transformed+=vec3(w.x,y,w.y);
     vC=mix(softAt(w),vec3(.055,.092,.022),.6)*vec3(.92,1.12,.8)*(.6+position.y*7.)*(.75+.5*aO.z);`);
     s.fragmentShader = 'varying vec3 vC;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb=vC;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');

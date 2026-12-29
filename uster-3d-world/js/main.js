@@ -67,7 +67,7 @@ async function boot() {
     x = clamp(x, limits.x0 + 1, limits.x1 - 1); z = clamp(z, limits.z0 + 1, limits.z1 - 1); const at = solid.free(x, z, y), up = y > ter.walk(x, z, y) + .5 && phys.fits(solid.body, { x, y: y + 1, z }) && !solid.shut(x, y, z); use(walk, ...(up ? [x, z, y] : at)); cars.near(p.pos); phys.sync(); p.yaw = yaw; hud.t = 0;
     world.at = { x: p.pos.x, z: p.pos.z }; world.pump(); world.cull(); ter.update(p.pos, true); view.dirty = true; pace.skip();
   };
-  const face = (x, z) => Math.atan2(p.pos.x - x, p.pos.z - z), go = s => { if (s[5]) helis.home(helis.list[s[5].heli]); place(s[1], s[2], p.yaw, s[5]?.y); p.yaw = face(s[3], s[4]); p.pitch = .04; };
+  const face = (x, z) => Math.atan2(p.pos.x - x, p.pos.z - z), go = s => { if (s[5]?.heli >= 0) helis.home(helis.list[s[5].heli]); place(s[1], s[2], p.yaw, s[5]?.y); p.yaw = face(s[3], s[4]); p.pitch = .04; };
   const travel = async (x, z, then) => { if (world.find(x, z).geo < 2) { hud.tip.textContent = 'Loading this part of town'; game.playing = false; await world.near(x, z); game.playing = true; } then(); };
 
   const map = game.map = new TownMap(game, (a, z) => Array.isArray(a) ? travel(a[1], a[2], () => go(a)) : travel(a, z, () => place(a, z))), hud = game.hud = new Hud(game);

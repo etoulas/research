@@ -105,5 +105,5 @@ export class Interiors {
     this.game = game; this.list = PLANS.map(p => new Room(game, p)); for (const r of this.list) game.solid.open(r, r.r.map(([u, v]) => r.out(u, v)));
   }
   step(h) { for (const r of this.list) r.step(h); }
-  update(dt) { for (const r of this.list) r.update(dt); const { cam, solid, sound } = this.game, inside = !!solid.room(cam.position.x, cam.position.z) && cam.position.y < this.list[0].floor + 3; if (inside !== this.inside) { this.inside = inside; sound.hush(inside); } }
+  update(dt) { for (const r of this.list) r.update(dt); const { cam: { position: c }, solid, sound, ter } = this.game, inside = solid.room(c.x, c.z) && c.y < this.list[0].floor + 3 ? 1 : ter.levels.hall(c.x, c.y, c.z) ? 2 : 0; if (inside !== this.inside) { this.inside = inside; sound.hush(inside); } }
 }
