@@ -114,6 +114,10 @@ class Place:
         s.low = []
         for q in d.get("low", []):
             g = (Polygon(q["shape"]) if "shape" in q else s.between(q)).buffer(.08, join_style="mitre")      # the edge of the ground is hidden inside the walls
+            if "path" in q:                                   # no strip of the upper ground stays between a path and the stairs or the mouth it leads to
+                both = unary_union([done, g]); gap = both.buffer(.4, join_style="mitre").buffer(-.4, join_style="mitre").difference(both.buffer(.001)).difference(unary_union([w for w, p in objects if p["artzh"] == "Mauer" and w.distance(g) < 3]))
+                for t in F.polys(gap):
+                    if t.area > .01 and t.distance(done) < .02 and t.distance(g) < .02: g = max(F.polys(unary_union([g, t.buffer(.02, join_style="mitre")]).buffer(0)), key=lambda q: q.area); print(s.name, "gap closed", [round(v, 1) for v in t.centroid.coords[0]], round(t.area, 2))
             s.low.append(dict(poly=max(F.polys(g.difference(done.buffer(1e-4))), key=lambda t: t.area), path=[q["path"]] if "path" in q else q.get("floor")))
         s.all = unary_union([p.poly for p in s.parts]); s.halls = unary_union([p.poly for p in s.parts if not p.open]); s.pits = unary_union([p.poly for p in s.parts if p.open])
         s.lows = unary_union([q["poly"] for q in s.low]) if s.low else Polygon()
@@ -271,7 +275,8 @@ for P in places:
         for k, q in enumerate(P.low):
             if q["poly"].contains(c): return k
         return "pit" if P.pits.contains(c) else "under" if P.under.contains(c) else "top"
-    ks = [kind(f) for f in fs]; hall = lambda x, z: next((p for p in P.parts if not p.open and p.poly.distance(Point(x, z)) < .004), None); Y = {}; touch = collections.defaultdict(set)
+    ks = [kind(f) for f in fs]; ks = ["pit" if k == "top" and f.buffer(-.012).is_empty and dug.distance(f) < .01 else k for f, k in zip(fs, ks)]      # slivers beside an opening go with it: they would hang in the air
+    hall = lambda x, z: next((p for p in P.parts if not p.open and p.poly.distance(Point(x, z)) < .004), None); Y = {}; touch = collections.defaultdict(set)
     for f, k in zip(fs, ks):
         for r in (f.exterior, *f.interiors):
             for q in r.coords: touch[snap(*q[:2])].add(k)
@@ -290,6 +295,7 @@ for P in places:
         for t in pieces(f): q = [snap(x, z) for x, z in t]; t3 = [(x, Y[c, (x, z)], z) for x, z in q]; m = tri_normal(t3); out.append((c, k == "pit", q, t3)); [N[c, v].__iadd__(m) for v in q]
     edge = R.boundary
     for (c, q), m in N.items(): N[c, q] = slope(*q) if c == "top" and q[0] % 2 == 0 and q[1] % 2 == 0 and edge.distance(Point(q)) < .01 else m / (np.linalg.norm(m) or 1)
+    thin = lambda q: abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1])) / max(np.hypot(*np.subtract(q[i], q[i - 1])) for i in range(3)) < .004; out = [o for o in out if not thin(o[2])]      # no surface at all, but something to bump into
     for c, lid, q, t3 in out: x, z = np.mean([v[0] for v in q]), np.mean([v[1] for v in q]); bits[block(x, z)].add(t3, [N[c, v] for v in q], P.name if lid else None)
     P.cover = [t3 for c, lid, q, t3 in out if not lid]
     # walls where the ground in front of a mouth is lower than the ground beside it
@@ -325,7 +331,8 @@ for P in places:
                     if r.area < .01: continue
                     ring = [cm(lift(r) + .01) if up else q[0]]
                     for x, z in list(r.exterior.coords)[:-1]: d, i = tops.query((x, z), k=min(2, len(R))); w = 1 / (d + 1e-3); ring += [cm(x), cm(z), cm((R[i, 2] * w).sum() / w.sum())]
-                    if up and max(ring[3::3]) <= ring[0] + 5: continue
+                    if up and max(ring[3::3]) <= ring[0] + 15: continue
+                    if up: ring[3::3] = [max(v, ring[0] + 2) for v in ring[3::3]]      # the scan sometimes saw the path below
                     new.append(ring)
                     if up:                                    # these pieces are open at the bottom
                         for t in pieces(r): P.mesh.tri([(x, lift(r) + .01, z) for x, z in t], (0, -1, 0), STONE, 1)
@@ -368,11 +375,16 @@ def deck(g, L, name, thick, keep=None, y=None):
     for f in fs:
         for t in pieces(f):
             t3 = [(x, y(x, z), z) for x, z in t]; m = tri_normal(t3); m = m / np.linalg.norm(m); B.add(t3, [m] * 3); lo = [(a, b - thick, c_) for a, b, c_ in t3]; DS.tri(*t3, (0, 1, 0)); DS.tri(*lo, (0, -1, 0)); nn = np.cross(np.subtract(lo[1], lo[0]), np.subtract(lo[2], lo[0])); lo = lo if nn[1] < 0 else [lo[0], lo[2], lo[1]]; X["quads"].append([cm(v) for q in (*lo, lo[2]) for v in q])
+    rs = []
     for (a, b), who in edges(fs).items():
         if len(who) != 1: continue
         n = wall_dir(a, b, fs[who[0]]); ya, yb = y(*a), y(*b); q = [(a[0], ya - thick, a[1]), (b[0], yb - thick, b[1]), (b[0], yb, b[1]), (a[0], ya, a[1])]; nn = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])); q = q if nn[0] * n[0] + nn[2] * n[1] < 0 else [q[1], q[0], q[3], q[2]]; X["quads"].append([cm(v) for p in q for v in p]); DS.quad(*q, (-n[0], 0, -n[1]))
         m = Point(np.add(a, b) / 2); near = min((LineString([s[:2], e[:2]]) for P in L for s, e in zip(P, P[1:])), key=lambda l: l.distance(m)); u, w = np.subtract(near.coords[1], near.coords[0]) / near.length, np.subtract(b, a) / math.dist(a, b)
-        if abs(u @ w) > .8 and (keep is None or keep(m)): rail(a, b, ya, yb, n, .14, "deck")
+        if abs(u @ w) > .8 and (keep is None or keep(m)): rs.append((a, b, ya, yb, n))
+    while rs:                                                 # railings, without lone short pieces
+        l = [rs.pop()]; grown = True
+        while grown: more = [r for r in rs if any(min(math.dist(r[i], q[j]) for i in (0, 1) for j in (0, 1)) < .05 for q in l)]; rs = [r for r in rs if r not in more]; l += more; grown = bool(more)
+        if sum(math.dist(r[0], r[1]) for r in l) > 2.6: [rail(*r, .14, "deck") for r in l]
     bridges.append(dict(p=[cm(v) for q in list(g.exterior.coords)[:-1] for v in q[:2]], l=[[cm(v) for p in P for v in p[:3]] for P in L], t=cm(thick), n=name)); return y
 def rail(a, b, ya, yb, n, off, kind):                         # n points to where the railing stands
     k = max(1, math.ceil(math.dist(a, b) / 2.6)); X = extra[key(*(np.add(a, b) / 2))]
@@ -394,6 +406,11 @@ for P in places:                                              # openings get a k
                         if math.dist(a[:2], s[:2]) < .002 and math.dist(e[:2], b[:2]) < 2.7: a = e; grown = True; break
                     if grown: left.remove(q); break
             rail(a[:2], b[:2], a[2], b[2], n if kind_ != "mouth" else [-v for v in n], .13 if kind_ != "wall" else .15, kind_)
+homes = {}
+def house(x, z, r):                                         # is there a house within r metres?
+    k = key(x, z)
+    if k not in homes: homes[k] = unary_union([Polygon(np.array(b["p"][0]).reshape(-1, 2) / 100).buffer(0) for b in chunk(*k)["b"] if b["p"] and len(b["p"][0]) > 5]); shapely.prepare(homes[k])
+    return homes[k].distance(Point(x, z)) < r
 for g in sorted(BR, key=lambda g: -g.area):
     c = g.centroid
     if g.area < 12 or not F.inside(c.x, c.y, 4) or any(math.dist(c.coords[0], s) < 6 for s in PLAN.SKIP) or any(r.intersects(g) for r in rails): continue
@@ -419,17 +436,42 @@ for g in sorted(BR, key=lambda g: -g.area):
     if low > -.5: continue
     L = [[(*at(s), float(v)) for s, v in zip(S[:: 3] if len(S) > 8 else S, y[:: 3] if len(S) > 8 else y)]]
     if L[0][-1][:2] != tuple(at(S[-1])): L[0].append((*at(S[-1]), float(y[-1])))
-    def height(x, z, S=S, Y_=y, A=A, B_=B_, cf=cf, C=C, u=u, n=n, mb=mb, at=at, t0=t0, t1=t1):      # the ends fit the ground over their whole width
-        s, o = (np.array([x, z]) - C) @ u, (np.array([x, z]) - C) @ n - mb; plane = lambda s, o: float(np.interp(s, S, Y_)) + (cf[0] + (cf[1] - cf[0]) * (s - A) / (B_ - A)) * o; h = plane(s, o)
-        for e, k in ((A, (t0 + 1.5 - s) / (t0 + 1.5 - A)), (B_, (s - t1 + 1.5) / (B_ - t1 + 1.5))):
-            if k > 0: k = min(k, 1); h += k * k * (3 - 2 * k) * float(np.clip(ground(*at(e, o)) + LIFT - plane(e, o), -.7, .7))
+    O = np.linspace(b0 + .05, b1 - .05, max(5, int((b1 - b0) / (.5 if half > 2.5 else .2)) + 1)) - mb; sl = [float((y[min(3, len(y) - 1)] - y[0]) / (S[min(3, len(S) - 1)] - S[0])), float((y[-1] - y[max(-4, -len(y))]) / (S[-1] - S[max(-4, -len(S))]))]
+    plane = lambda s, o, S=S, Y_=y, A=A, B_=B_, cf=cf, sl=sl: float(np.interp(s, S, Y_)) + sl[0] * min(0, s - A) + sl[1] * max(0, s - B_) + (cf[0] + (cf[1] - cf[0]) * min(1, max(0, (s - A) / (B_ - A)))) * o
+    def reach(side, d):                                       # for each strip across the width: where the surveyed deck ends (e) and where the ground takes over (f). Most bridges end at a slant
+        e, f = [], []; out = min(t1 - t0, 40) * .45
+        for o in O:
+            q = LineString([at(-80, o), at(80, o)]).intersection(g); v = [float((np.array(p_[:2]) - C) @ u) for k in getattr(q, "geoms", [q]) if k.length for p_ in k.coords]
+            if not v or abs((min(v) if d < 0 else max(v)) - side) > out: e.append(None); f.append(None); continue
+            e.append(min(v) if d < 0 else max(v)); gap = [ground(*at(e[-1] + d * k / 4, o)) - plane(e[-1] + d * k / 4, o) for k in range(68)]; hit = next((k for k in range(64 if half > 2.5 else 26) if min(gap[k:k + 4]) > -.14 or min(gap[k:k + 7]) > -.35 and max(gap[k:k + 7]) - min(gap[k:k + 7]) < .13), None); f.append(None if hit is None else e[-1] + d * hit / 4)
+        m = float(np.mean([v for v in e if v is not None] or [side])); door = house(*at(m + d * .5), .9); ramp = not door and not any(v is not None for v in f)      # some lead to the door of a house
+        if door: x, z = at(m); extra[key(x, z)].setdefault("doors", []).append([cm(x), cm(z), cm(plane(m, 0))])
+        if ramp:                                               # it ends in the air, a step above the path: a ramp leads down
+            for k in range(len(O)):
+                if e[k] is not None: h = plane(e[k], O[k]) - ground(*at(e[k] + d * 3, O[k])); f[k] = e[k] + d * 4.5 * h if .3 < h < 1.8 else None
+        for k in range(len(O)):                                # beside the road the ground may stay lower: as far as the strips next to it
+            if e[k] is not None and f[k] is None: near = [f[m] for r in range(1, 6) for m in (k - r, k + r) if 0 <= m < len(O) and f[m] is not None and e[m] is not None]; e[k] = (e[k], near[0] if near else e[k])
+        f = [v if v is not None else q[1] if isinstance(q, tuple) else None for v, q in zip(f, e)]; e = [q[0] if isinstance(q, tuple) else q for q in e]; ks = [k for k in range(len(O)) if e[k] is not None]; return O[ks], np.array([e[k] for k in ks]), np.array([f[k] if (f[k] - e[k]) * d > 0 else e[k] for k in ks]), ramp, door
+    E0, E1 = reach(t0, -1), reach(t1, 1)
+    def height(x, z, C=C, u=u, n=n, mb=mb, at=at, plane=plane, E0=E0, E1=E1):      # the ends fit the ground over their whole width
+        s, o = (np.array([x, z]) - C) @ u, (np.array([x, z]) - C) @ n - mb; h = plane(s, o)
+        for (o_, e, f, ramp, door), d in ((E0, -1), (E1, 1)):
+            if door: continue
+            a, b = float(np.interp(o, o_, e)) - d * 1.5, float(np.interp(o, o_, f)); k = min(1, max(0, (s - a) / (b - a)))
+            if k > 0: h += k * k * (3 - 2 * k) * float(np.clip(ground(*at(b, o)) + LIFT - plane(b, o), -1.9 if ramp else -.4, .7))
         return h
-    def across(s): q = LineString([C + u * s - n * 60, C + u * s + n * 60]).intersection(g); o = [(np.array(p[:2]) - C) @ n for k in getattr(q, "geoms", [q]) if k.length for p in k.coords]; return (min(o), max(o)) if o else (b0, b1)
-    box = lambda s0, s1, o: Polygon([C + u * s0 + n * o[0], C + u * s1 + n * o[0], C + u * s1 + n * o[1], C + u * s0 + n * o[1]])
-    grow = unary_union([g, box(A, t0 + 1.2, across(t0 + 1.2)), box(t1 - 1.2, B_, across(t1 - 1.2))]).simplify(.03); grow = max(F.polys(grow), key=lambda q: q.area); grow = Polygon(grow.exterior)
-    rim = lambda m, C=C, u=u, n=n, across=across, t0=t0, t1=t1: (lambda s, o: t0 - .4 < s < t1 + .4 and min(abs(o - v) for v in across(min(max(s, t0 + 1.2), t1 - 1.2))) < .8)((np.array(m.coords[0]) - C) @ u, (np.array(m.coords[0]) - C) @ n); y = deck(grow, L, name, .9 if t1 - t0 > 22 else .5, rim, height); 
+    parts = [g]
+    for (o_, e, f, *_), d in ((E0, -1), (E1, 1)):
+        for k in range(len(o_) - 1):
+            if o_[k + 1] - o_[k] < .8: q = Polygon([at(e[k] - d * .3, o_[k]), at(f[k] + d * .02, o_[k]), at(f[k + 1] + d * .02, o_[k + 1]), at(e[k + 1] - d * .3, o_[k + 1])]); parts.append(q.buffer(.06, join_style="mitre") if q.is_valid else q.buffer(0))
+    grow = max(F.polys(unary_union(parts).buffer(.1, join_style="mitre").buffer(-.1, join_style="mitre").simplify(.06)), key=lambda q: q.area); grow = Polygon(grow.exterior)
+    def rim(m, C=C, u=u, n=n, mb=mb, E0=E0, E1=E1, grow=grow, height=height):      # a railing along both sides, as far as it goes down beside them
+        s, o = (np.array(m.coords[0]) - C) @ u, (np.array(m.coords[0]) - C) @ n - mb
+        if np.interp(o, E0[0], E0[1]) - .2 < s < np.interp(o, E1[0], E1[1]) + .2: return True
+        w = next((np.array([m.x, m.y]) + n * k for k in (.7, -.7) if not grow.contains(Point(np.array([m.x, m.y]) + n * k))), None); return w is not None and ground(*w) < height(m.x, m.y) - .7
+    y = deck(grow, L, name, .9 if t1 - t0 > 22 else .5, rim, height); across = lambda s: (lambda q: (min(q), max(q)))([(np.array(p_[:2]) - C) @ n for k in F.polys(grow) for p_ in LineString([C + u * s - n * 60, C + u * s + n * 60]).intersection(k).coords] or [b0, b1]) if LineString([C + u * s - n * 60, C + u * s + n * 60]).intersection(grow).geom_type == "LineString" else (b0, b1)
     over = max((ground(x, z) - y(x, z), abs(a)) for a in np.arange(A, B_, 1) for b_ in np.linspace(*across(min(max(a, t0 + 1.2), t1 - 1.2)), 9)[1:-1] for x, z in [C + u * a + n * b_])
-    report.append((name, c, L[0], f"longer by {t0 - A:.1f} and {B_ - t1:.1f} m, {ok.mean() * 100:.0f} % measured, {-low:.1f} m above the ground, ground at most {over[0] * 100:.0f} cm above the deck"))
+    report.append((name, c, L[0], f"longer by {(E0[1] - E0[2]).min():.1f} to {(E0[1] - E0[2]).max():.1f} and {(E1[2] - E1[1]).min():.1f} to {(E1[2] - E1[1]).max():.1f} m, {ok.mean() * 100:.0f} % measured, {-low:.1f} m above the ground, ground at most {over[0] * 100:.0f} cm above the deck"))
 for name, c, L, e in report: print(f"  {name} ({c.x:.0f}, {c.y:.0f}) {L[0][2]:.2f} to {L[-1][2]:.2f}, middle {L[len(L) // 2][2]:.2f}; {e}")
 
 # ---------------------------------------------------------------- 7. light, traffic, files
@@ -499,6 +541,25 @@ for i in range(NI):                                           # the laser took r
         for k, l in D["props"].items():
             m = [n for n, v in enumerate(l) if k in ("bin", "bench", "lamp", "hydrant", "bollard", "post", "car") and no_bin.contains(Point(v[0] / 100, v[1] / 100))]
             if m: extra[i, j].setdefault("props", {})[k] = m
+# bus stops: OpenStreetMap has many of them in the middle of the road, with the shelter in a lane. They go to the side, two of a pair to opposite ones
+ROAD = [(l, w) for l, cl, _, w in roads if cl in ("secondary", "tertiary", "residential", "unclassified", "living_street", "service")]; rtree = shapely.STRtree([l for l, _ in ROAD]); stops = []; moved = dropped = 0
+for i in range(W["ni"]):
+    for j in range(W["nj"]):
+        D = chunk(i, j); homes = [Polygon(np.array(b["p"][0]).reshape(-1, 2) / 100).buffer(0) for b in D["b"] if b["p"] and len(b["p"][0]) > 5]; htree = shapely.STRtree(homes)
+        for k, (x, z, a) in enumerate(D["props"].get("bus", [])):
+            c = Point(x / 100, z / 100); l, w = min((ROAD[q] for q in rtree.query(c.buffer(12)) if ROAD[q][1] > 4.5), key=lambda q: q[0].distance(c), default=(None, 0))
+            if l is None: continue
+            t = l.project(c); f = l.interpolate(t); off = l.distance(c); back = Point(x / 100 - math.cos(a / 1000) * 1.95, z / 100 - math.sin(a / 1000) * 1.95)
+            if off > w / 2 + .4 and l.distance(back) > w / 2 + .3: continue      # neither the pole nor the shelter stands on the road
+            q, e = l.interpolate(max(0, t - 1)), l.interpolate(min(l.length, t + 1)); d = np.array([e.x - q.x, e.y - q.y]); d /= np.linalg.norm(d); m = np.array(l.interpolate(t).coords[0]); best = []
+            for side in (1, -1):
+                n = np.array([-d[1], d[0]]) * side; o = m + n * (w / 2 + .7); room = Polygon([o + d * 1.8 - n * .3, o - d * 1.8 - n * .3, o - d * 1.8 + n * 2.2, o + d * 1.8 + n * 2.2])
+                if any(homes[h].intersects(room) for h in htree.query(room)) or any(ROAD[h][0].distance(room) < ROAD[h][1] / 2 for h in rtree.query(room.buffer(8)) if ROAD[h][0] is not l) or no_tree.intersects(room): continue
+                best.append((off > 1 and (np.array([x / 100, z / 100]) - m) @ n < 0, sum(1 for s, n_ in stops if math.dist(s, m) < 70 and n_ @ n > .5), side < 0, o, n))
+            extra[i, j].setdefault("props", {}).setdefault("bus", []).append(k)
+            if not best: dropped += 1; continue
+            _, _, _, o, n = min(best, key=lambda v: v[:3]); stops.append((m, n)); moved += 1; extra[i, j].setdefault("stops", []).append([cm(o[0]), cm(o[1]), round(math.atan2(-n[1], -n[0]) * 1000)])
+print("bus stops moved to the side", moved, "without room", dropped)
 print("trees taken out", sum(len(v.get("trees", [])) for v in extra.values()), "props taken out", [v["props"] for v in extra.values() if "props" in v])
 ids = {n: k for k, n in enumerate(W["names"])}; G = W["graph"]; G["e"] = [e for e in G["e"] if len(e) < 6]; nodes = {}
 for a, b, _, _, p in G["e"]: nodes[tuple(p[:2])] = a; nodes[tuple(p[-2:])] = b

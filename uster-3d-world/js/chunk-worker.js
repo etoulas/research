@@ -60,7 +60,7 @@ function cut(T, C) {                                         // a wall triangle 
     L = L.flatMap(P => { const mid = side(side(P, 0, u0, 1), 0, u1, -1); return [side(P, 0, u0, -1), side(P, 0, u1, 1), side(mid, 1, y, 1)]; }).filter(P => P.length > 2); } return L.flatMap(P => P.slice(2).map((q, i) => [P[0], P[i + 1], q]));
 }
 async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
-  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); for (const b of B) b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
+  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
   for (let i = 0, o = 0; i < NW; i++) {
     const [bi, ax, az, ex, ez, H, bot, nt_] = wl.subarray(i * 8, i * 8 + 8), b = B[bi], shop = nt_ >= 10000, nt = nt_ % 10000, a = [ax / 100, az / 100], e = [ex / 100, ez / 100];
@@ -78,7 +78,8 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
     if (b.s === 1 && bot < 150 && W > 7 && h > 5.6 && (nz > .35 || S > .72)) {                                    // balconies: not in the survey, plausible for these blocks
       const nb = Math.max(1, Math.floor((W - .5) / 3.3)), bw = W / nb, col = rgb([0x8d9296, 0xb9b6ae, 0x4c5054][bi % 3]), slab = rgb(0xb4b1aa), O = [a[0], g, a[1]], t = [tx, tz], n = [nx, nz];
       for (let f = 1; f < Math.floor((h + .25) / fh); f++) for (let k = 0; k < nb; k++) if ((k + bi % 2) % 3 !== 2) {
-        const y = f * fh; out.box(O, t, n, k * bw - .01, (k + 1) * bw + .01, y - .11, y + .07, 0, 1.4, slab, true); out.box(O, t, n, k * bw, (k + 1) * bw, y + .07, y + 1.02, 1.35, 1.39, col, true);
+        const y = f * fh; if (more?.doors?.some(([x, z, d]) => Math.hypot(a[0] + tx * (k + .5) * bw - x / 100, a[1] + tz * (k + .5) * bw - z / 100) < 3 && Math.abs(g + y - 1 - d / 100) < 2.6)) continue;      // a footbridge leads to the door here
+        out.box(O, t, n, k * bw - .01, (k + 1) * bw + .01, y - .11, y + .07, 0, 1.4, slab, true); out.box(O, t, n, k * bw, (k + 1) * bw, y + .07, y + 1.02, 1.35, 1.39, col, true);
       }
     }
     if (bot < 160 && h > .8) { segs.set([a[0], a[1], e[0], e[1], g + h], ns * 5); ns++; }

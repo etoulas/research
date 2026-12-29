@@ -7,7 +7,7 @@ const NEAR = 40, FAR = 64,
    MASS = 1300, MIDDLE = .42, UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3(), v = new THREE.Vector3(), e = new THREE.Euler();
 
 export function ground(ter, x, z, a, q, y) {                 // a car's height and tilt on the ground, heading a; y: about how high it is now, see Terrain.at
-  const C = Math.cos(a), S = Math.sin(a), f = ter.at(x + C * 1.3, z + S * 1.3, y), r = ter.at(x - C * 1.3, z - S * 1.3, y), l = ter.at(x + S, z - C, y), k = ter.at(x - S, z + C, y);
+  const C = Math.cos(a), S = Math.sin(a), f = ter.at(x + C * 1.3, z + S * 1.3, y), r = ter.at(x - C * 1.3, z - S * 1.3, y), l = ter.at(x + S, z - C, y), k = ter.at(x - S, z + C, y), m = Math.max(f, r, l, k) - .7; if (f < m || r < m || l < m || k < m) { q.setFromEuler(e.set(0, -a, 0, 'YXZ')); return ter.at(x, z, y); }      // one wheel over the edge of a bridge
   q.setFromEuler(e.set(Math.atan2(l - k, 2), -a, Math.atan2(f - r, 2.6), 'YXZ')); return (f + r) / 2;
 }
 export const heading = q => { v.set(1, 0, 0).applyQuaternion(q); return Math.atan2(v.z, v.x); }, upright = q => v.copy(UP).applyQuaternion(q).y;
