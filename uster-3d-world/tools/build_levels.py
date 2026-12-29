@@ -42,7 +42,7 @@ key = lambda x, z: (int((x - X0) // CHUNK), int((z - Z0) // CHUNK))
 extra = collections.defaultdict(lambda: dict(quads=[], rails=[], gw={}, cut={}))      # what the map pieces draw with their garden walls
 
 class Mesh:                                                   # triangles with everything the browser needs; corners that are the same in all of it are shared
-    def __init__(s): s.v = {}; s.p = []; s.n = []; s.c = []; s.uv = []; s.mid = []; s.i = []; s.small = []; s.fine = False      # small: numbers of the triangles that Fallback leaves out
+    def __init__(s): s.v = {}; s.p = []; s.n = []; s.c = []; s.uv = []; s.mid = []; s.i = []; s.small = []; s.fine = False; s.move = {}      # small: numbers of the triangles that Fallback leaves out; move: metres by which corners go up after the light is calculated
     def tri(s, P, n, col, pat=0, uv=None):
         a, b, c = [np.array(q, float) for q in P]; m = np.cross(b - a, c - a); l = np.linalg.norm(m)
         if l < 1e-7: return
@@ -200,14 +200,18 @@ for P in places:
             q = [(x, p.y(x, z) if flat is None else flat, z) for x, z in t]; M.tri(q, UP, C, pat, [(v[0], v[2]) for v in q]); S.tri(*[(x, p.y(x, z), z) for x, z in t], UP, int(not p.open))
             if not p.open: r = [(x, p.roof(x, z), z) for x, z in t]; M.tri(r, DOWN, CEIL, 1, [(v[0], v[2]) for v in r]); B.tri(*r, DOWN)
     # walls
-    def side(a, b, n, lo, hi, C, u0=0, tile=False, solid=True):      # lo and hi: heights at a and b; one row of tiles, concrete above
+    def side(a, b, n, lo, hi, C, u0=0, tile=False, solid=True, seal=0):      # lo and hi: heights at a and b; one row of tiles, concrete above. They go 1,5 cm below the floor, and behind the ceiling with seal, so that no bright dots shine through the edges
         (la, lb), (ha, hb) = lo, hi
         if max(ha - la, hb - lb) < .004: return
         ha, hb = max(ha, la), max(hb, lb); L = math.hypot(b[0] - a[0], b[1] - a[1]); u = lambda q: q[0] * -n[1] + q[1] * n[0]; at = lambda q, y, k: (q[0], y + (ya if k == 0 else yb), q[1])
         cuts = [0]; h = max(ha - la, hb - lb); edge = 2.1 if tile and h > 2.15 else None; cuts = sorted({0, h, *([1.05, edge] if edge else [h * i / max(1, round(h / 1.2)) for i in range(max(1, round(h / 1.2)))])})
         for y0, y1 in zip(cuts, cuts[1:]):
-            A0, A1, B0, B1 = min(la + y0, ha), min(la + y1, ha), min(lb + y0, hb), min(lb + y1, hb); t = edge and y1 <= edge + .01
+            A0, A1, B0, B1 = min(la + y0, ha), min(la + y1, ha), min(lb + y0, hb), min(lb + y1, hb); first = len(M.i); t = edge and y1 <= edge + .01
             M.quad((a[0], A0, a[1]), (b[0], B0, b[1]), (b[0], B1, b[1]), (a[0], A1, a[1]), (n[0], 0, n[1]), col if t else C, 2 if t else 1, [(u(a), A0 - la), (u(b), B0 - lb), (u(b), B1 - lb), (u(a), A1 - la)])
+            for i in M.i[first:]:
+                x, y, z = M.p[i]; low, top = (A0, A1) if (x, z) == (a[0], a[1]) else (B0, B1)
+                if y == low and not y0: M.move[i] = -.015
+                elif y == top and y1 == cuts[-1] and seal: M.move[i] = seal
         if solid: B.quad((a[0], la, a[1]), (b[0], lb, b[1]), (b[0], hb, b[1]), (a[0], ha, a[1]), (n[0], 0, n[1]))
     for (a, b), who in edges(fs).items():
         m = np.add(a, b) / 2; tiles = P.d["tile"] != "none"
@@ -231,7 +235,7 @@ for P in places:
             if low:                                            # the mouth of a passage: a wall above it, facing out
                 tops = [max(P.H(*e), p.roof(*e) + .05) for e in (a, b)]; side(a, b, -n, (p.roof(*a), p.roof(*b)), tops, STONE); P.rims.append((a, b, tops, -n, "mouth")); P.mouths.append((a, b, p)); continue
             end = "closed" in p.d and min(fa, fb) > p.top - .02
-            side(a, b, n, (fa, fb), (p.roof(*a), p.roof(*b)), STONE, tile=tiles and not p.d.get("look") and not end)
+            side(a, b, n, (fa, fb), (p.roof(*a), p.roof(*b)), STONE, tile=tiles and not p.d.get("look") and not end, seal=.015)
             if end: P.door = (a, b, n, p.top)
             if hf is not None: B.quad(*[(e[0], y, e[1]) for e, y in ((a, p.y(*a) - .3), (b, p.y(*b) - .3), (b, p.roof(*b)), (a, p.roof(*a)))], (n[0], 0, n[1]))
             continue
@@ -523,6 +527,7 @@ for P in order:
         for s in (-1, 1): M.quad(c(-.62, s * W_, 0), c(.62, s * W_, 0), c(.62, s * W_, H_), c(-.62, s * W_, H_), (-dz * s, 0, dx * s), col, pat); M.quad(c(.62 * s, -W_, 0), c(.62 * s, W_, 0), c(.62 * s, W_, H_), c(.62 * s, -W_, H_), (dx * s, 0, dz * s), STEP, 0)
     p = np.array(M.p, float); n = np.array(M.n); col = np.array(M.c); cov = np.array(P.cover, float).reshape(-1, 3); shade = (col[:, :3].mean(1) / 255) ** 2 * .9; shade[(col[:, 3] == 6) | (col[:, 3] == 7)] = .7
     light = bake(p, n, np.array(M.mid), np.array(M.i).reshape(-1, 3), shade, cov, np.arange(len(cov)).reshape(-1, 3), lamps); lamp = (col[:, 3] == 6) | (col[:, 3] == 7); light[lamp] = [1, 0, 0, 0]
+    for i, v in M.move.items(): p[i, 1] += v
     lo, hi = p.min(0), p.max(0); head["places"].append(dict(n=P.name, box=[round(float(v), 1) for v in (*lo, *hi)], i=[count["i"], len(M.i), len(M.i) - 3 * len(M.small)], lamps=[cm(v) for l in lamps for v in (l[0], l[1] - .12, l[2])], blocks=sorted({block(x, z) for t in P.cover for x, _, z in t} | {block(x, z) for x, z in ((lo[0], lo[2]), (hi[0], hi[2]), (lo[0], hi[2]), (hi[0], lo[2]))})))
     pool["p"].append(p); pool["n"].append(np.c_[np.round(n * 127), np.zeros(len(n))]); pool["c"].append(col); pool["u"].append(np.round(np.array(M.uv, float) * 100)); pool["l"].append(np.clip(np.round(light * [110, 255, 110, 255]), 0, 255)); t = np.array(M.i).reshape(-1, 3) + count["v"]; pool["i"].append(np.r_[np.delete(t, M.small, 0), t[M.small]]); count["v"] += len(p); count["i"] += len(M.i)
     for nm, s in (("floor", P.floor), ("wall", P.wall)): v = np.array(list(s.v)); pool["s" + nm + "v"].append(v); pool["s" + nm + "i"].append(np.array(s.i) + count["s" + nm]); pool["s" + nm + "k"].append(s.k); count["s" + nm] += len(v)

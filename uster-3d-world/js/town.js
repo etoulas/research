@@ -54,7 +54,7 @@ export class Terrain {
     const { pass, q } = this, on = new Set(); pass.places.forEach(({ box: [x0, , z0, x1, , z1] }, i) => { if (Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1), h) < Math.min(view, q.blocks, q.under)) on.add(i); }); pass.show(on); return [...on].reduce((s, i) => s | 1 << i, 0);
   }
   update(p, force, h = 0, view = this.q.view) {           // h: height of the camera above the ground, view: how far the map is drawn
-    if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < 10 && Math.abs(h - this.last.h) < 5 + h * .05) return; this.last = { x: p.x, z: p.z, h }; for (const m of this.hill) m.visible = this.q.view > 5000 || h > 30;
+    if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < 10 && Math.abs(h - this.last.h) < 5 + h * .05 && Math.abs(view - this.last.view) < view * .2) return; this.last = { x: p.x, z: p.z, h, view }; for (const m of this.hill) m.visible = this.q.view > 5000 || h > 30;
     const S = this.w.chunk, dist = (x, z, s) => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(z - p.z, 0, p.z - z - s), h); for (const b of this.blocks.values()) b.m.visible = false; const open = this.under(p, h, view), N = (this.w.x1 - this.w.x0) / BLOCK;
     for (const c of this.coarse) {
       const d = dist(c.x, c.z, S), lod = d < this.q.blocks ? -1 : d < this.q.coarse ? 0 : 1; for (const m of c.m) if (m) m.visible = false; if (d > view) continue;

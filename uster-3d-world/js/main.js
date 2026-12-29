@@ -96,7 +96,8 @@ async function boot() {
     const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
     advance(dt); if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
     const c = cam.position, high = Math.max(0, c.y - ter.at(c.x, c.z, c.y) - 4), up = Math.max(0, p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
-    world.update(mode.ahead?.() || p.pos); world.rise(high, far / 1.1); ter.update(p.pos, false, high, far / 1.1); const refill = view.update(cam), night = U.night.value;
+    const seen = q.view < 5000 && ter.levels.hall(c.x, c.y, c.z) ? 300 : far / 1.1; world.update(mode.ahead?.() || p.pos); world.rise(high, seen); ter.update(p.pos, false, high, seen);      // in an underpass Fallback leaves out the town far away
+    const refill = view.update(cam), night = U.night.value;
     trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
     rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
   };
