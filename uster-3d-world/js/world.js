@@ -48,6 +48,7 @@ export class World {
       }
     }
   }
+  close() { for (const k of this.pool.w) k.terminate(); this.ktx.dispose(); }
   find(x, z) { const { w } = this, i = THREE.MathUtils.clamp(Math.floor((x - w.x0) / w.chunk), 0, w.ni - 1), j = THREE.MathUtils.clamp(Math.floor((z - w.z0) / w.chunk), 0, w.nj - 1); return this.c[j * w.ni + i]; }
   dist(c, p) { const S = this.w.chunk; return Math.hypot(Math.max(c.x - p.x, 0, p.x - c.x - S), Math.max(c.z - p.z, 0, p.z - c.z - S)) + Math.hypot(c.cx - p.x, c.cz - p.z) * .01; }
   wanted(set) { const d = c => this.dist(c, this.at) - (c[set.key] === 2 ? 60 : 0); return [...this.c].sort((a, b) => d(a) - d(b)).slice(0, set.n); }      // 60 m head start for what is already there

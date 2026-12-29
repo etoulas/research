@@ -1,5 +1,6 @@
 // Settings menu, short notices, and starting again in another mode at the same place.
 import { MODES, pick, store, session, automatic } from './quality.js';
+import { G } from './materials.js';
 
 const $ = s => document.querySelector(s), make = (tag, text, onclick) => { const e = document.createElement(tag); e.textContent = text; if (onclick) e.onclick = onclick; return e; };
 
@@ -13,8 +14,12 @@ export function notice(text, ...choices) {                   // choices: [label,
   const el = $('#note'), close = () => el.replaceChildren(); el.replaceChildren(make('span', text), ...choices.map(([t, f]) => make('button', t, () => { close(); f(); })), make('button', 'OK', close));
 }
 export function restart(game) {                              // load the page again and come back to the same place and time
-  const { p, sky, helis, shop } = game; if (!game.first) session.set('at', { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, h: sky.hour, shop: shop?.state, fly: p.heli?.n, helis: helis?.list.map(o => o.ready ? [o.x, o.y, o.z, o.a] : o.at || null) });
-  const u = new URL(location.href); u.searchParams.delete('q'); history.replaceState(null, '', u); location.reload();
+  const { p, sky, helis, shop } = game; if (game.over) return; game.over = true; if (!game.first) session.set('at', { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, h: sky.hour, shop: shop?.state, fly: p.heli?.n, helis: helis?.list.map(o => o.ready ? [o.x, o.y, o.z, o.a] : o.at || null) });
+  const u = new URL(location.href); u.searchParams.delete('q'); history.replaceState(null, '', u); free(game); setTimeout(() => location.reload(), 400);
+}
+function free({ r, world, sky, sound, leave }) {               // phones may still hold all of this when the next page loads, so it is given back first
+  leave(); r.setAnimationLoop(null); $('#start').style.display = ''; document.body.classList.remove('on'); $('#go').disabled = true; $('#go').textContent = 'Changing the mode'; world?.close(); sound.ac?.close().catch(() => { });
+  for (const { l } of sky?.maps || []) l.shadow.dispose(); for (const t of Object.values(G)) t.value?.isTexture && t.value.dispose(); r.dispose(); if (!r.getContext().isContextLost()) r.forceContextLoss(); r.domElement.width = r.domElement.height = 1;
 }
 export function back() { const at = session.get('at'); session.set('at', null); return at; }
 

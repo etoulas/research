@@ -36,9 +36,10 @@ export async function choose(url = new URLSearchParams(location.search).get('q')
 }
 export function pick(key) { store.set('safe', null); store.set('auto', null); store.set('mode', key); }      // key null: automatic
 export function learn(list) {                                // results of stats.js: from now on the automatic choice is the best mode that held 57 fps
-  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, good = list.filter(m => !m.failed && mean(m.rows.map(r => r.fps)) >= 57).map(m => m.key), c = document.createElement('canvas').getContext('webgl2');
-  store.set('best', c && { key: Object.keys(MODES).find(k => good.includes(k)) || 'fallback', gpu: chip(c) }); store.set('auto', null);
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, good = list.filter(m => !m.failed && mean(m.rows.map(r => r.fps)) >= 57).map(m => m.key);
+  store.set('best', probe(c => c && { key: Object.keys(MODES).find(k => good.includes(k)) || 'fallback', gpu: chip(c) })); store.set('auto', null);
 }
+export function probe(f) { const c = document.createElement('canvas').getContext('webgl2'); try { return f(c); } finally { c?.getExtension('WEBGL_lose_context')?.loseContext(); } }      // asks a small drawing area something and gives it back at once
 
 export function automatic() {                                // { key, gpu, rate }, remembered for a month so that the choice does not flip
   const c = document.createElement('canvas'), gl = c.getContext('webgl2', { powerPreference: 'high-performance' }); if (!gl) return { key: 'fallback' };
@@ -65,11 +66,11 @@ async function crashed() {
   try { if ((await navigator.locks.query()).held.some(l => l.name === last.id)) return null; } catch { }                          // still open in another window
   return last.key;
 }
-export function watch(key, onlost) {                         // onlost(hidden): the browser took the graphics memory away
+export function watch(key, onlost) {                         // onlost(hidden): the browser took the graphics memory away; returns what to call before leaving on purpose
   const id = 'uster-' + Math.random().toString(36).slice(2); let gone = false; navigator.locks?.request(id, () => new Promise(() => { })).catch(() => { });
   const off = () => { if (store.get('alive')?.id === id) store.set('alive', null); }, mark = () => document.hidden ? off() : store.set('alive', { id, key });
   document.addEventListener('visibilitychange', mark); addEventListener('pagehide', () => { gone = true; off(); }); addEventListener('pageshow', () => { gone = false; mark(); }); mark();
-  document.querySelector('#c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (!gone) onlost(document.hidden); });
+  document.querySelector('#c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (!gone) onlost(document.hidden); }); return () => { gone = true; off(); };
 }
 
 // ---- adjusts the load to the frame rate while playing: the resolution first, then grass, near shadow and trees
