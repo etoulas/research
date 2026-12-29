@@ -88,7 +88,7 @@ M map with 18 places (or click anywhere), T time of day, O settings. Touch contr
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
 | Draw calls, at most | 212 | 198 | 185 | 109 |
-| Triangles, at most | 1 281 000 | 906 000 | 709 000 | 386 000 |
+| Triangles, at most | 1 282 000 | 909 000 | 714 000 | 387 000 |
 | Textures and shapes in graphics memory | 266 MB | 154 MB | 126 MB | 66 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
