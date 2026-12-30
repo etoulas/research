@@ -105,13 +105,13 @@ export function autoGeo(k, fine = 1) {                       // fine: 1 near, .5
   return skin.done();
 }
 
-// aX per car: turn of the wheels, steering, lamps as a sum (1 lights, 2 brake, 4 left, 8 right, 16 reverse), driver 0 or 1
+// aX per car: turn of the wheels, steering (positive to the left), lamps as a sum (1 lights, 2 brake, 4 left, 8 right, 16 reverse), driver 0 or 1
 export function autoMat(near, msaa) {
   const m = near ? new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.1 });
   if (near && msaa) Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });      // half of the samples of a window let the seats show through; its share must not end up as a mirror, see post.js
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uTime: U.time, uNight: U.night, tNoise: U.noise });
-    s.vertexShader = 'attribute vec4 aM,aW,aX;varying vec4 vM;varying vec3 vO;flat varying vec4 vX;\nvec3 roll(vec3 v,bool at){if(aW.w<.5)return v;vec3 p=at?v-aW.xyz:v;float a=-aX.x,c=cos(a),s=sin(a);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);if(aW.w<1.5){float b=aX.y;c=cos(b);s=sin(b);p.xz=vec2(c*p.x-s*p.z,s*p.x+c*p.z);}return at?p+aW.xyz:p;}\n' + s.vertexShader
+    s.vertexShader = 'attribute vec4 aM,aW,aX;varying vec4 vM;varying vec3 vO;flat varying vec4 vX;\nvec3 roll(vec3 v,bool at){if(aW.w<.5)return v;vec3 p=at?v-aW.xyz:v;float a=-aX.x,c=cos(a),s=sin(a);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);if(aW.w<1.5){float b=-aX.y;c=cos(b);s=sin(b);p.xz=vec2(c*p.x-s*p.z,s*p.x+c*p.z);}return at?p+aW.xyz:p;}\n' + s.vertexShader
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb=color.rgb*mix(vec3(1.),instanceColor.rgb,aM.x);\n#endif\nvM=aM;vX=aX;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=roll(objectNormal,false);').replace('#include <begin_vertex>', 'vec3 transformed=roll(position,true);vO=position;if(aM.w>6.5&&aX.w<.5)transformed=vec3(0.,.3,0.);');
     s.fragmentShader = 'uniform float uTime,uNight;uniform sampler2D tNoise;varying vec4 vM;varying vec3 vO;flat varying vec4 vX;\n' + s.fragmentShader
