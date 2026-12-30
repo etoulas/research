@@ -9,7 +9,7 @@ export class Lights {
     this.beam = new THREE.SpotLight(0xfff0d0, 0, 60, .55, .6, 1.2); this.grp.add(...this.lamps, this.beam, this.beam.target);
   }
   async prepare() {                                          // builds the shaders for the other half of the day in the background, so that dusk does not stutter
-    const { r, scene, cam } = this.game, on = this.grp.visible; this.grp.visible = !on; const done = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(scene, cam) : r.compile(scene, cam); this.grp.visible = on; await done;
+    const { r, scene, cam } = this.game, on = this.grp.visible; this.grp.visible = !on; this.game.post?.bind(); const done = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(scene, cam) : r.compile(scene, cam); this.grp.visible = on; r.setRenderTarget(null); await done;
   }
   // Some phones finish a shader only when something is drawn with it for the first time. So everything is drawn once beforehand, one triangle per material:
   // while loading for this half of the day, later a few per picture for the other half.
@@ -23,7 +23,7 @@ export class Lights {
     const { r, scene, cam, sky } = this.game, now = this.grp.visible, old = [], set = (o, k, v) => { old.push([o, k, o[k]]); o[k] = v; }, bit = 1 << 30;
     scene.traverse(o => { if (o.visible === false && o !== this.grp) set(o, 'visible', true); if (o.isLight) set(o.layers, 'mask', o.layers.mask | bit); });
     for (const o of list) { set(o.layers, 'mask', bit); set(o, 'frustumCulled', false); if (o.isInstancedMesh) set(o, 'count', 1); if (o.geometry.drawRange.count !== 3) set(o.geometry, 'drawRange', { start: 0, count: 3 }); }
-    set(cam.layers, 'mask', bit); this.grp.visible = on; for (const m of sky.maps) m.l.shadow.needsUpdate = on === now; r.render(scene, cam);
+    set(cam.layers, 'mask', bit); this.game.post?.bind(); this.grp.visible = on; for (const m of sky.maps) m.l.shadow.needsUpdate = on === now; r.render(scene, cam);
     for (const [o, k, v] of old.reverse()) o[k] = v; this.grp.visible = now; if (on === now) { for (const m of sky.maps) m.l.shadow.needsUpdate = true; sky.steps = -1; }
   }
   warm() {

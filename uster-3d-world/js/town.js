@@ -15,7 +15,7 @@ export class Terrain {
     for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) { this.coarse.push({ m: [], x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk }); }
     // no grass over an opening: such a cell gets 3 mm more at its corner, which the shader of the grass notices
     for (const k of levels.gone) for (let i = 0; i < 4; i++) { const x = w.x0 + (k % levels.n * 2 + i % 2) * this.c, z = w.z0 + (Math.floor(k / levels.n) * 2 + (i >> 1)) * this.c; for (let s = 0; s < 25; s++) { const X = x + .05 + s % 5 * .47, Z = z + .05 + (s / 5 | 0) * .47, h = this.h(X, Z); if (!levels.pit(X, Z, h, .15) && Math.abs(this.at(X, Z) - h) < .15) continue; this.d[Math.round((z - w.z0) / this.c) * this.nx + Math.round((x - w.x0) / this.c)] += .003; break; } }
-    this.hill = this.hills(); this.grp.add(...this.hill, pass.mesh);      // the Fallback mode shows them only from the air
+    this.soft = this.calm(); this.hill = this.hills(); this.grp.add(...this.hill, pass.mesh);      // the Fallback mode shows them only from the air
   }
   h(x, z) {
     const { nx, nz, d, c, w } = this, fx = THREE.MathUtils.clamp((x - w.x0) / c, 0, nx - 1.001), fz = THREE.MathUtils.clamp((z - w.z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j;
@@ -26,6 +26,9 @@ export class Terrain {
   at(x, z, y = 1e9) { const L = this.levels; if (!L.any(x, z)) return this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.c ? L.pick(y, g) : g; }
   slab(x, z) { for (const p of this.plats) if (inPoly(p.p, x * 10, z * 10) && (!p.open || p.open.some(([o, ...h]) => inPoly(o, x, z) && !h.some(q => inPoly(q, x, z))))) return p.y + p.h; }      // station platforms
   walk(x, z, y = 1e9) { const L = this.levels, s = this.slab(x, z); if (!L.any(x, z)) return s ?? this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.pick(y, s === undefined ? g : null, s); }
+  calm() {                                                // heights without the unrest of the laser scan, only for the shading: streets look even although every bump is still there to feel
+    const { nx, nz, d } = this; let a = Float32Array.from(d), b = new Float32Array(a.length); for (const s of [1, 2]) { for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) { const l = Math.min(i, s), k = Math.min(nx - 1 - i, s); b[o] = a[o] * .5 + (a[o - l] + a[o + k]) * .25; } for (let j = 0, o = 0; j < nz; j++) { const u = Math.min(j, s) * nx, v = Math.min(nz - 1 - j, s) * nx; for (let i = 0; i < nx; i++, o++) a[o] = b[o] * .5 + (b[o - u] + b[o + v]) * .25; } } return a;
+  }
   grid(n) {                                               // n x n vertices plus a skirt that hides the steps between detail levels
     if (this.index.has(n)) return this.index.get(n); const ix = [];
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
@@ -36,8 +39,9 @@ export class Terrain {
   patch(x0, z0, size, step, sink, lid) {                  // step = how many 2 m cells one drawn cell covers, lid: bits of the underpasses whose openings are closed
     const { nx, nz, c, d, w } = this, n = size / (c * step) + 1, { ix, rim } = this.grid(n), N = n * n + rim.length, pos = new Float32Array(N * 3), nor = new Int8Array(N * 4), I = Math.round((x0 - w.x0) / c), J = Math.round((z0 - w.z0) / c);
     let lo = 1e9, hi = -1e9; const at = (i, j) => Math.round(d[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)] * 100) / 100;      // whole centimetres, without the mark for the grass
+    const { soft } = this, even = (i, j) => soft[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)];
     for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
-      const a = I + i * step, b = J + j * step, y = at(a, b), gx = at(a - 1, b) - at(a + 1, b), gz = at(a, b - 1) - at(a, b + 1), l = Math.hypot(gx, 2 * c, gz); lo = Math.min(lo, y); hi = Math.max(hi, y);
+      const a = I + i * step, b = J + j * step, y = at(a, b), gx = even(a - 1, b) - even(a + 1, b), gz = even(a, b - 1) - even(a, b + 1), l = Math.hypot(gx, 2 * c, gz); lo = Math.min(lo, y); hi = Math.max(hi, y);
       pos[o * 3] = x0 + i * c * step; pos[o * 3 + 1] = y - sink; pos[o * 3 + 2] = z0 + j * c * step; nor[o * 4] = gx / l * 127; nor[o * 4 + 1] = 2 * c / l * 127; nor[o * 4 + 2] = gz / l * 127;
     }
     rim.forEach((v, k) => { const o = n * n + k; pos[o * 3] = pos[v * 3]; pos[o * 3 + 1] = pos[v * 3 + 1] - 1.5 * step; pos[o * 3 + 2] = pos[v * 3 + 2]; nor.copyWithin(o * 4, v * 4, v * 4 + 4); });
