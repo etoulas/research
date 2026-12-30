@@ -273,6 +273,7 @@ The request: refine it until it looks and feels like a big open world game. Thre
 
 ## The last look with my own eyes
 All checks were green, and pictures of places I had not looked at yet still showed these faults:
+- After *Try again* a task stayed failed for good when its time had run out: it counted as running again at once, but the clock was only set in the dark of the fade, so it failed a second time in between. Only a run of the page as players get it, without test mode, showed this. The check had caused the failure by hand and stood still during the fade. Now the clock runs out for real there.
 - *Try again* and *Leave it* did nothing when clicked, only the keys worked. The check used the function behind them, now it clicks.
 - All sheets of the cars were wound inwards. So the windows were thrown away from outside and seen from inside as haze. After turning them round, the inside of roof and doors got a dark lining.
 - Pigeons were white: a replaced shader line had carried their colour.
