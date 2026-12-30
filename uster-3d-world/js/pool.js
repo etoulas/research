@@ -20,9 +20,10 @@ export class View {                                          // what the camera 
 
 export class Pool {
   // levels: [{ to, parts: [{ geo, mat, cast, tint }] }], nearest first; keep: drawn in all directions up to here, so that shadows from behind stay; wide: never moves, may cast into the wide shadow map
+  // ends(x, z): share of the range at which this copy ends, measured from the camera itself; v.slack: how far the camera may move until the next refill
   // extra: four more numbers per copy (aX) for shapes that move in themselves; copies that stand still have zeros
-  constructor(levels, { keep = 50, size = 2, wide = false, extra = false } = {}) {
-    this.extra = extra;
+  constructor(levels, { keep = 50, size = 2, wide = false, extra = false, ends = null } = {}) {
+    this.extra = extra; this.ends = ends;
     this.grp = new THREE.Group(); this.n = 0; this.m = new Float32Array(0); this.c = new Float32Array(0); this.cells = new Map(); this.gone = new Set(); this.keep = keep; this.size = size;
     this.levels = levels.map(({ to, parts }) => ({ to, n: 0, still: 0, cap: 0, mesh: parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, 0); m.castShadow = !!p.cast; m.receiveShadow = p.receive !== false; m.frustumCulled = false; m.visible = false; m.userData.tint = !!p.tint; if (p.cast && !wide) nearOnly(m); if (p.geo.userData.n) shade(m); this.grp.add(m); return m; }) }));
     for (const l of this.levels) this.room(l, 1);            // with all buffers in place from the start no shader has to be built again later
@@ -45,10 +46,10 @@ export class Pool {
     this.room(l, l.n + 1); const M = l.M.array, C = l.C.array, o = l.n * 16, q = l.n * 3; for (let k = 0; k < 16; k++) M[o + k] = m[i + k]; C[q] = c[j]; C[q + 1] = c[j + 1]; C[q + 2] = c[j + 2]; if (l.X) { const X = l.X.array, e = l.n * 4; X[e] = x ? x[0] : 0; X[e + 1] = x ? x[1] : 0; X[e + 2] = x ? x[2] : 0; X[e + 3] = x ? x[3] : 0; } l.n++;
   }
   fill(v) {
-    const { keep, size, m, c } = this, r = CELL * .71, far = Math.sqrt(Math.max(0, this.far ** 2 - v.h ** 2)); for (const l of this.levels) { l.n = 0; l.all = true; }      // far: seen on the map; nothing is left when the camera is higher than that
+    const { keep, size, m, c } = this, r = CELL * .71, slack = v.slack || 0, far = this.ends ? v.h > this.far * 2 ? 0 : this.far + slack : Math.sqrt(Math.max(0, this.far ** 2 - v.h ** 2)); for (const l of this.levels) { l.n = 0; l.all = true; }      // far: seen on the map; nothing is left when the camera is higher than that
     if (far) for (let i = Math.floor((v.x - far) / CELL); i <= Math.floor((v.x + far) / CELL); i++) for (let j = Math.floor((v.z - far) / CELL); j <= Math.floor((v.z + far) / CELL); j++) {
       const a = this.cells.get(key(i, j)); if (!a) continue; const X = (i + .5) * CELL, Z = (j + .5) * CELL, D = Math.hypot(X - v.x, Z - v.z); if (D > far + r || (D > keep + r && !v.sees(X, Z, r))) continue;
-      for (const n of a) { const x = m[n * 16 + 12], z = m[n * 16 + 14], d = Math.hypot(x - v.x, z - v.z); if (d >= far || (d > keep && !v.sees(x, z, size)) || this.gone.has(n)) continue; this.put(this.level(Math.hypot(d, v.h)) || this.levels.at(-1), m, n * 16, c, n * 3); }
+      for (const n of a) { const x = m[n * 16 + 12], z = m[n * 16 + 14], d = Math.hypot(x - v.x, z - v.z); if (d >= far || (d > keep && !v.sees(x, z, size)) || this.gone.has(n)) continue; if (this.ends && Math.hypot(d, m[n * 16 + 13] - v.y) > this.far * this.ends(x, z) + slack) continue; this.put(this.level(Math.hypot(d, v.h)) || this.levels.at(-1), m, n * 16, c, n * 3); }
     }
     for (const l of this.levels) l.still = l.n; this.flush();
   }
