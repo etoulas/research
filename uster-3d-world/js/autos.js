@@ -125,8 +125,8 @@ export function autoMat(near, msaa) {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (near ? 'material.clearcoat*=lining?0.:max(vM.x*(1.-dirt*.8),step(.5,vM.w)*step(vM.w,6.5));' : ''));
   }; m.customProgramCacheKey = () => 'auto' + near + !!msaa; return m;
 }
-// light on the road in front of cars, at night only
+// light on the road in front of cars, at night only. With smooth edges u can be a little more than 1 there, and a power of a negative number is no number
 export function beamMat() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { n: U.night }, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-    fragmentShader: 'varying vec2 u;uniform float n;float c(float o){float a=(u.y-.5)*7.6-o;float w=.45+u.x*2.1;return exp(-a*a/(w*w))*smoothstep(0.,.10,u.x)*pow(1.-u.x,1.6);}void main(){gl_FragColor=vec4(vec3(1.,.90,.74)*(c(.55)+c(-.55))*.42*n,0.);}' });
+    fragmentShader: 'varying vec2 u;uniform float n;float c(float o,float x){float a=(u.y-.5)*7.6-o,w=.45+x*1.7;return exp(-a*a/(w*w))*smoothstep(0.,.14,x)*pow(1.-x,1.8);}void main(){float x=clamp(u.x,0.,1.),s=min(u.y,1.-u.y)*7.6;gl_FragColor=vec4(vec3(1.,.90,.74)*(c(.55,x)+c(-.55,x))*smoothstep(0.,1.,s)*.15*n,0.);}' });
 }
