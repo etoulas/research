@@ -64,7 +64,7 @@ void main(){vec3 v=normalize(d);vec3 c=texture2D(tSky,skyUv(v)).rgb;float up=smo
 
 export class Sky {
   constructor(scene, renderer, q, noise3) {                 // noise3: 64 x 64 x 64 points of cloud noise, two values each
-    this.scene = scene; this.r = renderer; this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene(); this.weather = { cover: .42, thick: .5, over: 0, haze: .55, fog: 0, wet: 0 }; this.t = 0; this.flash = 0;
+    this.scene = scene; this.r = renderer; this.envSize = q.env; this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene(); this.weather = { cover: .42, thick: .5, over: 0, haze: .55, fog: 0, wet: 0 }; this.t = 0; this.flash = 0;
     const mk = env => new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: !env, toneMapped: !env, uniforms: { ...AIR, tNoise: U.noise, uTime: U.time, uSize: { value: new THREE.Vector2(1 / q.sky[0], 1 / q.sky[1]) } },
       vertexShader: `varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=${env ? 'p' : 'p.xyww'};}`, fragmentShader: DOME(env)
@@ -115,7 +115,7 @@ export class Sky {
     CLOUD[0] = this.dir.x; CLOUD[1] = Math.max(this.dir.y, .06); CLOUD[2] = this.dir.z; CLOUD[3] = this.moon ? 0 : .86 * open * smoothstep(y, 0, .12); CLOUD[6] = w.cover; CLOUD[7] = w.wet; this.cu.uThick.value = w.thick; this.cu.uKey.value.copy(this.moon ? AIR.uMoon.value : this.dir).setY(Math.max(.03, this.moon ? 1 : this.dir.y)).normalize();
     AIR.uFog.value.set(0, w.fog, .000075 * w.haze + w.fog * .006, lerp(170, 60, w.fog)); this.stale = true;
   }
-  ambient() { const old = this.env; this.env = this.pm.fromScene(this.envScene, 0, .1, 10); this.scene.environment = this.env.texture; this.scene.environmentIntensity = 1; old?.dispose(); this.stale = false; this.since = 0; }      // light from the whole sky
+  ambient() { const old = this.env; this.env = this.pm.fromScene(this.envScene, 0, .1, 10, { size: this.envSize }); this.scene.environment = this.env.texture; this.scene.environmentIntensity = 1; old?.dispose(); this.stale = false; this.since = 0; }      // light from the whole sky
   finish() { for (let i = 0; i < 2; i++) { this.strip = 0; for (let k = 0; k < this.strips; k++) this.draw(); } this.fade = 1; AIR.uMix.value = 1; this.ambient(); }      // all strips at once: while loading and after a jump in time
   draw() {                                                   // one strip of the next picture of the clouds; the finished one is faded in
     const { r } = this, [a, b, c] = this.maps3, h = Math.ceil(c.height / this.strips), y = this.strip * h; c.scissorTest = true; c.scissor.set(0, y, c.width, Math.min(h, c.height - y)); this.cloud.draw(r, c); r.setRenderTarget(null); if (++this.strip < this.strips) return;

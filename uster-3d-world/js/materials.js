@@ -175,7 +175,7 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
       vec3 inside_=tb<tc?mix(back*.6,mix(back,goods,.6*step(fract(hp.y*1.9),.25+.6*it)),shelf):rd.y>0.?vec3(.5)*(.7+1.6*step(.86,fract(hp.z*.8))):vec3(.24,.19,.15);
       inside_*=mix(.8,.38,clamp(hp.z/5.,0.,1.));float t0=.55/rd.z;vec2 d0=vec2(U_,V_)+rd.xy*t0;float dm=h1(vec2(floor(d0.x*.8),seed*7.));
       if(d0.y<.35+.75*dm*step(.3,dm)&&fract(d0.x*.8)>.12&&fract(d0.x*.8)<.88)inside_=mix(vec3(.45,.42,.38),vec3(.3,.2,.16),h1(vec2(floor(d0.x*.8),5.)))*.6;
-      col=mix(col,inside_,gl);fR=mix(.6,.08,gl);inside_=inside_*.9;fE=inside_*gl*(.42+uNight*.85);gGl=gl;fN*=1.-gl;gSun=mix(1.,.55,gl);
+      col=mix(col,inside_,gl);fR=mix(.6,.08,gl);inside_=inside_*.9;fE=inside_*gl*(.42+uNight*.45);gGl=gl;fN*=1.-gl;gSun=mix(1.,.55,gl);
     }else if(has>.5){
       float hw=min(pw*.5,bw*.5-.12);float yy=y-sill;
       float win=box1(x,-hw,hw,aa.x)*box1(yy,0.,ph,aa.y),X0=x,Y0=yy;

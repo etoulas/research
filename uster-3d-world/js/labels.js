@@ -12,14 +12,14 @@ class Atlas {                                                // texts of any len
     do this.m.font = font(px); while (this.m.measureText(text).width > max && px-- > 8); const w = Math.ceil(this.m.measureText(text).width) + 6; if (this.x + w > this.w) { this.x = 0; this.y += this.row; }
     const b = { x: this.x, y: this.y, w, h: this.row, text, font: this.m.font }; this.x += w; this.list.push(b); return b;
   }
-  texture(aniso) {
-    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = this.w; c.height = this.h = Math.ceil((this.y + this.row) / 4) * 4; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#fff'; x.textBaseline = 'middle';
+  texture(aniso, k) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'); this.h = Math.ceil((this.y + this.row) / 4) * 4; c.width = this.w * k; c.height = this.h * k; x.scale(k, k); x.fillStyle = '#000'; x.fillRect(0, 0, this.w, this.h); x.fillStyle = '#fff'; x.textBaseline = 'middle';
     for (const b of this.list) { x.font = b.font; x.fillText(b.text, b.x + 3, b.y + b.h / 2 + 3); }
     const t = new THREE.CanvasTexture(c); t.format = THREE.RedFormat; t.anisotropy = aniso; t.userData.size = [c.width, c.height]; t.onUpdate = () => { c.width = c.height = 1; t.onUpdate = null; }; return t;      // the canvas is not needed once the picture is on the graphics chip
   }
 }
 
-export function labels(w, ter, aniso) {                      // returns the mesh and where the plates need a post
+export function labels(w, ter, aniso, sharp = 1) {                      // returns the mesh and where the plates need a post
   const at = new Atlas(2048, 58), G = [], posts = [];
   // a board of W x H metres; text is centred, 1 texture pixel = W / 512 m, the front faces +z
   const board = (g, W, H, box, [bg, fg], glow, front) => {
@@ -44,7 +44,7 @@ export function labels(w, ter, aniso) {                      // returns the mesh
       for (const k of [0, Math.PI]) { board(new THREE.PlaneGeometry(1.3, .1625), 1.3, .1625, text.get(ni), BLUE, 0, () => true); G.at(-1).translate(0, 0, .045).rotateY(k + turn).translate(x, y + 2.5, z); }
     }
   }
-  const tex = at.texture(aniso), glow = { value: 0 }, m = new THREE.MeshStandardMaterial({ roughness: .5 }); m.onBeforeCompile = s => {
+  const tex = at.texture(aniso, sharp), glow = { value: 0 }, m = new THREE.MeshStandardMaterial({ roughness: .5 }); m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { tText: { value: tex }, uGlow: glow, uSize: { value: new THREE.Vector2(at.w, at.h) } }); const v = 'varying vec2 vT;varying vec4 vB,vC;varying vec3 vF;\n';
     s.vertexShader = 'attribute vec2 aT;attribute vec4 aB,aC,aF;\n' + v + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvT=aT;vB=aB;vC=aC;vF=aF.rgb;');
     s.fragmentShader = 'uniform sampler2D tText;uniform vec2 uSize;uniform float uGlow;\n' + v + s.fragmentShader.replace('#include <color_fragment>', `vec2 in_=step(vB.xy,vT)*step(vT,vB.zw);float ink=textureGrad(tText,vec2(vT.x,uSize.y-vT.y)/uSize,dFdx(vT)/uSize,dFdy(vT)/uSize*vec2(1.,-1.)).r*in_.x*in_.y;
