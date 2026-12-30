@@ -185,7 +185,7 @@ for dirname, _ in subdirs_with_dates:
 ]]]-->
 ## 4 research projects
 
-### [Uschter zu Fuss: a walkable 3D Uster](https://github.com/etoulas/research/tree/main/uster-3d-world#readme) (2026-12-27 19:37)
+### [Uschter zu Fuss: an open world game in the real Uster](https://github.com/etoulas/research/tree/main/uster-3d-world#readme) (2026-12-27 19:37)
 
 A browser-based first-person open world recreates roughly 1.9 × 1.9 km of central Uster (canton of Zurich) around the railway station, built entirely from Swiss open geodata rather than Street View imagery, whose terms forbid deriving 3D models and which lacks walkable geometry anyway. Surveyed sources supply the skeleton — 2,907 buildings from swissBUILDINGS3D, terrain from swissALTI3D, roof and ground colours from SWISSIMAGE, plus 13,704 trees with measured positions and heights, and streets, benches, hydrants and 271 shop signs from OpenStreetMap and Overture. Everything at eye level — facade colours, windows, shutters, cars, pedestrians, trains and their timetable — is invented but plausible, since no open dataset offers street-level facade photos. The result is [playable in the browser](https://etoulas.github.io/research/uster-3d-world/index.html) with walking, running, driving, a map of ten places and a time-of-day control, and the full data pipeline is reproducible from [swisstopo and Overture downloads](https://www.swisstopo.admin.ch/) via the included Python and shell tools.
 
