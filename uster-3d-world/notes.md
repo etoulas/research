@@ -289,3 +289,43 @@ All checks were green, and pictures of places I had not looked at yet still show
 - Highest values now: High 242 draw calls, 1 799 000 triangles, 314 MB; Laptop 225, 1 156 000, 198 MB; Phone Pro 195, 788 000, 126 MB; Fallback 109, 390 000, 64 MB. The new leaves, cars and people cost the most, so grass, near trees and near cars were cut by a few percent to stay within the limits.
 - The rules of the game (tasks, marks, routes) take 0,17 ms per picture here.
 - What the picture steps cost on a real graphics card is unknown. Software drawing says nothing about that.
+
+# Phase 8: what a person saw while playing (30.12.2026)
+
+The new version was played on a real computer for the first time. All my checks had been green, and six things were wrong. Each one has a check now (`tools/check_looks.cjs`, group *looks*).
+
+## Hollow buildings
+- My own mistake. The rule for retaining walls ("much longer than wide") mixed up the simple and the double area, so it hit 32 buildings instead of 5. One of them is the station building on the square. It had lost its facade and its roof.
+- The rule now also asks for a width below 1,3 m. That leaves the 5 walls it was meant for, out of 4 116 buildings.
+- While looking at that building I also found a brown grid in dark windows and shop windows full of coloured blocks. Windows now show the shade of the opposite side of the street, and shop windows differ: shelves, a plain room, a frosted band or a blind.
+
+## Wheels
+- One sign in the shader was wrong. The car itself steered correctly, only its front wheels were drawn turned to the other side. The check looks at the car from below and measures the angle of the two front wheels.
+
+## The edge in the grass
+- The tufts all ended at the same distance, and they had a different colour than the ground behind them. Now there are two rings, fine tufts close by and coarser ones three times as far. Every tuft has its own distance where it is gone, and tufts and ground get their colour from the same formula.
+- The blur of fast movement also started within a short distance. It starts more gently now.
+
+## Trees
+- Crowns were made for parks. They are slimmer now, and each one gets the width that fits: up to the kerb and up to the wall of the next house. Only high crowns reach a little over the street.
+- 386 trunks stood on the street itself, because the survey sees crowns from above and the streets on the map have rounded widths. They moved to the verge, together with those right beside a street: 1 832 trees, by 0,9 m in the middle and by more than 3 m in 5 % of the cases. 17 are left on a street where no better place was found.
+
+## Something that appears and disappears
+Nobody could tell me what exactly it was, so I looked for everything that flickers. Three tools helped: rows of consecutive pictures, the same view drawn twice from places 3 mm apart, and a search for colour values that are no numbers. What came out:
+- **Whole facades that broke up into noise.** The shader works out for each pixel how many windows fit on the wall. The length of the wall arrives at every pixel with a tiny error. On a wall of 11,50 m the result is exactly 4, and with the error it is 3 or 4 from pixel to pixel, different with every step. 152 buildings had such walls, about 15 300 m². Lengths are rounded to whole centimetres first now. In front of such walls a step of 1 mm changed up to 21 % of the pixels, now 0,8 %. This is my best guess for what was seen.
+- **Dashes on the white side wall of the kiosk.** The floor inside was laid out for right angles, but the building has none. Its edge came up to 6 cm through the wall.
+- **Hairline gaps at the corners of houses,** where walls of different height meet. Walls reach 13 mm past their end there.
+- **Birds that jumped.** All of them moved with the player in steps of 130 m, at once. Now each one keeps its place and shrinks to nothing far away before it changes sides.
+- **Heads in front of the camera.** Passers-by step back when you walk into them.
+- Slats of distant shutters shimmered. They fade out earlier.
+- An invalid colour (0/0) would spread through the glare as a flash. I found none in 187 views, but they are caught now. The check puts a broken surface into the picture on purpose.
+
+## Photo mode
+- The mouse is free as soon as the photo mode opens, dragging turns the camera, and looks and focus are buttons. The browser itself uses Escape to free the mouse, and the same key press closed the photo mode. That press is ignored now.
+- The blur was wrong as well: it made everything soft that was not close to the exact focus distance, also far houses behind each other. It follows the rule of a real lens now, and people can be focused on.
+
+## Mistakes in my checks
+- The check for walls that stop a walker took the inner corner of an L-shaped shed for a hole. It asks now whether there is a wall where the walker actually is.
+- Random routes: some places at the edge of the map have a stream or the railway between them, so a route 6 times as long as the straight line is right. The check now allows 1 % of such cases and always takes the same places.
+- One time limit failed only because four browsers were running at once. Alone it needs a third of the limit.
+- What I should have done earlier: compare pictures of the same places before and after a change. Most of these faults were visible in pictures, none of them in numbers.

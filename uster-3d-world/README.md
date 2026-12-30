@@ -30,6 +30,8 @@ It borrows as much as a web page can carry: light as in a film, weather, a livin
 
 I could only test with software rendering, without a graphics card, phone or loudspeaker. **How fast it runs on your devices, how it feels to steer and how it sounds are open questions.** See [Limits](#limits).
 
+It has been played once on a real computer. That turned up six faults that none of my checks had found, among them buildings without facades and wheels that turned the wrong way. They are fixed, and [notes.md](notes.md) (phase 8) tells what was behind them.
+
 ## Can it be made from Google Street View?
 
 No. The terms do not allow downloading the panoramas or building 3D models from them, and panoramas contain no geometry to walk through. Swiss open data is a better base: surveyed, current, and free to use with attribution.
@@ -42,7 +44,7 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 | Storeys of 2 731 buildings and age group (federal building register) | What the doors and windows look like |
 | Edges of streets, pavements, car parks and water; 2 185 garden and retaining walls; 2 418 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
 | Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable, weather, the story and everyone in it |
-| 19 094 trees with measured position and height | Tree species (evergreen or not is estimated) |
+| 19 094 trees with measured position and height (1 832 of them moved, by 0,9 m in the middle, because they stood on or right beside a street) | Tree species (evergreen or not is estimated) |
 | Outlines, ramps, stairs and every step of five underpasses; outlines of 27 bridges (cadastral survey). Deck heights and open stairs from the laser scan | Tiles, lamps, signs, posters, graffiti and puddles in the underpasses; height of the ceilings; thickness and railings of the bridges |
 | Names, benches, hydrants, tracks, 290 shop signs (OpenStreetMap, Overture) | Extra street lamps, sign designs |
 | Walls, roof and place of the pavilion between station square and platforms | Everything in the kiosk: windows, door, furniture, products, prices, people. The map has its shop sign at the station building; I moved it to the pavilion |
@@ -79,7 +81,7 @@ Street widths come from the survey. They are typically 1,2 m wider than the roun
 | J | | start or end a taxi shift | | |
 | H, R | | horn, radio | | |
 
-Everywhere: M map (one click sets a route, a double click takes you there), P photo mode, Tab or Esc menu with progress and settings, T time of day, O settings. After a failed task, E tries again and X leaves it. On phones there are buttons, and taxi, radio and photo mode are in the menu.
+Everywhere: M map (one click sets a route, a double click takes you there), P photo mode (drag to look around, W A S D, Space and Q to fly, wheel to zoom, buttons or 1 to 5 for the look, F for the focus, Enter takes the picture, P or Esc goes back), Tab or Esc menu with progress and settings, T time of day, O settings. After a failed task, E tries again and X leaves it. On phones there are buttons, and taxi, radio and photo mode are in the menu.
 
 ## What you can do
 
@@ -110,9 +112,9 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 242 | 225 | 195 | 109 |
-| Triangles, at most | 1 799 000 | 1 156 000 | 788 000 | 390 000 |
-| Textures and shapes in graphics memory | 314 MB | 198 MB | 126 MB | 64 MB |
+| Draw calls, at most | 245 | 225 | 197 | 109 |
+| Triangles, at most | 1 933 000 | 1 164 000 | 791 000 | 397 000 |
+| Textures and shapes in graphics memory | 308 MB | 191 MB | 119 MB | 65 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 18 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above the ground (calculated memory, without the screen buffers).
@@ -126,7 +128,8 @@ Highest values at the 18 places of the map and at six points in front of and ins
 
 - **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
 - **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
-- **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them.
+- **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them. Grass thins out with distance instead of ending at a line, and it has the colour of the meadow it stands on.
+- **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street.
 - **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
 - **Sound and music** are calculated while playing: engine by speed and gear, rain, thunder, steps, bells, birds and four radio stations.
 
@@ -156,6 +159,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 
 - **Not measured on real devices.** The new picture is more work for the graphics card than before. The modes adapt while playing and I kept within fixed limits for drawing, but frame rates in the next to last point below are from the older version. If it stutters, *Settings* has the lighter modes.
 - Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
+- One fault was described as "something that appears and disappears". I found and fixed several causes, the biggest one being facades whose windows flickered. Whether this was the one that was meant can only be seen on the real screen.
 - A helper program has played the whole story from start to end, but it was put in the right places. Whether times and difficulty are fair needs a person.
 - A simple driver finished two of the four races. On *Station Loop* and *Right Across* it got caught on a tree at the kerb that a person would drive around. A car-sized shape fits through all four courses everywhere.
 - The square in front of the kiosk is a smooth slope now. The survey has a step of 45 cm there.
@@ -188,7 +192,7 @@ python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpas
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 40 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
+node tools/check.cjs THREE_DIR                     # 44 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```

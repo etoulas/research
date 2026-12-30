@@ -22,7 +22,7 @@ export class Input {
   get run() { return this.down('ShiftLeft', 'ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > .97; }
 
   look(dx, dy, k) { const { p } = this.game; k *= this.game.mouse || 1; p.yaw -= dx * k; p.pitch = MathUtils.clamp(p.pitch - dy * k, -1.45, 1.45); p.free = 1.5; }
-  lock() { const cv = $('#c'); cv.focus(); if (!this.game.touch) try { cv.requestPointerLock()?.catch?.(() => { }); } catch { } }
+  lock() { if (this.game.photo?.on) return; const cv = $('#c'); cv.focus(); if (!this.game.touch) try { cv.requestPointerLock()?.catch?.(() => { }); } catch { } }
   mouse() {
     const cv = $('#c'), { game } = this; let drag = false;
     addEventListener('mousemove', e => { if (game.playing && (drag || document.pointerLockElement === cv)) this.look(e.movementX, e.movementY, .0021); });

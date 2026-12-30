@@ -10,7 +10,9 @@ const FILM = `vec3 film_(vec3 x){const float P=1.,a=1.02,m=.21,l=.42,c=1.19,b=.0
 vec3 grade_(vec3 c){c=max(c,0.);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.07);c=max(c,0.);float hot=max(c.r,max(c.g,c.b));c=mix(c,vec3(hot),smoothstep(1.2,9.,hot)*.72);c=film_(c);
   float y=dot(c,vec3(.2126,.7152,.0722));c*=mix(vec3(.965,.995,1.05),vec3(1.012,1.,.98),smoothstep(.05,.7,y));return clamp(c,0.,1.);}
 `;
-THREE.ShaderChunk.opaque_fragment = 'outgoingLight=clamp(outgoingLight,vec3(0.),vec3(180.));\n' + THREE.ShaderChunk.opaque_fragment;      // a glint can be brighter than the picture can hold, which would leave black dots
+// A number that is none (0/0) spreads through the glare as a flashing patch. Tested bit by bit, because some graphics chips optimize an ordinary test away
+const BAD = '((floatBitsToUint(X)&0x7f800000u)==0x7f800000u)', bad = x => BAD.replace('X', x);
+THREE.ShaderChunk.opaque_fragment = `if(${bad('outgoingLight.r')}||${bad('outgoingLight.g')}||${bad('outgoingLight.b')})outgoingLight=vec3(.05);if(${bad('diffuseColor.a')})diffuseColor.a=1.;\n` + 'outgoingLight=clamp(outgoingLight,vec3(0.),vec3(180.));\n' + THREE.ShaderChunk.opaque_fragment;      // a glint can be brighter than the picture can hold, which would leave black dots
 { const C = THREE.ShaderChunk, k = 'vec3 CustomToneMapping( vec3 color ) { return color; }'; if (!C.tonemapping_pars_fragment.includes(k)) throw Error('three.js has changed: tone mapping'); C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(k, FILM + 'vec3 CustomToneMapping(vec3 color){return grade_(color*toneMappingExposure);}'); }
 
 const DEPTH = `uniform highp sampler2D tD;uniform vec2 uNF;uniform vec4 uP;uniform mat4 uView;
@@ -52,7 +54,7 @@ export class Post {
     this.up = new Pass(`uniform sampler2D tA;uniform vec2 uPx;uniform float uK;vec3 g(float x,float y){return texture(tA,v+vec2(x,y)*uPx).rgb;}void main(){o=vec4((g(0.,0.)*4.+(g(-1.,0.)+g(1.,0.)+g(0.,-1.)+g(0.,1.))*2.+g(-1.,-1.)+g(1.,-1.)+g(-1.,1.)+g(1.,1.))/16.*uK,1.);}`, { tA: tex(), uPx: { value: new THREE.Vector2() }, uK: { value: 1 } }, { blend: THREE.AdditiveBlending });
     // the eye: one pixel that follows the brightness of the picture
     this.eyes = [0, 1].map(() => target(1, 1, { filter: THREE.NearestFilter })); this.adapt = new Pass(`uniform sampler2D tA,tOld;uniform float uK,uDay;void main(){float s=0.,w=0.;for(int j=0;j<5;j++)for(int i=0;i<7;i++){vec2 q=(vec2(i,j)+.5)/vec2(7.,5.);float k=exp(-dot(q-vec2(.5,.45),q-vec2(.5,.45))*4.);s+=log(max(dot(texture(tA,q).rgb,vec3(.25,.6,.15)),1e-4))*k;w+=k;}
-      float l=exp(s/w),key=mix(.115,.37,smoothstep(.02,.5,l)),e=clamp(key/l,.62,mix(3.4,2.1,uDay));e=mix(1.,e,.82);float a=texture(tOld,vec2(.5)).r;o=vec4(mix(a,e,uK),l,0.,1.);}`, { tA: tex(), tOld: tex(), uK: { value: 1 }, uDay: AIR.uDay });
+      float l=exp(s/w),key=mix(.115,.37,smoothstep(.02,.5,l)),e=clamp(key/l,.62,mix(3.4,2.1,uDay));e=mix(1.,e,.82);float a=texture(tOld,vec2(.5)).r;if(${bad('e')})e=1.;if(${bad('a')})a=e;o=vec4(mix(a,e,uK),l,0.,1.);}`, { tA: tex(), tOld: tex(), uK: { value: 1 }, uDay: AIR.uDay });
     // reflections: rays that follow the picture itself, where the ground says it is wet
     if (o.ssr) this.ssr = new Pass(DEPTH + SKYUV + `uniform sampler2D tC,tB,tNoise,tSky;uniform mat4 uViewI,uProj;uniform vec2 uPx;uniform float uTime;uniform vec3 uCam,uGrey;uniform float uOver;
       void main(){float k=1.-texture(tC,v).a;if(k<.02||k>1.){o=vec4(0.);return;}float z=zAt(v);vec3 p=eye(v,z),w=uCam+(uView*vec4(p,0.)).xyz;
@@ -67,7 +69,7 @@ export class Post {
       float hg(float m,float g){return (1.-g*g)/(12.5664*pow(1.+g*g-2.*g*m,1.5));}
       void main(){float dep=texture(tD,v).r,z=lin(dep);vec3 e=eye(v,z),wd=(uView*vec4(e,0.)).xyz;float dist=length(wd);vec3 d=wd/dist;vec4 src=texture(tC,v);vec3 c=src.rgb;bool sky=dep>=1.;
         #ifdef BLUR
-        if(uBlur>0.){vec4 a=uOld*vec4(uCam+wd,1.);vec2 m=(v-(a.xy/a.w*.5+.5))*uBlur*smoothstep(uMin,uMin*1.8,z);float l=length(m);if(l>.0008){m*=min(1.,.045/l);float j=ign(gl_FragCoord.xy)-.5,w=1.;for(int i=1;i<=BLUR;i++){vec2 q=v+m*((float(i)+j)/float(BLUR)-.5);if(zAt(q)<uMin)continue;c+=min(texture(tC,q).rgb,vec3(40.));w+=1.;}c/=w;}}
+        if(uBlur>0.){vec4 a=uOld*vec4(uCam+wd,1.);vec2 m=(v-(a.xy/a.w*.5+.5))*uBlur*smoothstep(uMin,uMin*3.,z);float l=length(m);if(l>.0003){m*=min(1.,.045/l);float j=ign(gl_FragCoord.xy)-.5,w=1.;for(int i=1;i<=BLUR;i++){vec2 q=v+m*((float(i)+j)/float(BLUR)-.5);if(zAt(q)<uMin)continue;c+=min(texture(tC,q).rgb,vec3(40.));w+=1.;}c/=w;}}
         #endif
         #ifdef SSR
         float k=clamp(1.-src.a,0.,1.);if(k>.02&&!sky){vec4 s=texture(tSSR,v);c=mix(c,s.rgb,k*s.a);}
@@ -83,7 +85,7 @@ export class Post {
         if(!sky){vec3 far=texture(tSky,skyUv(normalize(vec3(d.x,max(d.y,.0)*.3+.012,d.z)))).rgb;far=mix(far,uGrey,uOver*.92);float h=uFog.w*1.6,y0=max(uCam.y-uFog.x,-30.),dy=wd.y,s=abs(dy)>.01?(1.-exp(-clamp(dy/h,-20.,20.)))/(dy/h):1.;float od=uFog.z*exp(-clamp(y0,-30.,2000.)/h)*s*dist;vec3 ex=exp(-(vec3(od)+vec3(5.8,13.5,33.1)*1.15e-6*dist));
           c=c*ex+far*(1.-ex);}
         float path=min(dist,900.),amt=1.-exp(-path*(uFog.z*1.9+.00010));c+=uSunCol*(1.-uOver)*hg(mu,.66)*amt*shaft*.62*exp(-max(uCam.y,0.)*.0012);
-        vec3 b=texture(tB,v).rgb;c=mix(c,b*uSum,uGlare);
+        if(${bad('c.r')}||${bad('c.g')}||${bad('c.b')})c=vec3(0.);vec3 b=texture(tB,v).rgb;c=mix(c,b*uSum,uGlare);
         float ex=mix(1.,texture(tE,vec2(.5)).r,1.)*uExp;vec2 q=(v-.5)*vec2(1.05,.92);c*=ex*(1.-dot(q,q)*.62);c=grade_(c);float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,uSat);
         c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*(.012*(1.-y)+.004);
         #ifdef LUMA
@@ -94,7 +96,8 @@ export class Post {
         }`,
       { ...c, tC: tex(), tB: tex(), tE: tex(), tAO: tex(), tRay: tex(), tSSR: tex(), tSky: AIR.tSky, uPx: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2() }, uOld: { value: new THREE.Matrix4() }, uBlur: { value: 0 }, uMin: { value: 0 }, uFade: { value: 1 }, uExp: { value: 1 }, uGlare: { value: .055 }, uSum: { value: 1 }, uSat: { value: 1 }, uTime: U.time, uCam: { value: new THREE.Vector3() }, uSun: AIR.uSun, uSunCol: AIR.uSunCol, uGrey: AIR.uGrey, uAmb: AIR.uAmb, uFog: AIR.uFog, uCl: AIR.uCl, uOver: AIR.uOver, uDay: AIR.uDay }, { defines: { ...(o.ao && { AO: 1 }), ...(o.rays && { RAYS: 1 }), ...(o.ssr && { SSR: 1 }), ...(o.blur && { BLUR: o.blur }), ...(o.sharp && { LUMA: 1 }) } });
     // out of focus, for the photo mode and the title: rings of samples, wider the farther a point is from what is in focus
-    this.lens = new Pass(DEPTH + `uniform sampler2D tC;uniform vec3 uFocus;uniform vec2 uSize;float coc(float z){return clamp((z-uFocus.x)/z*uFocus.y,-1.,1.)*uFocus.z;}void main(){float z=zAt(v),r=abs(coc(z)),j=ign(gl_FragCoord.xy)*6.2832;vec3 s=texture(tC,v).rgb;float w=1.,R=max(r,uFocus.z*.6);for(int i=1;i<44;i++){float a=float(i)*2.39996+j,k=sqrt(float(i)/44.)*R;vec2 q=v+vec2(cos(a),sin(a))*k*vec2(uSize.y/uSize.x,1.);float zq=zAt(q),cq=abs(coc(zq));if(zq>z)cq=min(cq,r*1.6);float m=smoothstep(k-.0015,k+.0015,cq);vec3 c=min(texture(tC,q).rgb,vec3(30.));s+=c*m;w+=m;}o=vec4(s/w,texture(tC,v).a);}`, { ...c, tC: tex(), uFocus: { value: new THREE.Vector3(10, 1, .012) }, uSize: { value: new THREE.Vector2() } });
+    // photo mode, soft background: like a lens, the blur follows the difference between 1/distance and 1/focus, so far things stay sharp together
+    this.lens = new Pass(DEPTH + `uniform sampler2D tC;uniform vec3 uFocus;uniform vec2 uSize;float coc(float z){return clamp(abs(1./uFocus.x-1./z)*uFocus.y-.35,0.,1.)*uFocus.z;}void main(){float z=zAt(v),r=abs(coc(z)),j=ign(gl_FragCoord.xy)*6.2832,j2=ign(gl_FragCoord.yx+37.);vec3 s=texture(tC,v).rgb;float w=1.,R=max(r,uFocus.z*.6);for(int i=1;i<96;i++){float a=float(i)*2.39996+j,k=sqrt((float(i)-.9+j2*.8)/96.)*R;vec2 q=v+vec2(cos(a),sin(a))*k*vec2(uSize.y/uSize.x,1.);float zq=zAt(q),cq=abs(coc(zq));if(zq>z)cq=min(cq,r*1.6);float m=smoothstep(k-.0015,k+.0015,cq);vec3 c=min(texture(tC,q).rgb,vec3(30.));s+=c*m;w+=m;}o=vec4(s/w,texture(tC,v).a);}`, { ...c, tC: tex(), uFocus: { value: new THREE.Vector3(10, 1, .012) }, uSize: { value: new THREE.Vector2() } });
     // smooth edges and a little sharpness
     if (o.sharp) this.edge = new Pass(`uniform sampler2D tA;uniform vec2 uPx;uniform float uK;vec4 g(float x,float y){return texture(tA,v+vec2(x,y)*uPx);}
       void main(){vec4 m=g(0.,0.);float n=g(0.,-1.).a,s=g(0.,1.).a,w=g(-1.,0.).a,e=g(1.,0.).a,a=g(-1.,-1.).a,b=g(1.,-1.).a,c=g(-1.,1.).a,f=g(1.,1.).a;float lo=min(m.a,min(min(a,b),min(c,f))),hi=max(m.a,max(max(a,b),max(c,f)));vec3 col=m.rgb;

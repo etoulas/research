@@ -59,20 +59,24 @@ function cut(T, C) {                                         // a wall triangle 
   let L = [T]; for (const [u0, u1, y] of C) { const side = (P, k, v, s) => { const r = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length], p = (a[k] - v) * s, q = (b[k] - v) * s; if (p >= 0) r.push(a); if (p * q < 0) { const t = p / (p - q); r.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return r; };
     L = L.flatMap(P => { const mid = side(side(P, 0, u0, 1), 0, u1, -1); return [side(P, 0, u0, -1), side(P, 0, u1, 1), side(mid, 1, y, 1)]; }).filter(P => P.length > 2); } return L.flatMap(P => P.slice(2).map((q, i) => [P[0], P[i + 1], q]));
 }
-const STONE = rgb(0x9b968b), slim = p => { let A = 0, P = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { A += p[j] * p[i + 1] - p[i] * p[j + 1]; P += Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]); } return P * P / 2 > 14 * Math.abs(A); };      // much longer than wide: a retaining wall that the survey lists as a building
+const STONE = rgb(0x9b968b), slim = p => { let A = 0, P = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { A += p[j] * p[i + 1] - p[i] * p[j + 1]; P += Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]); } A = Math.abs(A); return A < 130 * P && P * P / 2 > 14 * A; };      // narrower than 1,3 m and much longer than wide: a retaining wall that the survey lists as a building. A is twice the area
 async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
   const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
+  const ends = new Map(), dir = i => Math.atan2(wl[i * 8 + 4] - wl[i * 8 + 2], wl[i * 8 + 3] - wl[i * 8 + 1]); for (let i = 0; i < NW; i++) for (const k of [1, 3]) { const id = wl[i * 8 + k] + ',' + wl[i * 8 + k + 1]; (ends.get(id) || ends.set(id, []).get(id)).push(i); }
+  // At a corner two walls of different height meet, and hairline gaps would open and close along the edge as you walk. So a wall reaches 13 mm past its end, unless the next one carries on in the same direction
+  const past = (i, k) => ends.get(wl[i * 8 + k] + ',' + wl[i * 8 + k + 1]).every(j => j === i || Math.abs(Math.sin(dir(i) - dir(j))) > .2) ? 1.3 : 0;
   for (let i = 0, o = 0; i < NW; i++) {
     const [bi, ax, az, ex, ez, H, bot, nt_] = wl.subarray(i * 8, i * 8 + 8), b = B[bi], shop = nt_ >= 10000, nt = nt_ % 10000, a = [ax / 100, az / 100], e = [ex / 100, ez / 100];
     const W = Math.hypot(e[0] - a[0], e[1] - a[1]) || .01, tx = (e[0] - a[0]) / W, tz = (e[1] - a[1]) / W, nx = tz, nz = -tx, g = b.g / 100, h = H / 100, seed = (bi * .61803 + cx * .001 + cz * .0017) % 1, S = seed < 0 ? seed + 1 : seed, fh = b.k / 100; if (b.o && bot < 200) { o += nt * 6; continue; }
+    const p0 = past(i, 1), p1 = past(i, 3), W1 = W * 100 - .6;
     const C = more?.cut[i]?.map(([u0, u1, y]) => [u0, u1, y - b.g]);                                               // an underpass goes through its foundation
     for (let k = 0; k < nt; k++, o += 6) {
       const q = D.wt, cr = (q[o + 2] - q[o]) * (q[o + 5] - q[o + 1]) - (q[o + 3] - q[o + 1]) * (q[o + 4] - q[o]); let T = [(cr < 0 ? [0, 2, 4] : [0, 4, 2]).map(m => { const y = q[o + m + 1]; return [q[o + m], y <= bot + 3 && bot < 200 ? y - 300 : y]; })];      // walls reach 3 m into the ground, so slopes leave no gap
       if (C) { T = cut(T[0], C); if (T.length > 1) { const n = (v + (NT - k) * 3 + T.length * 3 + 60) * 4; for (const m of ['pos', 'nor', 'f', 's']) if (w[m].length < n) { const g = new w[m].constructor(n + 400); g.set(w[m]); w[m] = g; } } }
       if (b.thin) { for (const t of T) { const p = t.map(([u, y]) => [a[0] + tx * u / 100, g + y / 100, a[1] + tz * u / 100]), s = (p[1][1] - p[0][1]) * (t[2][0] - t[0][0]) - (p[2][1] - p[0][1]) * (t[1][0] - t[0][0]); out.tri(...(s < 0 ? p : [p[0], p[2], p[1]]), STONE); } continue; }
       for (const [u, y] of T.flat()) {
-        const c = v * 4; w.pos[c] = Math.round((a[0] + tx * u / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * u / 100 - cz) * SCALE);
+        const c = v * 4, r = u < .6 ? u - p0 : u > W1 ? u + p1 : u; w.pos[c] = Math.round((a[0] + tx * r / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * r / 100 - cz) * SCALE);
         w.nor[c] = Math.round(nx * 127); w.nor[c + 2] = Math.round(nz * 127); w.f[c] = u; w.f[c + 1] = y; w.f[c + 2] = Math.min(W * 100, 32767); w.f[c + 3] = H;
         w.s[c] = (b.s === 7 ? 3 : b.s) + (shop ? 8 : 0); w.s[c + 1] = S * 255; w.s[c + 2] = Math.min(255, Math.round(fh * 25)); w.s[c + 3] = b.c; v++;
       }
