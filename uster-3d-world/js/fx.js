@@ -6,7 +6,7 @@ import { AIR } from './air.js';
 // drawn over the picture without touching its alpha, which says how much of a mirror the ground is (post.js)
 export const OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 export const GLOW = { ...OVER, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
-const RISE = { smoke: [1.4, 0, .9], dust: [.5, -.4, 1.6], spray: [.2, -5, 1.2], spark: [0, -9.8, .1], leaf: [0, -.7, 1.2] };      // lift, weight, air drag
+const RISE = { smoke: [1.4, 0, .9], dust: [.5, -.4, 1.6], spray: [.2, -5, 1.2], spark: [0, -9.8, .1], burst: [0, -4.2, 1.4], leaf: [0, -.7, 1.2] };      // lift, weight, air drag
 
 export class Fx {
   constructor(n) {
