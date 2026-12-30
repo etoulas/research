@@ -40,7 +40,7 @@ export function labels(w, ter, aniso, sharp = 1) {                      // retur
     const u = [...new Set(a.map(e => e.ni))]; if (u.length < 2) continue;
     for (const ni of u.slice(0, 2)) {
       const e = a.find(q => q.ni === ni), o = Math.max(...a.map(q => q.wd)) / 2 + 1, x = e.p[0] + e.d[0] * (o + 3) - e.d[1] * (e.wd / 2 + .8), z = e.p[1] + e.d[1] * (o + 3) + e.d[0] * (e.wd / 2 + .8), turn = -Math.atan2(e.d[1], e.d[0]), y = ter.h(x, z);
-      if (!text.has(ni)) text.set(ni, at.add(w.names[ni], px => `500 ${px}px ${FAMILY[0]}`, 42, 480)); posts.push([x, y, z, 0]);
+      if (!text.has(ni)) text.set(ni, at.add(w.names[ni], px => `500 ${px}px ${FAMILY[0]}`, 42, 480)); const from = G.length; posts.push([x, y, z, 0, M => hang(from, x, y, z, M)]);
       for (const k of [0, Math.PI]) { board(new THREE.PlaneGeometry(1.3, .1625), 1.3, .1625, text.get(ni), BLUE, 0, () => true); G.at(-1).translate(0, 0, .045).rotateY(k + turn).translate(x, y + 2.5, z); }
     }
   }
@@ -50,5 +50,9 @@ export function labels(w, ter, aniso, sharp = 1) {                      // retur
     s.fragmentShader = 'uniform sampler2D tText;uniform vec2 uSize;uniform float uGlow;\n' + v + s.fragmentShader.replace('#include <color_fragment>', `vec2 in_=step(vB.xy,vT)*step(vT,vB.zw);float ink=textureGrad(tText,vec2(vT.x,uSize.y-vT.y)/uSize,dFdx(vT)/uSize,dFdy(vT)/uSize*vec2(1.,-1.)).r*in_.x*in_.y;
     vec3 face=mix(vC.rgb*vC.rgb,vF*vF,ink);diffuseColor.rgb=face;`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=face*vC.a*uGlow;');
   };
+  const starts = [0]; for (const g of G) starts.push(starts.at(-1) + g.attributes.position.count); const v3 = new THREE.Vector3(), first = new Map();
+  function hang(i, x, y, z, M) {                             // the plate falls with its post
+    const q = mesh.geometry.attributes.position, a = starts[i], b = starts[i + 2]; if (!first.has(i)) first.set(i, q.array.slice(a * 3, b * 3)); const o = first.get(i); for (let k = a; k < b; k++) { v3.set(o[(k - a) * 3] - x, o[(k - a) * 3 + 1] - y, o[(k - a) * 3 + 2] - z).applyMatrix4(M); q.setXYZ(k, v3.x, v3.y, v3.z); } q.addUpdateRange(a * 3, (b - a) * 3); q.needsUpdate = true;
+  }
   const mesh = new THREE.Mesh(mergeGeometries(G), m); mesh.userData = { glow, tex }; return { mesh, posts };
 }

@@ -25,11 +25,12 @@ const HARD = {
 const hedges = m => { m.onBeforeCompile = s => { Object.assign(s.uniforms, DET, { uNo: U.noise }); s.vertexShader = 'varying vec3 vB,vBn;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;vBn=normalize(mat3(instanceMatrix)*objectNormal/vec3(1.));');
   s.fragmentShader = 'varying vec3 vB,vBn;uniform sampler2D uNo;vec3 hN;\n' + DETAIL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   {vec3 a=abs(vBn);vec2 q=a.y>.7?vB.xz:a.x>a.z?vB.zy:vB.xy,ax=dFdx(q),ay=dFdy(q);hN=vec3(0.);float gr=step(vColor.r*1.25,vColor.g)*step(vColor.b*1.4,vColor.g);if(gr>.5){vec4 t=det(3.,q,ax,ay,1.05),u=det(3.,q+.37,ax,ay,.47);diffuseColor.rgb*=(.25+1.9*t.a)*(.5+1.1*u.a)*(.7+.6*textureGrad(uNo,q*.12,ax*.12,ay*.12).g);vec2 n=t.xy*.9+u.xy*.7;hN=a.y>.7?vec3(n.x,0.,n.y):a.x>a.z?vec3(0.,n.y,n.x):vec3(n.x,n.y,0.);}else diffuseColor.rgb*=.9+.2*textureGrad(uNo,q*.31,ax*.31,ay*.31).g;}`).replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(hN,0.)).xyz);'); }; m.customProgramCacheKey = () => 'hedge'; return m; };
+const LOOSE = new Set(['lamp', 'plate', 'post', 'hydrant']);      // these can be knocked over, see breaks.js
 const FAR = { lamp: 420, bus: 300 };                        // furniture is drawn up to 170 m unless listed here
 const box = new THREE.BoxGeometry(1, 1, 1); box.deleteAttribute('uv');
 export class Props {
   constructor(ter, q, hard) {                            // hard: takes solid parts, see Physics.small
-    this.ter = ter; this.hard = hard; this.q = q; this.grp = new THREE.Group(); this.lamps = []; this.parked = []; this.bins = []; this.things = new Map(); this.steps = -1;
+    this.ter = ter; this.hard = hard; this.q = q; this.grp = new THREE.Group(); this.lamps = []; this.parked = []; this.bins = []; this.things = new Map(); this.loose = []; this.steps = -1;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }), inst = (geo, k, lite) => {
       const far = (FAR[k] || 170) * q.things, part = (g, cast) => [{ geo: g, mat, cast }], cast = q.things > .7 || !['hydrant', 'post', 'bollard'].includes(k), levels = lite ? [{ to: 45 * q.things, parts: part(geo, cast) }, { to: far, parts: part(lite) }] : [{ to: far, parts: part(geo, cast) }]; this.things.set(k, new Pool(levels));
     };
@@ -60,7 +61,7 @@ export class Props {
     this.beams = new Pool([{ to: q.cars[1], parts: [{ geo: new THREE.PlaneGeometry(24, 7.6).rotateX(-Math.PI / 2).translate(14, .14, 0), mat: beamMat(), receive: false }] }], { size: 20 });      // headlights on the road
     this.pools = [...this.things.values(), this.boxes, ...this.cars]; this.grp.add(...this.pools.map(p => p.grp), this.glow.grp, this.beams.grp);
   }
-  place(k, list) { const m = new Float32Array(list.length * 16); list.forEach(([x, y, z, a], i) => stand(m, i, x, y, z, -a)); const pool = this.things.get(k), n = pool.add(m); if (k === 'lamp') this.glow.add(m); this.solid(k, list);
+  place(k, list) { const m = new Float32Array(list.length * 16); list.forEach(([x, y, z, a], i) => stand(m, i, x, y, z, -a)); const pool = this.things.get(k), n = pool.add(m); if (k === 'lamp') this.glow.add(m); this.solid(k, list); if (LOOSE.has(k)) list.forEach(([x, y, z, a, move], i) => this.loose.push([k, n + i, x, y, z, a, move]));
     if (k === 'bin') list.forEach(([x, y, z, a], i) => this.bins.push({ bin: true, x, y, z, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a), hide: () => { pool.hide(n + i); this.stale = true; } }));
   }
   solid(k, list) { for (const [x, y, z, a] of list) for (const [t, u, v, w, ...size] of HARD[k] || []) { const c = Math.cos(a), s = Math.sin(a); this.hard(t, x + u * c - w * s, y + v, z + u * s + w * c, -a, ...size); } }

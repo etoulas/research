@@ -49,6 +49,9 @@ export class Physics {
   small(...v) {                                              // kind (0 box, 1 cylinder), centre x y z, turn, half sizes; solid only while you are near
     const k = key(Math.floor(v[1] / CELL), Math.floor(v[3] / CELL)); let c = this.cells.get(k); if (!c) this.cells.set(k, c = { x: Math.floor(v[1] / CELL) * CELL, z: Math.floor(v[3] / CELL) * CELL, v: [], on: null }); c.v.push(...v); if (c.on) c.on.push(this.make(c.v, c.v.length - 8));
   }
+  lose(x, z) {                                               // something small has broken off
+    const c = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!c) return; for (let k = c.v.length - 8; k >= 0; k -= 8) if (Math.abs(c.v[k + 1] - x) < .02 && Math.abs(c.v[k + 3] - z) < .02) { c.v.splice(k, 8); if (c.on) this.world.removeCollider(c.on.splice(k / 8, 1)[0], true); }
+  }
   make(v, i) {
     const { ColliderDesc: C } = this.R, d = v[i] ? C.cylinder(v[i + 6], v[i + 5]) : C.cuboid(v[i + 5], v[i + 6], v[i + 7]), t = v[i + 4] / 2; return this.fix(d.setTranslation(v[i + 1], v[i + 2], v[i + 3]).setRotation({ x: 0, y: Math.sin(t), z: 0, w: Math.cos(t) }));
   }
