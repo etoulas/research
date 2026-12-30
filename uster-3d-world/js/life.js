@@ -19,8 +19,8 @@ export class Birds {
   update(dt, game) {
     const { p, sound } = game, { b, mesh, fly, ter } = this, day = 1 - U.night.value, M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ'); let n = 0; mesh.visible = day > .25 && !ter.levels.hall(p.pos.x, p.pos.y, p.pos.z); if (!mesh.visible) return;
     const far = s => Math.hypot(s[0] - p.pos.x, s[1] - p.pos.z), c = game.cam.position, near = SQUARES.reduce((a, s) => far(s) < far(a) ? s : a), to = far(near) < 220 ? near : null;
-    // pigeons move to the next square only when you are well away from the last one, and grow in from nothing instead of being there all at once
-    if (this.home === undefined || (to !== this.home && !(this.home && far(this.home) < 140))) { this.home = to; for (const o of b) if (o.pigeon) { o.home = to; o.up = o.in = 0; if (o.home) { const a = rnd() * 6.28, r = 2 + rnd() * 8; o.x = o.home[0] + Math.cos(a) * r; o.z = o.home[1] + Math.sin(a) * r; o.y = ter.walk(o.x, o.z); } } }
+    // a pigeon moves to the next square only when it is well away from you itself, it may have flown far from the last one; it grows in from nothing instead of being there all at once
+    for (const o of b) if (o.pigeon && o.home !== to && !(o.home && Math.min(far(o.home), far([o.x, o.z])) < 140)) { o.home = to; o.up = o.in = 0; if (to) { const a = rnd() * 6.28, r = 2 + rnd() * 8; o.x = to[0] + Math.cos(a) * r; o.z = to[1] + Math.sin(a) * r; o.y = ter.walk(o.x, o.z); } }
     b.forEach((o, i) => {
       o.t += dt; let pitch = 0, spread = 1; if (o.pigeon) {
         if (!o.home) return; const dx = o.x - p.pos.x, dz = o.z - p.pos.z, d = Math.hypot(dx, dz), v = p.car || p.heli ? 14 : 3.4;

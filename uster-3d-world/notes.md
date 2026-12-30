@@ -329,3 +329,35 @@ Nobody could tell me what exactly it was, so I looked for everything that flicke
 - Random routes: some places at the edge of the map have a stream or the railway between them, so a route 6 times as long as the straight line is right. The check now allows 1 % of such cases and always takes the same places.
 - One time limit failed only because four browsers were running at once. Alone it needs a third of the limit.
 - What I should have done earlier: compare pictures of the same places before and after a change. Most of these faults were visible in pictures, none of them in numbers.
+
+## The edge in the wood (30.12.2026)
+- Feedback after the second round: the edge in the grass is gone, but the same thing happens with the trees. Far ones are simple, and when you come closer they flip into the good version. In the helicopter the edge runs over the wood in front of you.
+- **Cause.** Far trees were two crossed pictures with their own rules for light. Measured with single trees, front light was right, but against the light a far tree was 50 % brighter than its model and a fir lost up to half of its area. Far trees also threw no shadow. All trees within 72 m changed at once, every 5 m of the way.
+- **What I did instead** (`js/distant.js`). While loading, each kind is photographed from 36 sides (49 in High, 25 on phones), with colour, direction of the surface and shade. A far tree is one card that turns to you and mixes the three nearest photographs, mostly the nearest. It is lit by the same rules as the model.
+- **Every tree has its own distance** at which it changes, between 64 and 100 % of the range, and takes the last 16 % of it for the change, pixel by pixel.
+- **Shadows.** The cards throw them too, so a wood is dark inside at any distance and the edge of the wood has its shadow on the meadow. The own shadow of a crown comes from the length of the way through an egg-shaped crown. A shadow map with a flat card in it would cut the crown in two.
+
+What went wrong on the way:
+- three.js draws the back of things into a shadow map. A card has none, so there was no shadow at first.
+- The card stands in the shadow map as a plane through the middle of the tree. The lower half of each fir was behind its own plane and black. The point that asks the shadow map now lies in front of that plane.
+- Shadows of neighbours were straight cuts across flat cards. They are looked up on the round surface of the crown now.
+- The views were spread evenly over half a globe that is as stretched as the tree. For a fir the first view above the horizon was from about 55 degrees up. Now it is from about 12, for the others from about 20.
+- I compared trees at twice the size they have on the screen, and all was fine. At their real size the model is darker, because contact shadows between leaves are as large as the leaves there. The numbers in `GAIN` come from trees at their real size.
+- The first shader of the cards passed 17 packets of numbers from the corners to the pixels. WebGL promises 15, and many Android phones have no more. All far trees would have been missing there, and here nothing would have shown it, because this browser allows 31. It is 12 now, and the new check group *limits* counts packets and pictures for all shaders.
+- Found by the older check for birds, 6 times in 27 passes: a pigeon that had been scared up could be 60 m from its square and still in sight when the whole flock moved to the next square. Each pigeon decides for itself now.
+- One of eleven runs of the crash check failed: a car leaned at the roadside and was not back on the street after 45 seconds. 9 more runs with the old and 9 with the new version were good, so it is rare and not new.
+- Drawing the wood took about 30 % longer than before (software drawing, but the share of work per pixel is similar on a graphics card). Now near trees are drawn first, so that hidden ones cost nothing, photographs with almost no share are not read, and gaps between leaves are not lit.
+- Phone Pro was over its limit for triangles: 19 000 cards three times per picture. Now each step gets only the trees it can see, at most 6 500 in the picture, and all modes draw less than before.
+
+Measured, 1280 x 720 or smaller, Laptop:
+
+| | before | now |
+|---|---|---|
+| Brightness against the light, picture compared with model (broadleaf) | 1,5 | 1,05 |
+| Pixels of a view over the wood that change at one stroke | 0,71 % | 0,17 % |
+| Work of the processor per picture in fast flight | 0,01 ms | 0,1 ms |
+| Time for a picture, software drawing, 480 x 270: over the wood, meadow with the edge of the wood, street | 1,9 s, 1,3 s, 1,0 s | 2,1 s, 1,2 s, 1,0 s |
+| Triangles, at most (High, Laptop, Phone Pro, Fallback) | 1 933 000, 1 164 000, 791 000, 397 000 | 1 826 000, 1 069 000, 732 000, 360 000 |
+| Graphics memory (same order) | 308, 191, 119, 65 MB | 330, 196, 122, 65 MB |
+
+New check group *trees*: flies through the wood at 250 km/h and looks for trees that are missing for a moment, compares picture and model of each kind in three directions of light, and makes sure that the trees left out are not missed. A fir is still the weakest of the four: against the light its picture has 21 % less area than its model.

@@ -15,6 +15,7 @@ An open world game in the browser, set in Uster (canton of Zurich): about 2,4 x 
 ![Evening in the taxi](preview-taxi.jpg)
 ![Buying a coffee in the kiosk](preview-kiosk.jpg)
 ![Flying over the town along the railway](preview-air.jpg)
+![Over the wood in the helicopter](preview-wood.jpg)
 ![Uster castle](preview-castle.jpg)
 ![In the station underpass](preview-underpass.jpg)
 ![At the wheel](preview-cockpit.jpg)
@@ -112,9 +113,9 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 245 | 225 | 197 | 109 |
-| Triangles, at most | 1 933 000 | 1 164 000 | 791 000 | 397 000 |
-| Textures and shapes in graphics memory | 308 MB | 191 MB | 119 MB | 65 MB |
+| Draw calls, at most | 239 | 221 | 195 | 106 |
+| Triangles, at most | 1 826 000 | 1 069 000 | 732 000 | 360 000 |
+| Textures and shapes in graphics memory | 330 MB | 196 MB | 122 MB | 65 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 18 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above the ground (calculated memory, without the screen buffers).
@@ -129,7 +130,7 @@ Highest values at the 18 places of the map and at six points in front of and ins
 - **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
 - **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
 - **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them. Grass thins out with distance instead of ending at a line, and it has the colour of the meadow it stands on.
-- **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street.
+- **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street. Near ones are models. Far ones are cards with photographs that the page takes of these models from many sides while loading, with the same light and the same shadows. Every tree changes at its own distance and little by little, so no edge runs over the wood when you fly.
 - **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
 - **Sound and music** are calculated while playing: engine by speed and gear, rain, thunder, steps, bells, birds and four radio stations.
 
@@ -143,13 +144,13 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 
 - The map is cut into 25 pieces of 512 m. A background thread unpacks the shapes of all of them; sharp photos are only kept for the 9 nearest pieces (4 on phones), ground surfaces for the 4 nearest (9 in High).
 - About 7 MB of map are loaded before the start button appears, 10 MB for the whole neighbourhood, 32 MB if you visit everything. The physics engine adds 1,7 MB.
-- Cars, furniture, balconies, trees and people are drawn from shared buffers (`js/pool.js`) that are refilled with whatever is near and in view. All distant trees are one draw call.
+- Cars, furniture, balconies, trees and people are drawn from shared buffers (`js/pool.js`) that are refilled with whatever is near and in view. All distant trees are one draw call and one more per shadow map, each with only the trees that matter there (`js/distant.js`).
 - Two shadow maps: a sharp one around the player for every frame, and a wide one for everything that stands still, redrawn only after a few metres or when the sun moves.
 - Lamp lights exist only at night. Their shaders are built in advance, and each one is drawn once with a single triangle while loading or right after, so that a phone does not have to finish it in the middle of the game.
 - Physics: [Rapier](https://rapier.rs) 0.21.0, 60 fixed steps per second whatever the frame rate, positions are smoothed in between. Terrain, houses and garden walls are always solid; 28 000 trees, hedges, lamps and benches only within about 50 m. A step takes 0,3 ms, the slowest 1 % 0,6 ms (Laptop and High modes, measured in the headless browser).
 - What stands still is fixed until something is about to touch it. That keeps 3 555 parked cars in place at no cost.
 - Traffic follows the streets but has bodies. If a car does not move as it was told, something has hit it, and the engine takes over.
-- From the air: details are chosen by true distance, not by distance on the map. Trees below you are pictures taken from above, the wide shadow covers more ground, the haze gets thinner with height, and the map loads ahead in the direction of flight.
+- From the air: details are chosen by true distance, not by distance on the map. Trees below you show the photographs taken from above, the wide shadow covers more ground, the haze gets thinner with height, and the map loads ahead in the direction of flight.
 - Buildings you can enter are listed in `js/interiors.js`. Their walls are left out of the map pieces and built with windows, a sliding door and a room behind. What is inside comes from a plan like `js/interiors/kiosk.js`; another building needs little more than such a file. The light indoors is calculated once while loading and stored in the surfaces, so it costs nothing while playing. Goods and people are drawn within 60 m only.
 - Bridges and underpasses (`js/levels.js`) are the reason why nothing asks "how high is the ground here" any more, but "how high is it for something at this height". Around openings the terrain grid is replaced by exact pieces. All five underpasses are one shape of which only the part nearby is drawn, with light calculated beforehand (`js/passages.js`).
 - The helicopters are bodies in the same engine. Trains throw them off the track, and they push parked cars. If one is wedged between walls, only its cabin stays solid until it has slipped out to the open side.
@@ -159,6 +160,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 
 - **Not measured on real devices.** The new picture is more work for the graphics card than before. The modes adapt while playing and I kept within fixed limits for drawing, but frame rates in the next to last point below are from the older version. If it stutters, *Settings* has the lighter modes.
 - Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
+- The trees of the last version were tested in software only, like everything else. Over dense wood a picture takes about 10 % longer there than before, elsewhere it does not.
 - One fault was described as "something that appears and disappears". I found and fixed several causes, the biggest one being facades whose windows flickered. Whether this was the one that was meant can only be seen on the real screen.
 - A helper program has played the whole story from start to end, but it was put in the right places. Whether times and difficulty are fair needs a person.
 - A simple driver finished two of the four races. On *Station Loop* and *Right Across* it got caught on a tree at the kerb that a person would drive around. A car-sized shape fits through all four courses everywhere.
@@ -192,7 +194,7 @@ python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpas
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 44 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
+node tools/check.cjs THREE_DIR                     # 46 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```

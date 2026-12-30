@@ -11,10 +11,15 @@ const SUN = 9.4;                                             // light of the sun
 
 // Only the first directional light shines. The second one exists for its shadow map, used where the first one's ends. Clouds and, on facades, the depth of the windows (SUN_K) take light away too.
 { const C = THREE.ShaderChunk, a = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), end = '#pragma unroll_loop_end\n#endif', b = C.lights_fragment_begin.indexOf(end, a) + end.length; if (a < 0 || b < a) throw Error('three.js has changed: sun shadows');
-  const one = i => `getShadow(directionalShadowMap[${i}],directionalLightShadows[${i}].shadowMapSize,directionalLightShadows[${i}].shadowIntensity,directionalLightShadows[${i}].shadowBias,directionalLightShadows[${i}].shadowRadius,vDirectionalShadowCoord[${i}])`, edge = (i, a, b) => `smoothstep(${a},${b},max(abs(vDirectionalShadowCoord[${i}].x-.5),abs(vDirectionalShadowCoord[${i}].y-.5)))`;
+  const one = i => `getShadow(directionalShadowMap[${i}],directionalLightShadows[${i}].shadowMapSize,directionalLightShadows[${i}].shadowIntensity,directionalLightShadows[${i}].shadowBias,directionalLightShadows[${i}].shadowRadius,vDirectionalShadowCoord[${i}] LEAF_K(${i}))`, edge = (i, a, b) => `smoothstep(${a},${b},max(abs(vDirectionalShadowCoord[${i}].x-.5),abs(vDirectionalShadowCoord[${i}].y-.5)))`;
   C.lights_fragment_begin = C.lights_fragment_begin.slice(0, a) + `#if NUM_DIR_LIGHTS > 0 && defined( RE_Direct )
   DirectionalLight directionalLight=directionalLights[0];getDirectionalLightInfo(directionalLight,directLight);
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  #ifdef CROWN
+  #define LEAF_K(i) +vec4(crownGo[i],0.)
+  #else
+  #define LEAF_K(i)
+  #endif
   if(receiveShadow){float sh=1.;
     #if NUM_DIR_LIGHT_SHADOWS > 1
     float ed=${edge(0, '.42', '.49')};if(ed<1.)sh=${one(0)};if(ed>0.)sh=mix(sh,mix(${one(1)},1.,${edge(1, '.42', '.5')}),ed);
@@ -24,6 +29,9 @@ const SUN = 9.4;                                             // light of the sun
     directLight.color*=sh;}
   #endif
   directLight.color*=cloudShade(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz);
+  #ifdef CROWN
+  directLight.color*=crownLit;
+  #endif
   #ifdef SUN_K
   directLight.color*=SUN_K;
   #endif

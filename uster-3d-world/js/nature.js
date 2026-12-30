@@ -1,10 +1,11 @@
-// Trees (full model near, impostor far) and grass around the player. Everything is drawn here, no external assets.
+// Trees (models near, pictures of them from distant.js far away) and grass around the player. Everything is drawn here, no external assets.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTex, tint } from './town.js';
 import { U, G, LOOKUP, MEADOW } from './materials.js';
 import { DET, DETAIL } from './detail.js';
 import { Pool, stand } from './pool.js';
+import { SIZE, BASE, ROUND, T as FAR, own, FADE, DITHER, CROWN, WAY, LEAVES, photograph, Cards, lookFrom } from './distant.js';
 
 const rng = s => () => (s = s * 16807 % 2147483647) / 2147483647;
 function leafTex(kind) {                              // twigs with leaves, dark ones at the back; 0 broadleaf, 1 fir branch, 2 garden tree, 3 birch
@@ -56,15 +57,18 @@ function treeGeo(kind, many) {
 }
 const WIND = `uniform float uTime,uWind;float gust(vec2 p){return (.55+.45*sin(p.x*.031+p.y*.023-uTime*.9)+.35*sin(p.x*.011-p.y*.037-uTime*.43))*uWind;}\n`;
 const lean = (amp, leaf) => `{vec3 io=instanceMatrix[3].xyz;float gu=gust(io.xz),ph=io.x*.7+io.z*.3,hh=position.y;transformed.x+=(gu*.7+sin(uTime*1.1+ph+hh*.4)*.5*gu)*${amp}*hh*hh*.12;transformed.z+=cos(uTime*.8+ph+position.x)*gu*${amp}*.35*hh;${leaf ? 'float fl=dot(floor(position*2.1),vec3(3.1,5.7,2.3));transformed+=vec3(sin(uTime*2.7+fl),sin(uTime*3.3+fl*1.7)*.8,cos(uTime*2.3+fl))*.028*gu;' : ''}}`;
+// models give way to their pictures from distant.js: pixel by pixel, and behind the end of its own range a tree has no pixels left
+const GO = { v: 'float fade=fadeAt(instanceMatrix[3].xyz);vFade=fade;if(fade>=1.)transformed*=0.;', f: 'if(vFade>0.&&dith(gl_FragCoord.xy)<vFade)discard;' };
+const egg = k => `vec3 egg=vec3(${ROUND[k].map(v => v.toFixed(2))});vec3 il=vec3(dot(instanceMatrix[0].xyz,uLit),dot(instanceMatrix[1].xyz,uLit),dot(instanceMatrix[2].xyz,uLit))/vec3(dot(instanceMatrix[0],instanceMatrix[0]),dot(instanceMatrix[1],instanceMatrix[1]),dot(instanceMatrix[2],instanceMatrix[2]));vWay=vec4(wayOut((position-vec3(0.,egg.x,0.))/egg.yzy,il/egg.yzy),smoothstep(uFade.y,uFade.z,distance(uEye,instanceMatrix[3].xyz)),dot(mat3(instanceMatrix)*(vec3(0.,${(SIZE[k][1] / 2).toFixed(2)},0.)-position),uLit));`;
+const crowned = (m, k, s) => { m.defines = { ...m.defines, CROWN: '' }; Object.assign(s.uniforms, { uEye: FAR.uEye, uLit: FAR.uLit, uFade: FAR.uFade }); s.vertexShader = FADE + WAY + 'flat out float vFade;varying vec4 vWay;\n' + s.vertexShader; s.fragmentShader = 'flat in float vFade;varying vec4 vWay;\n' + DITHER + CROWN + s.fragmentShader; };
 // leaves: seen from the edge a leaf picture fades out instead of turning into a streak; the sun shines through them
-const leafy = m => { m.onBeforeCompile = s => { s.uniforms.uTime = U.time; s.uniforms.uWind = U.wind; s.vertexShader = WIND + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + lean('.012', true));
-  s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{vec2 e=fwidth(vMapUv)*512.;diffuseColor.a*=1.+.28*max(0.,log2(max(e.x,e.y)));vec3 fn=cross(dFdx(vViewPosition),dFdy(vViewPosition));diffuseColor.a*=smoothstep(.08,.38,abs(dot(fn,normalize(vViewPosition)))/max(length(fn),1e-12));}')
+const leafy = (m, k) => { m.defines = { ...m.defines, CROWN: '' }; m.onBeforeCompile = s => { s.uniforms.uTime = U.time; s.uniforms.uWind = U.wind; s.vertexShader = WIND + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + egg(k) + lean('.012', true) + GO.v);
+  s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', GO.f + 'crown(vWay.xy,vWay.w,vWay.z,vFade>=.5,vec3(0.));\n#include <map_fragment>\n{vec2 e=fwidth(vMapUv)*512.;diffuseColor.a*=1.+.28*max(0.,log2(max(e.x,e.y)));vec3 fn=cross(dFdx(vViewPosition),dFdy(vViewPosition));diffuseColor.a*=smoothstep(.08,.38,abs(dot(fn,normalize(vViewPosition)))/max(length(fn),1e-12));}')
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
-    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{float bk=pow(clamp(dot(normalize(vViewPosition),-directLight.direction),0.,1.),3.),nl=dot(normal,directLight.direction);reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*vec3(1.15,1.25,.42)*(.10+.55*bk)*smoothstep(-.9,.5,nl)*vColor.r;reflectedLight.indirectSpecular*=vColor.r*.45;reflectedLight.directSpecular*=.6;reflectedLight.indirectDiffuse*=.55+.5*vColor.r;}'); }; m.customProgramCacheKey = () => 'leaf'; return m; };
-const barky = (m, k) => { m.defines = { ...m.defines, USE_UV: '' }; m.onBeforeCompile = s => { Object.assign(s.uniforms, DET, { uTime: U.time, uWind: U.wind }); s.vertexShader = WIND + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + lean('.012', false));
-  s.fragmentShader = 'vec4 bk_;\n' + DETAIL + s.fragmentShader.replace('#include <color_fragment>', `bk_=det(7.,vUv,dFdx(vUv),dFdy(vUv),1.);diffuseColor.rgb*=${k ? 'mix(vec3(1.),vec3(.16,.15,.14),smoothstep(.42,.30,bk_.a*.6+.4*texture2D(uNo,vUv*vec2(.2,.9)).g))' : '.35+1.3*bk_.a'};`).replace('#include <normal_fragment_maps>', 'normal=normalize(normal+.7*(bk_.x*normalize(dFdx(vViewPosition))-bk_.y*(viewMatrix*vec4(0.,1.,0.,0.)).xyz));'); if (k) { s.uniforms.uNo = U.noise; s.fragmentShader = 'uniform sampler2D uNo;\n' + s.fragmentShader; } }; m.customProgramCacheKey = () => 'bark' + k; return m; };
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + LEAVES('vColor.r')); crowned(m, k, s); }; m.customProgramCacheKey = () => 'leaf' + k; return m; };
+const barky = (m, k) => { m.defines = { ...m.defines, USE_UV: '', CROWN: '' }; m.onBeforeCompile = s => { Object.assign(s.uniforms, DET, { uTime: U.time, uWind: U.wind }); s.vertexShader = WIND + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + egg(k) + lean('.012', false) + GO.v);
+  s.fragmentShader = 'vec4 bk_;\n' + DETAIL + s.fragmentShader.replace('#include <color_fragment>', GO.f + `crown(vWay.xy,vWay.w,vWay.z,vFade>=.5,vec3(0.));bk_=det(7.,vUv,dFdx(vUv),dFdy(vUv),1.);diffuseColor.rgb*=${k === 3 ? 'mix(vec3(1.),vec3(.16,.15,.14),smoothstep(.42,.30,bk_.a*.6+.4*texture2D(uNo,vUv*vec2(.2,.9)).g))' : '.35+1.3*bk_.a'};`).replace('#include <normal_fragment_maps>', 'normal=normalize(normal+.7*(bk_.x*normalize(dFdx(vViewPosition))-bk_.y*(viewMatrix*vec4(0.,1.,0.,0.)).xyz));'); if (k === 3) { s.uniforms.uNo = U.noise; s.fragmentShader = 'uniform sampler2D uNo;\n' + s.fragmentShader; } crowned(m, k, s); }; m.customProgramCacheKey = () => 'bark' + k; return m; };
 
-const SIZE = [[7.4, 11], [5.8, 15], [4.2, 5], [5, 12.6]], BASE = [2.9, .9, 1.1, 2.6], flat = '#include <normal_fragment_begin>\nnormal=normalize(vNormal);';      // width and height of the pictures; BASE: height of the lowest leaves
 const inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 class Nearest {                                              // how far it is to the next of many lines
   constructor() { this.m = new Map(); }
@@ -76,28 +80,15 @@ class Nearest {                                              // how far it is to
     let d = far; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b, c, e, r] of this.m.get(this.key(x, z, i, j)) || []) { const u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); const X = x - a - u * t, Z = z - b - v * t, D = Math.hypot(X, Z); if (D - r < d) { d = D - r; if (to) { const l = Math.hypot(u, v) || 1; [to[0], to[1]] = D > .05 ? [X / D, Z / D] : [-v / l, u / l]; } } } return d;
   }
 }
-export class Trees {                                      // near ones as models, all others as crossed pictures in a single draw call
+export class Trees {                                      // near ones as models, all others as pictures in a single draw call
   constructor(w, ter, renderer, q, total) {
     const R = q.trees; this.kerbs = new Nearest(); for (const [c, , wd, p] of w.roads) if (!/foot|path|steps|cycle|bridle/.test(c)) this.kerbs.line(p, .1, wd / 2); this.ter = ter; this.R = R; this.birch = q.kinds > 3; this.grp = new THREE.Group(); this.count = 0; const shapes = [0, 1, 2, 3].slice(0, q.kinds).map(k => ({ geo: treeGeo(k, q.leaves), map: leafTex(k), bark: [0x7d6e5e, 0x6b4f3c, 0x75685a, 0xd8d4c8][k], k }));
     this.near = shapes.map(({ geo, map, bark, k }) => new Pool([{ to: R, parts: [
-      { geo: geo.leaf, mat: leafy(new THREE.MeshStandardMaterial({ map, alphaTest: .4, alphaToCoverage: q.msaa, side: THREE.DoubleSide, vertexColors: true, roughness: k === 1 ? .95 : .7, envMapIntensity: .75, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor })), cast: true, tint: true }, { geo: geo.trunk, mat: barky(new THREE.MeshStandardMaterial({ color: bark, roughness: .95 }), k === 3 ? 1 : 0), cast: true }] }], { keep: 1e9, wide: true }));
-    const g = new THREE.InstancedBufferGeometry().copy(mergeGeometries([0, Math.PI / 2].map(a => new THREE.PlaneGeometry(1, 1).translate(0, .5, 0).rotateY(a)))); g.instanceCount = 0;
-    this.at = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4); this.kind = new THREE.InstancedBufferAttribute(new Uint8Array(total * 4), 4, true); g.setAttribute('aT', this.at); g.setAttribute('aC', this.kind);
-    this.u = { uAt: { value: new THREE.Vector3(1e9, 0, R) } }; const m = new THREE.MeshStandardMaterial({ map: pictures(renderer, shapes, q.pics), alphaTest: .35, side: THREE.DoubleSide, roughness: 1 });
-    m.onBeforeCompile = s => {                            // aT: place and scale, aC: tint, then kind and width in one number; trees nearer than uAt.z are left out, they are drawn as models
-      Object.assign(s.uniforms, this.u); s.vertexShader = 'attribute vec4 aT,aC;uniform vec3 uAt;varying vec3 vT;varying float vH;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-    float k=floor(aC.a*255.+.5),wide=floor(k*.25)/63.;k-=floor(k*.25)*4.;vT=aC.rgb;vec2 sz=k<.5?vec2(${SIZE[0].map(v => v.toFixed(1))}):k<1.5?vec2(${SIZE[1].map(v => v.toFixed(1))}):k<2.5?vec2(${SIZE[2].map(v => v.toFixed(1))}):vec2(${SIZE[3].map(v => v.toFixed(1))});
-    float r=mod(aT.x*7.3+aT.z*3.1,6.2832),cr=cos(r),sr=sin(r);sz*=vec2(wide,mix(.7,1.,wide));vec3 q=position*sz.xyx,e=cameraPosition-aT.xyz;
-    float up=smoothstep(.3,.75,e.y/length(e)),top=0.;vH=uv.y;      // up: 0 seen from the side, 1 from above
-    if(up>0.){if(abs(position.x)<.01){float a=up*1.5708,f=(uv.y-.5)*mix(sz.y,sz.x,up);q=vec3(f*sin(a),mix(.5,.62,up)*sz.y+f*cos(a),q.z);if(up>.35){top=1.;vH=.85;}}      // one card lies down and shows the crown,
-    else{vec2 g=normalize(vec2(-e.z,e.x)+1e-4),w=vec2(cr*g.x-sr*g.y,cr*g.y+sr*g.x);w=normalize(mix(vec2(1.,0.),w*sign(w.x+1e-5),up));q=vec3(w.x*q.x,q.y,w.y*q.x);}}      // the other one turns to the camera
-    vMapUv=vec2((uv.x+k)*.25,(uv.y+top)*.5);q=vec3(cr*q.x+sr*q.z,q.y,cr*q.z-sr*q.x);`)
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(q.x,2.5,q.z));').replace('#include <begin_vertex>', 'vec3 transformed=q*aT.w*step(uAt.z,distance(aT.xz,uAt.xy))+aT.xyz;');
-      s.fragmentShader = 'varying vec3 vT;varying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vT;').replace('#include <normal_fragment_begin>', flat)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat own=mix(.12,.55,vH);reflectedLight.directDiffuse*=own;reflectedLight.directSpecular*=own;reflectedLight.indirectDiffuse*=.75+.3*vH;reflectedLight.indirectSpecular*=.7;');      // the models shade themselves, below more than above
-    };
-    this.far = new THREE.Mesh(g, m); this.far.frustumCulled = false; this.grp.add(this.far, ...this.near.map(p => p.grp));
+      { geo: geo.leaf, mat: leafy(new THREE.MeshStandardMaterial({ map, alphaTest: .4, alphaToCoverage: q.msaa, side: THREE.DoubleSide, vertexColors: true, roughness: k === 1 ? .95 : .7, envMapIntensity: .75, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }), k), cast: true, tint: true }, { geo: geo.trunk, mat: barky(new THREE.MeshStandardMaterial({ color: bark, roughness: .95 }), k), cast: true }] }], { keep: 1e9, ends: own }));      // their shadows in the wide map come from the pictures
+    this.far = new Cards(photograph(renderer, shapes, q.pics), total, q.near ? [false, true] : [true], q.msaa, !!q.post?.ao); this.sharp = !!q.near; this.v = { x: 1e9, y: 0, z: 0, h: 0, slack: 2.2, sees: () => true }; this.grp.add(this.far.grp, ...this.near.map(p => p.grp));
   }
+  get at() { return this.far.at; }                           // place and scale of every tree
+  get kind() { return this.far.kind; }                       // tint, then kind and width in one number
   // How wide a crown may be, 1 is as grown: it ends at the kerb and in front of a wall. Only high above the street it reaches a little over it
   room(x, z, s, k, walls) { const r = SIZE[k][0] / 2 * s; return THREE.MathUtils.clamp(Math.min(this.kerbs.at(x, z, r) + (BASE[k] * s > 4.3 ? 1.1 : -.1), walls.at(x, z, r) + .3) / r, .46, 1); }
   // The survey saw the crowns from above and the streets are drawn as wide as their class, so some trunks would stand on the street. They move to the verge,
@@ -110,23 +101,17 @@ export class Trees {                                      // near ones as models
   add(q, houses) {                                       // q: x, z, scale in cm and % plus kind, from the map file; houses: outlines around them
     const walls = new Nearest(); for (const b of houses) for (const p of b.p) { walls.line(p, .01, 0); walls.line([p.at(-2), p.at(-1), p[0], p[1]], .01, 0); }
     const n = q.length / 4, f = v => v - Math.floor(v), c = new THREE.Color(), M = [[], [], [], []], C = [[], [], [], []];
-    for (let i = 0, o = this.count * 4; i < q.length; i += 4, o += 4) {
+    for (let i = 0, o = this.count; i < q.length; i += 4, o++) {
       const to = this.verge(q[i] / 100, q[i + 1] / 100, walls, houses); if (to) { q[i] = Math.round(to[0] * 100); q[i + 1] = Math.round(to[1] * 100); }      // q as well: main.js makes the trunks solid from it
       const x = q[i] / 100, z = q[i + 1] / 100, s = q[i + 2] / 100, k = q[i + 3] === 0 && this.birch && f(x * .37 + z * .71) > .72 ? 3 : q[i + 3], y = this.ter.h(x, z) - .1, e = Math.round(this.room(x, z, s, k, walls) * 63); c.setHSL(.17 + f(x * 13.7 + z * 7.7) * .13, .10 + f(z * 5.1) * .22, .74 + f(x * 3.3) * .18);
-      this.at.array.set([x, y, z, s], o); this.kind.array.set([c.r * 255, c.g * 255, c.b * 255, k + e * 4], o); stand({ set: v => M[k].push(...v) }, 0, x, y, z, x * 7.3 + z * 3.1, s * e / 63, s * (.7 + .3 * e / 63), s * e / 63); C[k].push(c.r, c.g, c.b);
+      this.far.add(o, x, y, z, s, [c.r * 255, c.g * 255, c.b * 255, k + e * 4]); stand({ set: v => M[k].push(...v) }, 0, x, y, z, x * 7.3 + z * 3.1, s * e / 63, s * (.7 + .3 * e / 63), s * e / 63); C[k].push(c.r, c.g, c.b);
     }
-    for (const a of [this.at, this.kind]) { a.addUpdateRange(this.count * 4, q.length); a.needsUpdate = true; } this.count += n; this.far.geometry.instanceCount = this.count; this.near.forEach((p, k) => p.add(Float32Array.from(M[k]), Float32Array.from(C[k])));
+    this.count += n; this.near.forEach((p, k) => p.add(Float32Array.from(M[k]), Float32Array.from(C[k])));
   }
-  update(view, refill) { if (!refill) return; for (const p of this.near) { p.levels[0].to = this.R; p.fill(view); } this.u.uAt.value.set(view.x, view.z, Math.sqrt(Math.max(0, this.R ** 2 - view.h ** 2))); }
-}
-function pictures(r, shapes, n) {                            // two pictures per kind: from the side below, from above on top of it
-  const rt = new THREE.WebGLRenderTarget(n * 4, n * 2, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace }), tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x3a4a20, 0); rt.scissorTest = true;
-  shapes.forEach(({ geo, map, bark }, k) => {
-    const [W, H] = SIZE[k], s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, -30, 30); rt.viewport.set(k * n, 0, n, n); rt.scissor.set(k * n, 0, n, n);
-    s.add(new THREE.Mesh(geo.leaf, new THREE.MeshBasicMaterial({ map, alphaTest: .3, side: THREE.DoubleSide, vertexColors: true })), new THREE.Mesh(geo.trunk, new THREE.MeshBasicMaterial({ color: bark }))); r.setRenderTarget(rt); r.clear(); r.render(s, cam);
-    const top = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, -30, 30); top.rotation.x = -Math.PI / 2; rt.viewport.y = rt.scissor.y = n; r.setRenderTarget(rt); r.clear(); r.render(s, top);
-  });
-  r.setRenderTarget(null); r.toneMapping = tm; return rt.texture;
+  update(view, refill, cam, sky, height) {               // the models are chosen anew every 2 m, or they would not be there yet when their picture starts to go
+    const { x, y, z } = cam.position, v = this.v; lookFrom(cam, sky, this.R, this.sharp, height, this.shift); if (refill) this.far.look(view, cam.far); if (!refill && Math.hypot(x - v.x, y - v.y, z - v.z) < 2) return;
+    Object.assign(v, { x, y, z, h: Math.max(0, y - this.ter.h(x, z)) }); for (const p of this.near) { p.levels[0].to = this.R; p.fill(v); }
+  }
 }
 
 // Grass around the player: fine tufts close by and coarse ones, broader the farther away, up to three times as far. Every tuft has its own distance at which it is gone,
