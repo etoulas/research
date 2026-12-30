@@ -1,23 +1,29 @@
-# Uschter zu Fuss: a walkable 3D Uster
+# Uschter zu Fuss: an open world game in the real Uster
 
 <!-- AI-GENERATED-NOTE -->
 > [!NOTE]
 > This is an AI-generated research report. All text and code in this report was created by an LLM (Large Language Model). For more information on how these reports are created, see the [main research repository](https://github.com/etoulas/research).
 <!-- /AI-GENERATED-NOTE -->
 
-A first-person open world of Uster (canton of Zurich) in the browser, about 2,4 x 2,4 km around the railway station, including Winikon in the north and Hegetsbergstrasse and Oberuster in the east. It is an original game built on open geodata.
+An open world game in the browser, set in Uster (canton of Zurich): about 2,4 x 2,4 km around the railway station, including Winikon in the north and Hegetsbergstrasse and Oberuster in the east. Walk, climb, drive, fly, and play a story of ten tasks in streets and between buildings that come from open geodata. Story, characters, vehicles, music and all pictures were made for this game.
 
 **Play:** https://etoulas.github.io/research/uster-3d-world/index.html
 
-![In the station underpass](preview-underpass.jpg)
-![Pfäffikerstrasse crosses the motorway cutting](preview-bridge.jpg)
+![The title screen](preview-title.jpg)
+![Driving through a rainy evening](preview-rain.jpg)
+![A talk with Vreni at the station](preview-talk.jpg)
+![Evening in the taxi](preview-taxi.jpg)
 ![Buying a coffee in the kiosk](preview-kiosk.jpg)
-![The kiosk at the station square in the evening](preview-kiosk-night.jpg)
 ![Flying over the town along the railway](preview-air.jpg)
-![Under the parachute above the centre](preview-chute.jpg)
-![Hegetsbergstrasse](preview-hegetsberg.jpg)
 ![Uster castle](preview-castle.jpg)
-![A crash in Bankstrasse](preview-crash.jpg)
+![In the station underpass](preview-underpass.jpg)
+![At the wheel](preview-cockpit.jpg)
+
+## Is this an AAA game now?
+
+It borrows as much as a web page can carry: light as in a film, weather, a living town, a story, races, music, a photo mode. It looks and plays far more like a big open world game than before. **It is not on the level of a studio production**, and it can't be: such games have hundreds of people, scanned materials, actors in motion capture suits and tens of gigabytes of data. Here the first picture needs about 9 MB. Seen up close, people and cars are simple shapes, and facades repeat.
+
+I could only test with software rendering, without a graphics card, phone or loudspeaker. **How fast it runs on your devices, how it feels to steer and how it sounds are open questions.** See [Limits](#limits).
 
 ## Can it be made from Google Street View?
 
@@ -30,7 +36,7 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 | Shapes and roofs of 4 116 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facade colours, windows, shutters, balconies |
 | Storeys of 2 731 buildings and age group (federal building register) | What the doors and windows look like |
 | Edges of streets, pavements, car parks and water; 2 185 garden and retaining walls; 2 418 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
-| Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable |
+| Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable, weather, the story and everyone in it |
 | 19 094 trees with measured position and height | Tree species (evergreen or not is estimated) |
 | Outlines, ramps, stairs and every step of five underpasses; outlines of 27 bridges (cadastral survey). Deck heights and open stairs from the laser scan | Tiles, lamps, signs, posters, graffiti and puddles in the underpasses; height of the ceilings; thickness and railings of the bridges |
 | Names, benches, hydrants, tracks, 290 shop signs (OpenStreetMap, Overture) | Extra street lamps, sign designs |
@@ -63,16 +69,28 @@ Street widths come from the survey. They are typically 1,2 m wider than the roun
 | Mouse | look around | look around | turn | look around |
 | Space | jump; hold it at a wall to climb | handbrake | climb | open the parachute |
 | Shift | run | | sink (or Q) | |
-| E | get into a parked car or a helicopter; buy at the counter, 1 to 6 choose | get out | get out; in the air jump out | |
-| C | | camera behind the car or at the wheel | camera outside or in the cockpit | camera outside or inside |
+| E | talk, get into a car or helicopter; buy at the counter, 1 to 6 choose | get out; start a race at its flag | get out; in the air jump out | |
+| C | view from behind or through your own eyes | camera behind the car or at the wheel | camera outside or in the cockpit | camera outside or inside |
+| J | | start or end a taxi shift | | |
+| H, R | | horn, radio | | |
 
-M map with 18 places (or click anywhere), T time of day, O settings. Touch controls appear on phones; the buttons change with what you are doing.
+Everywhere: M map (one click sets a route, a double click takes you there), P photo mode, Tab or Esc menu with progress and settings, T time of day, O settings. After a failed task, E tries again and X leaves it. On phones there are buttons, and taxi, radio and photo mode are in the menu.
 
 ## What you can do
 
+- **Play the story**, "The Silent Bell": ten tasks on foot, by car, by helicopter and under the parachute. It starts with Vreni at the station, where the yellow light is.
+- **Race** on four courses against the clock, for gold, silver and bronze. Gold needs an average of 61 km/h.
+- **Drive a taxi.** Smooth and quick rides bring better tips.
+- **Find 30 little bells** on roofs, squares and in odd corners. Some buildings have to be climbed.
+- **Talk to passers-by**, spend what you earn in the kiosk, and mind the seven speed cameras.
+- **Take pictures** with a free camera, five looks and a blurred background.
+- The game remembers your progress on the device.
+
+The older abilities are all still there:
+
 - **Climb** any wall by holding Space, sideways with A and D, let go to drop. At the top you pull yourself onto the roof, also around eaves. Of 200 random houses, 197 can be climbed, and so can the castle and the Reformed church.
 - **Stand and walk** on roofs, garden walls, platforms, cars and trains. Moving vehicles carry you along.
-- **Drive** cars with weight and suspension. Walls, trees and lamps stop them, parked cars are pushed away, bins fly off. A car on its roof is put back on its wheels after 3 seconds.
+- **Drive** cars with weight and suspension. Walls and trees stop them, parked cars are pushed away, bins fly off, and lamp posts, signs, letter boxes and hydrants fall over. A car on its roof is put back on its wheels after 3 seconds.
 - **Crash** into traffic: the other car spins freely, stops, and drives on when its lane is clear. There is no damage and nobody gets hurt: pedestrians leap aside.
 - **Fly** one of two helicopters: a red and white one on the roof of the hospital, a dark blue one on the lawn by the Stadthaus. Both are marked with an H on the maps. Up to 220 km/h and 600 m above the station. It turns to where you look, hovers by itself when you let go, and has a search light at night.
 - **Land** on the ground or on flat roofs, get out and walk around up there. If you hit something, the helicopter is pushed away and rights itself.
@@ -80,7 +98,7 @@ M map with 18 places (or click anywhere), T time of day, O settings. Touch contr
 
 - **Go underground** at the station: two underpasses lead from the station square to the platforms and to the other side of the tracks. There are two more for pedestrians at *Bahnhofstrasse* and *Zürichstrasse*. Steps echo in there and the town gets quieter.
 - **Drive under the tracks** in *Dammstrasse* and over the motorway and the stream on 8 road bridges. Traffic does the same. 15 of the 27 bridges are high enough to walk under.
-- **Go into the kiosk** at the station square, the first building that is open. The door slides open by itself. You start every visit to the page with CHF 20.00. At the counter there are coffee, Gipfeli, sandwiches, mineral water, chocolate and magazines. What you buy is in your hand for a few seconds. A coffee makes you run at 34 instead of 24 km/h for 30 seconds.
+- **Go into the kiosk** at the station square, the first building that is open. The door slides open by itself. You start with CHF 20.00 and earn the rest. At the counter there are coffee, Gipfeli, sandwiches, mineral water, chocolate and magazines. What you buy is in your hand for a few seconds. A coffee makes you run at 34 instead of 24 km/h for 30 seconds.
 
 ## Four device modes
 
@@ -98,6 +116,16 @@ Highest values at the 18 places of the map and at six points in front of and ins
 - **While playing** the resolution drops when frames take too long, then grass, shadows and tree distance. It rises again when there is room.
 - **After a crash** the game starts in Fallback, says so and offers the way back.
 - `?q=high`, `laptop`, `phone` or `fallback` in the address forces a mode.
+
+## What makes the picture
+
+- **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
+- **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
+- **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them.
+- **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
+- **Sound and music** are calculated while playing: engine by speed and gear, rain, thunder, steps, bells, birds and four radio stations.
+
+Phone Pro only has the glare and the exposure of this, Fallback has none of the picture steps, but the same town, weather and tasks.
 
 ## Measure it on your device
 
@@ -117,13 +145,19 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - Buildings you can enter are listed in `js/interiors.js`. Their walls are left out of the map pieces and built with windows, a sliding door and a room behind. What is inside comes from a plan like `js/interiors/kiosk.js`; another building needs little more than such a file. The light indoors is calculated once while loading and stored in the surfaces, so it costs nothing while playing. Goods and people are drawn within 60 m only.
 - Bridges and underpasses (`js/levels.js`) are the reason why nothing asks "how high is the ground here" any more, but "how high is it for something at this height". Around openings the terrain grid is replaced by exact pieces. All five underpasses are one shape of which only the part nearby is drawn, with light calculated beforehand (`js/passages.js`).
 - The helicopters are bodies in the same engine. Trains throw them off the track, and they push parked cars. If one is wedged between walls, only its cabin stays solid until it has slipped out to the open side.
-- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. What the player can do is in `js/walk.js`, `js/car.js`, `js/heli.js`, `js/chute.js` and `js/shop.js`; the values for how it feels are at the top of each.
+- `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. What the player can do is in `js/walk.js`, `js/car.js`, `js/heli.js`, `js/chute.js` and `js/shop.js`; the values for how it feels are at the top of each. The game itself is in `js/play.js` (tasks, races, taxi), `js/story.js` (texts and places, a new task needs only a few lines there), `js/gps.js` (routes), `js/menu.js` (menu, photo mode) and `js/marks.js`; the picture in `js/post.js`, `js/sky.js` and `js/weather.js`; people and cars in `js/folk.js` and `js/autos.js`; sound in `js/audio.js` and `js/music.js`.
 
 ## Limits
 
+- **Not measured on real devices.** The new picture is more work for the graphics card than before. The modes adapt while playing and I kept within fixed limits for drawing, but frame rates in the next to last point below are from the older version. If it stutters, *Settings* has the lighter modes.
+- Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
+- A helper program has played the whole story from start to end, but it was put in the right places. Whether times and difficulty are fair needs a person.
+- A simple driver finished two of the four races. On *Station Loop* and *Right Across* it got caught on a tree at the kerb that a person would drive around. A car-sized shape fits through all four courses everywhere.
+- The square in front of the kiosk is a smooth slope now. The survey has a step of 45 cm there.
+
 - Underpasses that only OpenStreetMap knows and garage entrances are missing: no open data has their shape or depth. There is no traffic on the motorway.
 - One of the stairs in the eastern station underpass ends at a closed door, because it leads into the station building. A surveyed gallery beside *Bahnweg* is left out.
-- Only the kiosk can be entered. Money and coffee last until you close or reload the page, only changing the graphics mode keeps them.
+- Only the kiosk can be entered. A coffee does not survive a reload.
 - Traffic ignores one-way streets and traffic lights. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
 - About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit.
 - 55 surveyed structures without visible height are left out (underground garages, shelters, tanks).
@@ -158,8 +192,9 @@ Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbo
 
 ## Next steps
 
-1. Adjust flying, driving, climbing and the modes to feedback from real devices.
-2. Closer facades and roofs, better trees and cars, streets, light and weather.
+1. Measure frame rates on a laptop, a graphics card and a phone, and adjust the modes.
+2. Play it: tune driving, times, prices and the volume of sounds.
+3. More buildings to enter, more tasks, better faces.
 
 ## Sources
 

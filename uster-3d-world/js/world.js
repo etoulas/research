@@ -3,11 +3,20 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { G } from './materials.js';
 import { Terrain, townMeshes } from './town.js';
-import { OPEN } from './interiors.js';
+import { OPEN, PLANS } from './interiors.js';
 import { Levels } from './levels.js';
 import { Passages } from './passages.js';
 
 const STEP = 1.2e6;                                          // bytes sent to the graphics chip per frame at most while playing
+
+// The ground in front of a building you can enter becomes an even slope. The survey has a step of 45 cm there, and on a grid of 2 m a step turns into waves.
+function apron(w, { h, nx, nz, cell: c }, [[ax, az], [bx, bz], , [dx, dz]], fixed) {      // corners: the first wall is at the back
+  const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, D = (dx - ax) * -uz + (dz - az) * ux, S = Math.sign(D), at = [];
+  for (let j = Math.floor((Math.min(az, bz, dz) - 12 - w.z0) / c); j < (Math.max(az, bz, dz) + 12 - w.z0) / c; j++) for (let i = Math.floor((Math.min(ax, bx, dx) - 12 - w.x0) / c); i < (Math.max(ax, bx, dx) + 12 - w.x0) / c; i++) {
+    const x = w.x0 + i * c - ax, z = w.z0 + j * c - az, u = x * ux + z * uz, v = (z * ux - x * uz) * S - Math.abs(D), k = j * nx + i; if (u > -2 && u < L + 2 && v > 1.6 && v < 9 && i > 0 && j > 0 && i < nx - 1 && j < nz - 1 && !fixed.has(k)) at.push(k);
+  }
+  for (let n = 0; n < 60; n++) for (const k of at) h[k] = (h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx]) / 4; for (const k of at) h[k] = Math.round(h[k] * 100) / 100;
+}
 
 const CDN = import.meta.resolve('three/addons/libs/basis/'), url = f => new URL('data/' + f, document.baseURI).href, wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -28,7 +37,7 @@ export class World {
     const [w, ter, lev, over, far] = await Promise.all([again(async () => { const q = await fetch(url('world.json')); if (!q.ok) throw Error('world.json ' + q.status); return q.json(); }), again(() => this.pool.run('terrain', { url: url('terrain.bin') })), again(() => this.pool.run('levels', { url: url('levels.bin') })), pic('over.ktx2', q.photoSize * 1.5), pic('far.ktx2', q.photoSize)]);
     this.w = w; w.inside = (x, z, m = 0) => x > w.x0 + m && x < w.x1 - m && z > w.z0 + m && z < w.z1 - m; w.W = w.x1 - w.x0; w.H = w.z1 - w.z0;
     this.c = []; for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) this.c.push({ i, j, x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk, cx: w.x0 + (i + .5) * w.chunk, cz: w.z0 + (j + .5) * w.chunk, geo: 0, photo: 0, mask: 0 });      // 0 missing, 1 on its way, 2 there, 3 failed
-    G.tOver.value = over; G.tFar.value = far; G.uMap.value.set(w.x0, w.z0, w.W, w.H); G.uChunk.value = w.chunk; G.uSoft.value = Math.log2(over.image.width / 291); G.uDetail.value = q.masks > 4 ? 420 : 190; this.arrays(over.format); this.more = lev.chunks; lev.fixi.forEach((i, k) => { ter.h[i] = lev.fixh[k] / 100; }); this.ter = new Terrain(w, ter, q, new Levels(lev, w), new Passages(lev, q)); return w;
+    G.tOver.value = over; G.tFar.value = far; G.uMap.value.set(w.x0, w.z0, w.W, w.H); G.uChunk.value = w.chunk; G.uSoft.value = Math.log2(over.image.width / 291); G.uDetail.value = q.masks > 4 ? 420 : 190; this.arrays(over.format); this.more = lev.chunks; lev.fixi.forEach((i, k) => { ter.h[i] = lev.fixh[k] / 100; }); for (const p of PLANS) apron(w, ter, p.corners, new Set(lev.fixi)); this.ter = new Terrain(w, ter, q, new Levels(lev, w), new Passages(lev, q)); return w;
   }
   arrays(format) {                                        // empty array textures; layers are filled one by one
     const { q } = this, sizes = n => { const m = []; for (; n >= 1; n >>= 1) m.push({ width: n, height: n, data: null }); return m; };

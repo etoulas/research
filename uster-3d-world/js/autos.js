@@ -29,7 +29,7 @@ class Skin {                                                 // collects triangl
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.setAttribute('aM', new THREE.BufferAttribute(a, 4)); geo.setAttribute('aW', new THREE.BufferAttribute(w, 4)); this.g.push(geo); return this;
   }
   sheet(rows, ...a) {                                        // rows of points as a net of triangles
-    const p = []; for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < rows[i].length; k++) { const [A, B, C, D] = [rows[i][k], rows[i][k + 1], rows[i + 1][k], rows[i + 1][k + 1]]; for (const t of [[A, B, C], [B, D, C]]) { const [u, v, w] = t, ax = v[0] - u[0], ay = v[1] - u[1], az = v[2] - u[2], bx = w[0] - u[0], by = w[1] - u[1], bz = w[2] - u[2]; if (Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) > 1e-7) p.push(...u, ...v, ...w); } }
+    const p = []; for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < rows[i].length; k++) { const [A, B, C, D] = [rows[i][k], rows[i][k + 1], rows[i + 1][k], rows[i + 1][k + 1]]; for (const t of [[A, C, B], [B, C, D]]) { const [u, v, w] = t, ax = v[0] - u[0], ay = v[1] - u[1], az = v[2] - u[2], bx = w[0] - u[0], by = w[1] - u[1], bz = w[2] - u[2]; if (Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) > 1e-7) p.push(...u, ...v, ...w); } }
     if (!p.length) return this; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return this.put(g, ...a);
   }
   box(x, y, z, w, h, d, col, m, turn) { const g = new THREE.BoxGeometry(w, h, d); if (turn) g.rotateZ(turn); return this.put(g.translate(x, y, z), col, m); }
@@ -118,10 +118,11 @@ export function autoMat(near, msaa) {
       .replace('#include <color_fragment>', `#include <color_fragment>
       float pane_=step(5.5,vM.w)*step(vM.w,6.5),lamp=floor(vM.w+.5),L_=floor(vX.z+.5),on=mod(L_,2.),br=mod(floor(L_/2.),2.),bl=mod(floor(L_/4.),2.),bR=mod(floor(L_/8.),2.),rv=mod(floor(L_/16.),2.),blink=step(.5,fract(uTime*1.45));
       ${near ? `vec4 dn=texture2D(tNoise,vO.xy*.9+vO.z*.3);float dirt=smoothstep(.62,.18,vO.y+dn.g*.25)*.55*step(.5,vM.x);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.14,.115),dirt*(.35+.5*dn.b));` : 'float dirt=0.;'}
+      bool lining=!gl_FrontFacing&&vM.x>.5;if(lining){dirt=0.;diffuseColor.rgb=vec3(.045,.046,.05);}      // sheet metal has a dark lining inside
       ${near && msaa ? 'if(pane_>.5){if(!gl_FrontFacing)discard;diffuseColor.a=vM.z;}' : ''}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vM.y,.75,dirt);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=pane_>.5?0.:vM.z;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=lining?.95:mix(vM.y,.75,dirt);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=pane_>.5||lining?0.:vM.z;')
       .replace('#include <emissivemap_fragment>', `vec3 em=vec3(0.);if(lamp==1.)em=vec3(1.,.93,.80)*(on*mix(2.5,9.,uNight)+.02);else if(lamp==2.)em=vec3(1.,.028,.012)*(on*.5+br*2.4);else if(lamp==3.)em=vec3(1.,.36,.02)*bl*blink*2.6;else if(lamp==4.)em=vec3(1.,.36,.02)*bR*blink*2.6;else if(lamp==5.)em=vec3(1.)*rv*3.;totalEmissiveRadiance+=em;`)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (near ? 'material.clearcoat*=max(vM.x*(1.-dirt*.8),step(.5,vM.w)*step(vM.w,6.5));' : ''));
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (near ? 'material.clearcoat*=lining?0.:max(vM.x*(1.-dirt*.8),step(.5,vM.w)*step(vM.w,6.5));' : ''));
   }; m.customProgramCacheKey = () => 'auto' + near + !!msaa; return m;
 }
 // light on the road in front of cars, at night only

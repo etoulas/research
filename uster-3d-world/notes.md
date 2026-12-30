@@ -240,3 +240,45 @@
 - "Closed" at *Bruno-Schmid-Weg* counted as an error until I looked at the laser scan.
 - The first comparison with the scan measured stairs in the middle of each field, but the scan keeps the highest point of every half metre. That alone makes 12 cm on stairs.
 - The group solid once took the end of a footbridge for a house wall. The bridge leads to a house door, and whoever stands on it walks above the point where the check looked. The walker did stop 30 cm in front of the real wall.
+
+# Phase 7: from a town to walk through to a game (30.12.2026)
+
+The request: refine it until it looks and feels like a big open world game. Three things were missing: a picture that looks filmed, a town that lives, and something to do.
+
+## Picture
+- Everything is drawn into a buffer with a wide range of brightness first. Then come contact shadows, light shafts, reflections on wet ground, glare, an exposure that adapts like an eye, film-like colours, and smoothing (`js/post.js`). Phones get only glare and exposure, Fallback gets none of it.
+- Sky, clouds and haze are calculated (`js/sky.js`), clouds throw moving shadows. The same sky lights the shadows, so an evening is warm everywhere at once.
+- Streets, facades, roofs, grass, trees, cars and people were all made anew, still without any downloaded model or picture.
+- **The most useful mistake:** on phones the picture was milky, but only on the real screen. The last step wrote a brightness value into the transparency of the canvas, where the desktop modes keep it for smoothing. The light page behind shone through. Copies of the canvas looked fine, only screenshots showed it. Fallback had the same with wet streets. The check group *opaque* now looks at the transparency of every pixel.
+- Headlights had black dots in the middle: values too large for the buffer. They are limited now.
+- Blurred backgrounds behind the texts (CSS `backdrop-filter`) made screenshots time out, because the browser has to blur the whole 3D picture for every frame. Removed.
+
+## Town
+- Seven kinds of weather that follow each other, a day that takes about 70 minutes, wet streets that dry again, lightning and thunder that arrives as late as sound does.
+- Rain stops under roofs: a small map around the player holds the height of the first thing above the ground, filled with a few rays per picture.
+- Pigeons, crows and swifts, church bells, birdsong by day, crickets at night, and four radio stations. All sounds and all music are calculated while playing (`js/audio.js`, `js/music.js`). I could not listen to any of it here.
+- Lamp posts, signs, letter boxes and hydrants give way to a car (`js/breaks.js`). This was not planned: a driver that I wrote to test the races kept stopping dead at thin signs, and that felt wrong for a game.
+
+## Game
+- Ten tasks tell one story, "The Silent Bell" (`js/story.js` has the texts and places, `js/play.js` runs them). Also races, taxi rides, 30 little bells, speed cameras, short talks with passers-by, routes on the map, a photo mode, and a saved game.
+- Every task is a list of steps of 12 kinds, so a new task needs no new code.
+- The route finder first took narrow lanes with parked cars. Now a lane counts 1,9 times its length.
+- First places for race gates forced a U-turn in the middle of the street. A small search moved them: same area, wide road, nobody turns round. The medal times follow from the length: gold is an average of 61 km/h, silver 50, bronze 38.
+
+## Checks
+- A helper plays all ten tasks from start to end and is paid exactly what it should be. It is put in the right places, so it proves that every step can be completed, not that the times are fair.
+- For the times I wrote a plain driver that steers with the same keys as a player. It gets through *Hospital Hill* in 65 to 71 s and *North Run* in 128 to 140 s. On the two other courses it gets caught on a thin fir at the kerb that a person would drive around. So a second check sweeps a car-sized shape along every route: 3 122 places, none blocked.
+- Mistakes in my checks again: a comment in the middle of a line cut off the rest of the file, a lamp that an earlier test car had knocked over was missing in the next test, and a man who stepped aside for a parked car was looked for in the wrong place.
+- I started nine browsers at once on four processor cores. The results were right, but it took longer than running them in order.
+
+## The last look with my own eyes
+All checks were green, and pictures of places I had not looked at yet still showed eight faults:
+- *Try again* and *Leave it* did nothing when clicked, only the keys worked. The check used the function behind them, now it clicks.
+- All sheets of the cars were wound inwards. So the windows were thrown away from outside and seen from inside as haze. After turning them round, the inside of roof and doors got a dark lining.
+- Pigeons were white: a replaced shader line had carried their colour.
+- At the end of the story the display came back in the middle of the fireworks. They were also tiny, too high and white. They have their own set of sparks now.
+- A passer-by next to the following camera filled the picture with one hand. People closer than 95 cm to that camera are left out.
+- The ground in front of the kiosk, where everyone starts, looked wavy. The survey has a step of 45 cm there and the grid has 2 m. The nodes between are now averaged until they form an even slope.
+- Phones had no way to the taxi, the radio and out of a conversation.
+- Texts told people without a keyboard to press J.
+- Screenshots that time out were not a fault this time: software drawing falls behind when a test asks for 14 pictures in a row.

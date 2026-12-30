@@ -145,7 +145,7 @@ export class People {                                     // passers-by; their s
   draw(view, a) {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), n = [0, 0];
     for (const p of this.p) {
-      if (!p.e || p.hide) continue; const d = view.far(p.x, p.z); if (d > 50 && !view.sees(p.x, p.z, 1)) continue; const l = d < this.faces ? 0 : 1, m = this.lod[l], i = n[l]++, { aW, aV, aC, aD } = m.geometry.attributes;
+      if (!p.e || p.hide || Math.hypot(p.x - view.x, p.z - view.z) < this.gap) continue; const d = view.far(p.x, p.z); if (d > 50 && !view.sees(p.x, p.z, 1)) continue; const l = d < this.faces ? 0 : 1, m = this.lod[l], i = n[l]++, { aW, aV, aC, aD } = m.geometry.attributes;
       const x = p.x0 + (p.x - p.x0) * a, z = p.z0 + (p.z - p.z0) * a; m.setMatrixAt(i, M.compose(P.set(x, this.ter.walk(x, z, p.e.y) + p.up, z), q.setFromAxisAngle(Y, p.a), S.setScalar(p.s))); aW.array.set([p.ph, p.amp, p.now, p.lit || 0], i * 4); aV.array.set([p.was, p.mix, p.id, p.now === POSE.phone ? .38 : 0], i * 4); aC.array.set(p.col, i * 4); aD.array[i] = p.part;
     }
     this.lod.forEach((m, l) => { m.count = n[l]; m.visible = n[l] > 0; const { aW, aV, aC, aD } = m.geometry.attributes; for (const a of [m.instanceMatrix, aW, aV, aC, aD]) a.needsUpdate = true; });
