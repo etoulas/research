@@ -9,7 +9,8 @@ const bot = () => {
     if (s.kind === 'car') { const c = u.pp.parked.filter(c => !c.gone && c.k < 7).sort((A, B) => Math.hypot(A.x - p.pos.x, A.z - p.pos.z) - Math.hypot(B.x - p.pos.x, B.z - p.pos.z))[0]; u.place(c.x, c.z); u.enter(c); sim(.2); return; }
     if (s.kind === 'go') { if (s.by === 'car') { if (!p.car) car(at[0] + 3, at[1]); else move(...at); sim(2, () => a.s !== s); } else { u.place(...at); sim(.5, () => a.s !== s); } return; }
     if (s.kind === 'roof') { u.place(...at); phys.near(...at, true); phys.sync(); const y = P.roof(at); g.use(g.walk, at[0], at[1], y + .3); sim(3, () => a.s !== s); return; }
-    if (s.kind === 'talk') { if (at) { u.place(at[0] + 1.4, at[1] + 1.4); sim(.1); const n = P.cast[1].spot; if (!P.scene && n) u.place(n.x + 1.1, n.z + 1.1); sim(.6, () => P.scene); }      // whoever waits there steps aside for a parked car quiet(); return; }
+    // whoever waits there steps aside for a parked car
+    if (s.kind === 'talk') { if (at) { u.place(at[0] + 1.4, at[1] + 1.4); sim(.1); const n = P.cast[1].spot; if (!P.scene && n) u.place(n.x + 1.1, n.z + 1.1); sim(.6, () => P.scene); } quiet(); return; }
     if (s.kind === 'race') { for (const q of [...a.gates]) { await near(q.x, q.z); move(q.x, q.z); sim(.4, () => a.gates[a.g] !== q); } return; }
     if (s.kind === 'tail') { for (let i = 0; i < 110 && a.s === s && !a.failed; i++) { const c = a.van; if (!c?.e) { sim(.2); continue; } await near(c.x, c.z); u.place(c.x + 26, c.z + 14); sim(1, () => a.s !== s); } return; }
     if (s.kind === 'heli') { const o = u.helis.list[1]; await near(o.pad.x, o.pad.z); u.helis.home(o); u.board(o); sim(.3); return; }
