@@ -59,8 +59,9 @@ function cut(T, C) {                                         // a wall triangle 
   let L = [T]; for (const [u0, u1, y] of C) { const side = (P, k, v, s) => { const r = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length], p = (a[k] - v) * s, q = (b[k] - v) * s; if (p >= 0) r.push(a); if (p * q < 0) { const t = p / (p - q); r.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return r; };
     L = L.flatMap(P => { const mid = side(side(P, 0, u0, 1), 0, u1, -1); return [side(P, 0, u0, -1), side(P, 0, u1, 1), side(mid, 1, y, 1)]; }).filter(P => P.length > 2); } return L.flatMap(P => P.slice(2).map((q, i) => [P[0], P[i + 1], q]));
 }
+const STONE = rgb(0x9b968b), slim = p => { let A = 0, P = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { A += p[j] * p[i + 1] - p[i] * p[j + 1]; P += Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]); } return P * P / 2 > 14 * Math.abs(A); };      // much longer than wide: a retaining wall that the survey lists as a building
 async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
-  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
+  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
   for (let i = 0, o = 0; i < NW; i++) {
     const [bi, ax, az, ex, ez, H, bot, nt_] = wl.subarray(i * 8, i * 8 + 8), b = B[bi], shop = nt_ >= 10000, nt = nt_ % 10000, a = [ax / 100, az / 100], e = [ex / 100, ez / 100];
@@ -69,6 +70,7 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
     for (let k = 0; k < nt; k++, o += 6) {
       const q = D.wt, cr = (q[o + 2] - q[o]) * (q[o + 5] - q[o + 1]) - (q[o + 3] - q[o + 1]) * (q[o + 4] - q[o]); let T = [(cr < 0 ? [0, 2, 4] : [0, 4, 2]).map(m => { const y = q[o + m + 1]; return [q[o + m], y <= bot + 3 && bot < 200 ? y - 300 : y]; })];      // walls reach 3 m into the ground, so slopes leave no gap
       if (C) { T = cut(T[0], C); if (T.length > 1) { const n = (v + (NT - k) * 3 + T.length * 3 + 60) * 4; for (const m of ['pos', 'nor', 'f', 's']) if (w[m].length < n) { const g = new w[m].constructor(n + 400); g.set(w[m]); w[m] = g; } } }
+      if (b.thin) { for (const t of T) { const p = t.map(([u, y]) => [a[0] + tx * u / 100, g + y / 100, a[1] + tz * u / 100]), s = (p[1][1] - p[0][1]) * (t[2][0] - t[0][0]) - (p[2][1] - p[0][1]) * (t[1][0] - t[0][0]); out.tri(...(s < 0 ? p : [p[0], p[2], p[1]]), STONE); } continue; }
       for (const [u, y] of T.flat()) {
         const c = v * 4; w.pos[c] = Math.round((a[0] + tx * u / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * u / 100 - cz) * SCALE);
         w.nor[c] = Math.round(nx * 127); w.nor[c + 2] = Math.round(nz * 127); w.f[c] = u; w.f[c + 1] = y; w.f[c + 2] = Math.min(W * 100, 32767); w.f[c + 3] = H;
@@ -87,11 +89,14 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
   for (const k of ['pos', 'nor', 'f', 's']) w[k] = w[k].slice(0, v * 4);
   // roofs: upward facing triangles; everything else follows from position and normal in the shader
   const NR = D.rt.length / 9, r = { pos: new Int16Array(NR * 12), nor: new Int8Array(NR * 12) };
+  const thin = B.filter(b => b.thin); let nr = 0;
   for (let i = 0; i < NR; i++) {
     const q = D.rt.subarray(i * 9, i * 9 + 9), ux = q[3] - q[0], uy = q[4] - q[1], uz = q[5] - q[2], vx = q[6] - q[0], vy = q[7] - q[1], vz = q[8] - q[2];
     let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1, f = y < 0; if (f) { x = -x; y = -y; z = -z; }
-    (f ? [0, 2, 1] : [0, 1, 2]).forEach((k, m) => { const c = (i * 3 + m) * 4; r.pos.set([q[k * 3], q[k * 3 + 1], q[k * 3 + 2]], c); r.nor.set([x / l * 127, y / l * 127, z / l * 127].map(Math.round), c); });
+    if (thin.length) { const X = cx * 100 + (q[0] + q[3] + q[6]) / 3 / SCALE * 100, Z = cz * 100 + (q[2] + q[5] + q[8]) / 3 / SCALE * 100; if (thin.some(b => within(b.p[0], X, Z))) { const p = [0, 3, 6].map(k => [q[k] / SCALE + cx, q[k + 1] / SCALE, q[k + 2] / SCALE + cz]); out.tri(...(f ? [p[0], p[2], p[1]] : p), STONE); continue; } }
+    (f ? [0, 2, 1] : [0, 1, 2]).forEach((k, m) => { const c = (nr * 3 + m) * 4; r.pos.set([q[k * 3], q[k * 3 + 1], q[k * 3 + 2]], c); r.nor.set([x / l * 127, y / l * 127, z / l * 127].map(Math.round), c); }); nr++;
   }
+  if (nr < NR) for (const k of ['pos', 'nor']) r[k] = r[k].slice(0, nr * 12);
   const post = rgb(0x5d6468); for (const [x, z, y0, y1] of D.posts) if (y1 - y0 > 150 && y1 - y0 < 1500) out.box([x / 100, 0, z / 100], [1, 0], [0, 1], -.08, .08, y0 / 100 - .4, y1 / 100, -.08, .08, post, true);
   // surveyed entrances: position is real, the door itself is not
   const LEAF = [0x4a3526, 0x2f3b34, 0x6b2f28, 0x3c4650, 0x7a6a55, 0x22262a].map(rgb), glass = rgb(0x1a2226), stone = rgb(0x9a968e), white = rgb(0xd6d4cd), metal = rgb(0x6c7377);

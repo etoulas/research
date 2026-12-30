@@ -272,7 +272,7 @@ The request: refine it until it looks and feels like a big open world game. Thre
 - I started nine browsers at once on four processor cores. The results were right, but it took longer than running them in order.
 
 ## The last look with my own eyes
-All checks were green, and pictures of places I had not looked at yet still showed eight faults:
+All checks were green, and pictures of places I had not looked at yet still showed these faults:
 - *Try again* and *Leave it* did nothing when clicked, only the keys worked. The check used the function behind them, now it clicks.
 - All sheets of the cars were wound inwards. So the windows were thrown away from outside and seen from inside as haze. After turning them round, the inside of roof and doors got a dark lining.
 - Pigeons were white: a replaced shader line had carried their colour.
@@ -282,3 +282,9 @@ All checks were green, and pictures of places I had not looked at yet still show
 - Phones had no way to the taxi, the radio and out of a conversation.
 - Texts told people without a keyboard to press J.
 - Screenshots that time out were not a fault this time: software drawing falls behind when a test asks for 14 pictures in a row.
+- Five long retaining walls around the castle and the church had wooden planks and roof tiles, because the survey lists them as buildings. Whatever is more than 14 times as long as wide is a stone wall now.
+
+## Load
+- Highest values now: High 242 draw calls, 1 799 000 triangles, 314 MB; Laptop 225, 1 156 000, 198 MB; Phone Pro 195, 788 000, 126 MB; Fallback 109, 390 000, 64 MB. The new leaves, cars and people cost the most, so grass, near trees and near cars were cut by a few percent to stay within the limits.
+- The rules of the game (tasks, marks, routes) take 0,17 ms per picture here.
+- What the picture steps cost on a real graphics card is unknown. Software drawing says nothing about that.

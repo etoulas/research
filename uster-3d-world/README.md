@@ -18,6 +18,11 @@ An open world game in the browser, set in Uster (canton of Zurich): about 2,4 x 
 ![Uster castle](preview-castle.jpg)
 ![In the station underpass](preview-underpass.jpg)
 ![At the wheel](preview-cockpit.jpg)
+![A lamp post gives way](preview-crash.jpg)
+![Under the parachute above the town](preview-chute.jpg)
+![The kiosk at the station square at night](preview-kiosk-night.jpg)
+![Pfäffikerstrasse crosses the motorway cutting](preview-bridge.jpg)
+![Hegetsbergstrasse](preview-hegetsberg.jpg)
 
 ## Is this an AAA game now?
 
@@ -105,9 +110,9 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 212 | 198 | 185 | 109 |
-| Triangles, at most | 1 282 000 | 909 000 | 714 000 | 387 000 |
-| Textures and shapes in graphics memory | 266 MB | 154 MB | 126 MB | 66 MB |
+| Draw calls, at most | 242 | 225 | 195 | 109 |
+| Triangles, at most | 1 799 000 | 1 156 000 | 788 000 | 390 000 |
+| Textures and shapes in graphics memory | 314 MB | 198 MB | 126 MB | 64 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 18 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above the ground (calculated memory, without the screen buffers).
@@ -183,9 +188,9 @@ python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpas
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 33 groups: loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
+node tools/check.cjs THREE_DIR                     # 40 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
-node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots
+node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```
 
 Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless. The page loads three.js 0.186.1 and Rapier 0.21.0 from jsDelivr.
