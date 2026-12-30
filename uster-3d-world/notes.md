@@ -361,3 +361,32 @@ Measured, 1280 x 720 or smaller, Laptop:
 | Graphics memory (same order) | 308, 191, 119, 65 MB | 330, 196, 122, 65 MB |
 
 New check group *trees*: flies through the wood at 250 km/h and looks for trees that are missing for a moment, compares picture and model of each kind in three directions of light, and makes sure that the trees left out are not missed. A fir is still the weakest of the four: against the light its picture has 21 % less area than its model.
+
+## Light of other cars, parked cars, name (30.12.2026)
+Feedback after the third round, with a picture taken at night on the station square: a very bright bar across the road at the far end of the light of other cars, too many cars on the square, and a new name.
+
+**The bright bar.** The light of other cars on the road is a flat patch with a formula, your own car and the helicopter have real lamps. That is why only the others had the fault.
+- The formula has `pow(1.-u.x,1.6)`, and `u.x` runs from 0 at the car to 1 at the end. With smooth edges a pixel at the rim can get a value a little above 1 (measured: up to 1,033, and never above 1 without smooth edges). A power of a negative number is undefined, and many graphics cards answer "not a number".
+- The last step of the picture had a net for such pixels since the second round. But the glare reads the picture earlier and takes `min(colour, 60)`, which makes the full 60 of "not a number". So a line one pixel thin became a bar. The blur while driving did the same.
+- Fixed at the source, and glare, blur, reflections and lens have the net now too.
+- The patch was also far too bright. It painted road and shoes white. It is now about as bright as the light of your own car.
+- **Why I had never seen it:** the software that draws here gives a harmless number at this place. `tools/strict.js` now makes every shader answer "not a number" wherever a card may do so. With it the old version shows the bar here as well.
+- My first check on it was wrong again. It found nothing in the old version either, because this software makes a huge number (32 752) of "not a number" when it adds light. The check now counts impossible brightness too. In the old version it finds the fault at night and in the rain, in the new one nothing.
+
+**Parked cars.** I compared them with the aerial photos of 2019, 2022 and 2025.
+- The survey has a strip for parking on the square. Most of it is narrow bays for motorbikes. OpenStreetMap has a wide area tagged as a *lane* there as well, and I had filled it with cars across the street. So the two rows also stood in each other.
+- In the photos cars always stand along the street there. Now there are 4 instead of 21 between the station and the bakery.
+- The same mistake elsewhere: I had ignored what OpenStreetMap says about its areas. 146 cars stood on the grass of the park at the hospital, because the garage below it is drawn as an area.
+- `tools/parking.py` reads the tags now: underground and multi-storey means no cars, *lane* and *parallel* mean along the street, and no more cars than places. Surveyed car parks were right as they were: from a depth of 4,4 m on, people really park across.
+- Cars that stood in the way of traffic move over by up to 1 m or are left out. Traffic used to drive through them.
+- 3 555 cars before, 3 288 now, and 3 201 of them stand where they stood. All other map data is the same, byte by byte.
+
+| | before | now |
+|---|---|---|
+| Parked cars that stand in another one | 54 | 0 |
+| Parked cars in the way of traffic | 144 | 0 |
+| Cars on the square towards the bakery, of them across the street | 21, 13 | 4, 0 |
+
+**Name.** "GTA Uster City" was the idea. GTA is a registered trade mark and this page is public, so the game is called *Grand Tour: Uster City* now. The address stays the same.
+
+New check groups: *parked* (reads the map itself), *strict_day*, *strict_dull* and *strict_night*.

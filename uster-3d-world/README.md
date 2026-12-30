@@ -1,4 +1,4 @@
-# Uschter zu Fuss: an open world game in the real Uster
+# Grand Tour: Uster City, an open world game in the real Uster
 
 <!-- AI-GENERATED-NOTE -->
 > [!NOTE]
@@ -22,6 +22,7 @@ An open world game in the browser, set in Uster (canton of Zurich): about 2,4 x 
 ![A lamp post gives way](preview-crash.jpg)
 ![Under the parachute above the town](preview-chute.jpg)
 ![The kiosk at the station square at night](preview-kiosk-night.jpg)
+![Traffic on the station square at night](preview-square.jpg)
 ![Pfäffikerstrasse crosses the motorway cutting](preview-bridge.jpg)
 ![Hegetsbergstrasse](preview-hegetsberg.jpg)
 
@@ -43,7 +44,7 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 |---|---|
 | Shapes and roofs of 4 116 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facade colours, windows, shutters, balconies |
 | Storeys of 2 731 buildings and age group (federal building register) | What the doors and windows look like |
-| Edges of streets, pavements, car parks and water; 2 185 garden and retaining walls; 2 418 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
+| Edges of streets, pavements, car parks and water; whether people park along or across the street (OpenStreetMap, aerial photos); 2 185 garden and retaining walls; 2 418 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
 | Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable, weather, the story and everyone in it |
 | 19 094 trees with measured position and height (1 832 of them moved, by 0,9 m in the middle, because they stood on or right beside a street) | Tree species (evergreen or not is estimated) |
 | Outlines, ramps, stairs and every step of five underpasses; outlines of 27 bridges (cadastral survey). Deck heights and open stairs from the laser scan | Tiles, lamps, signs, posters, graffiti and puddles in the underpasses; height of the ceilings; thickness and railings of the bridges |
@@ -113,7 +114,7 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 239 | 221 | 195 | 106 |
+| Draw calls, at most | 239 | 223 | 195 | 106 |
 | Triangles, at most | 1 826 000 | 1 069 000 | 732 000 | 360 000 |
 | Textures and shapes in graphics memory | 330 MB | 196 MB | 122 MB | 65 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
@@ -148,7 +149,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - Two shadow maps: a sharp one around the player for every frame, and a wide one for everything that stands still, redrawn only after a few metres or when the sun moves.
 - Lamp lights exist only at night. Their shaders are built in advance, and each one is drawn once with a single triangle while loading or right after, so that a phone does not have to finish it in the middle of the game.
 - Physics: [Rapier](https://rapier.rs) 0.21.0, 60 fixed steps per second whatever the frame rate, positions are smoothed in between. Terrain, houses and garden walls are always solid; 28 000 trees, hedges, lamps and benches only within about 50 m. A step takes 0,3 ms, the slowest 1 % 0,6 ms (Laptop and High modes, measured in the headless browser).
-- What stands still is fixed until something is about to touch it. That keeps 3 555 parked cars in place at no cost.
+- What stands still is fixed until something is about to touch it. That keeps 3 288 parked cars in place at no cost.
 - Traffic follows the streets but has bodies. If a car does not move as it was told, something has hit it, and the engine takes over.
 - From the air: details are chosen by true distance, not by distance on the map. Trees below you show the photographs taken from above, the wide shadow covers more ground, the haze gets thinner with height, and the map loads ahead in the direction of flight.
 - Buildings you can enter are listed in `js/interiors.js`. Their walls are left out of the map pieces and built with windows, a sliding door and a room behind. What is inside comes from a plan like `js/interiors/kiosk.js`; another building needs little more than such a file. The light indoors is calculated once while loading and stored in the surfaces, so it costs nothing while playing. Goods and people are drawn within 60 m only.
@@ -161,7 +162,8 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - **Not measured on real devices.** The new picture is more work for the graphics card than before. The modes adapt while playing and I kept within fixed limits for drawing, but frame rates in the next to last point below are from the older version. If it stutters, *Settings* has the lighter modes.
 - Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
 - The trees of the last version were tested in software only, like everything else. Over dense wood a picture takes about 10 % longer there than before, elsewhere it does not.
-- One fault was described as "something that appears and disappears". I found and fixed several causes, the biggest one being facades whose windows flickered. Whether this was the one that was meant can only be seen on the real screen.
+- One fault was described as "something that appears and disappears". I found and fixed several causes: facades whose windows flickered, and now the bright bar at the end of the light of other cars. Whether one of these was meant can only be seen on the real screen.
+- Some faults only show on real graphics cards, like the bright bar at the end of the light of other cars. The checks now make the software used for them as strict as the rules of WebGL allow. That finds this kind of fault, not every kind.
 - A helper program has played the whole story from start to end, but it was put in the right places. Whether times and difficulty are fair needs a person.
 - A simple driver finished two of the four races. On *Station Loop* and *Right Across* it got caught on a tree at the kerb that a person would drive around. A car-sized shape fits through all four courses everywhere.
 - The square in front of the kiosk is a smooth slope now. The survey has a step of 45 cm there.
@@ -170,7 +172,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - One of the stairs in the eastern station underpass ends at a closed door, because it leads into the station building. A surveyed gallery beside *Bahnweg* is left out.
 - Only the kiosk can be entered. A coffee does not survive a reload.
 - Traffic ignores one-way streets and traffic lights. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
-- About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit.
+- About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit. Which places are taken is made up. Motorbikes are missing, so their places on the station square are empty.
 - 55 surveyed structures without visible height are left out (underground garages, shelters, tanks).
 - After a hit the helicopter is upright again within 3 seconds in more than 99 % of the cases, otherwise a little later. Trees stop it like a pole does: their crowns are not solid.
 - An empty helicopter needs up to about 90 seconds to land from high up.
@@ -188,13 +190,14 @@ python tools/fetch_horizon.py CACHE_DIR
 npm install --prefix KTX_DIR ktx2-encoder@0.6.0
 python tools/build_world.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 python tools/build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data KTX_DIR
+python tools/parking.py data SURVEY_DIR OVERTURE_DIR       # optional: only puts the parked cars of a finished map in order
 python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpasses; the outlines are in tools/levels_plan.py
 ```
 
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 46 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 10 minutes
+node tools/check.cjs THREE_DIR                     # 50 groups: the whole story, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 17 minutes with four processor cores
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```

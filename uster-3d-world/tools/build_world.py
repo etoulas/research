@@ -12,7 +12,7 @@ import mapbox_earcut as earcut
 import pyarrow.parquet as pq
 from pyproj import Transformer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import swiss, frame as F
+import swiss, parking, frame as F
 from frame import E0, N0, X0, X1, Z0, Z1, CHUNK, NI, NJ, W2, H2, EDGE, polys, inside
 
 SRC, SURV, SWISS, CACHE, OUT = sys.argv[1:6]
@@ -341,18 +341,9 @@ for x in infra:
             a, b = l.interpolate(max(t - 1, 0)), l.interpolate(min(t + 1, l.length)); q = l.interpolate(t); A = math.atan2(b.y - a.y, b.x - a.x); o = w[1] if w else 0
             prop("zebra", q.x - math.sin(A) * o, q.y + math.cos(A) * o, int(A * 1000), cm(w[0] if w else r[2]))
     if x["class"] in ("hedge", "fence") and g.geom_type == "LineString" and F.box(5).contains(g): c = g.interpolate(.5, normalized=True); chunk(c.x, c.y)["props"][x["class"]].append(dm(g.simplify(.3).coords)); count[x["class"]] += 1
-lots = [g for g, p in cover if p["artzh"] == "Parkplatz"]; ltree = STRtree(lots)
-lots += [x["g"] for x in infra if x["class"] == "parking" and x["g"].geom_type == "Polygon" and x["g"].intersects(F.box(60)) and sum(lots[i].intersection(x["g"]).area for i in ltree.query(x["g"])) < .3 * x["g"].area]
-taken = set()
-for g in lots:
-    for p in polys(g):
-        if p.area < 11 or not inside(p.centroid.x, p.centroid.y, 20): continue
-        m = mbr(p); u = m[1] - m[0]; L = np.linalg.norm(u); u = u / L; v = m[2] - m[1]; W = np.linalg.norm(v); v = v / W; along = W < 3.8
-        rz = [W / 2] if W < 9 else [2.6, W - 2.6] if W < 21 else [o + e for o in np.arange(0, W - 13, 16) for e in (2.6, 13.4)]
-        for r in rz:
-            for t in np.arange(1.4 if not along else 2.9, L - .9, 2.55 if not along else 5.8):
-                q = m[0] + u * t + v * r; key = (int(q[0] // 2.2), int(q[1] // 2.2))
-                if rnd.random() < .55 and p.contains(Point(q)) and at("house", *q) < -1.4 and key not in taken: taken.add(key); d = u if along else v; prop("car", *q, int(math.atan2(d[1], d[0]) * 1000))
+lots = [g for g, p in cover if p["artzh"] == "Parkplatz"]; ltree = STRtree(lots); osm = [(x["g"], dict(x["source_tags"] or [])) for x in infra if x["class"] == "parking" and x["g"].geom_type == "Polygon" and x["g"].intersects(F.box(60))]
+more = [(g, t) for g, t in osm if sum(lots[i].intersection(g).area for i in ltree.query(g)) < .3 * g.area]; cars = parking.fill([(g, None) for g in lots] + more, lambda x, z: at("house", x, z) < -1.4, rnd, inside)
+for c in parking.tidy(cars, parking.lanes(graph), [g for g, p in cover if "ebäude" in p["artzh"]], [g for g, t in osm if t.get("parking") == "multi-storey"]): prop("car", *c)
 for l, r in drive_lines:
     side = 1
     for t in np.arange(8, l.length - 4, 32):
