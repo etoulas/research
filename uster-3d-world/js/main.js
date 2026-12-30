@@ -36,6 +36,7 @@ import { Weather } from './weather.js';
 import { Birds } from './life.js';
 import { Music } from './music.js';
 import { Play } from './play.js';
+import { Breaks } from './breaks.js';
 import { Menu, Photo } from './menu.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), { clamp } = THREE.MathUtils;
@@ -65,7 +66,7 @@ async function boot() {
   await progress('Hanging the shop signs', .45); moveSigns(w); const shops = labels(w, ter, q.aniso, q.text), trees = new Trees(ter, r, q, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const fx = game.fx = new Fx(q.fx); scene.add(fx.grp); const traffic = new Traffic(w, ter, q.traffic, q.autos), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter), hero = game.hero = new Actor(people.folk); scene.add(traffic.grp, people.grp, trains.grp, hero.mesh);
-  const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const shop = game.shop = new Shop(game), cars = game.cars = new Cars(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps), weather = game.weather = new Weather(game, q.rain), birds = new Birds(ter, q.birds), music = game.music = new Music(game.sound); scene.add(lights.grp, weather.grp, birds.mesh); if (weather.sky) scene.add(weather.sky);
+  const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const shop = game.shop = new Shop(game), cars = game.cars = new Cars(game), breaks = game.breaks = new Breaks(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps), weather = game.weather = new Weather(game, q.rain), birds = new Birds(ter, q.birds), music = game.music = new Music(game.sound); scene.add(lights.grp, weather.grp, birds.mesh); if (weather.sky) scene.add(weather.sky);
 
   // ---- ways of moving
   const walk = game.walk = new Walk(game), drive = game.drive = new Drive(game), fly = game.fly = new Fly(game), chute = game.chute = new Chute(game); scene.add(chute.grp); let mode = walk;
@@ -99,7 +100,7 @@ async function boot() {
   };
   const advance = game.advance = dt => {                     // physics and everything that moves, in fixed steps
     if (p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y) < 70 && phys.near(p.pos.x, p.pos.z)) cars.near(p.pos);      // from high up nothing small can be hit
-    try { phys.advance(dt, h => { trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) { mode.step?.(h); shop.step(h); } rooms.step(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt); chute.show(dt);
+    try { phys.advance(dt, h => { breaks.step(h); trains.step(h); traffic.step(h, game); people.step(h, game); if (game.playing) { mode.step?.(h); shop.step(h); } rooms.step(h); cars.stir(h); helis.step(h); }, h => { cars.after(); traffic.after(cars); if (p.car) drive.after(h); helis.after(); }); } catch (e) { broken(e); throw e; } trains.show(phys.a); traffic.show(phys.a); cars.show(phys.a, view, props.things.get('bin')); cars.fly(dt); helis.show(phys.a, dt); chute.show(dt);
   };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); if (lawn) lawn.geometry.instanceCount = q.grass * (s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
   let last = 0; if (Q.has('test')) weather.auto = weather.run = false;
@@ -111,7 +112,7 @@ async function boot() {
     const c = cam.position, high = Math.max(0, c.y - ter.at(c.x, c.z, c.y) - 4), up = Math.max(0, p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
     const seen = q.view < 5000 && ter.levels.hall(c.x, c.y, c.z) ? 300 : far / 1.1; world.update(mode.ahead?.() || p.pos); world.rise(high, seen); ter.update(p.pos, false, high, seen);      // in an underpass Fallback leaves out the town far away
     const refill = view.update(cam), night = U.night.value;
-    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used, props.beams, CLOUD[7], p.car); fx.update(dt); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
+    trees.update(view, refill); const again = refill || props.stale; props.update(view, refill); if (!photo.on) breaks.update(dt, view, again); traffic.draw(props.cars, view, night, cars.used, props.beams, CLOUD[7], p.car); fx.update(dt); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
     rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) { birds.update(dt, game); const inside = !!p.car && p.fp; game.sound.scene(dt, { rain: weather.rain, wind: weather.now.wind, day: 1 - night, high, inside, hour: sky.hour, bell: Math.max(0, 1 - Math.min(...TOWERS.map(([x, z]) => Math.hypot(x - c.x, z - c.z))) / 900) }); music.update(!!p.car, inside); } if (game.playing && !photo.on) { hud.update(dt); play.marks.label(); } stats.begin(); if (post) post.render(dt); else r.render(scene, cam); photo.after(); stats.end(raw, t0);
   };
 

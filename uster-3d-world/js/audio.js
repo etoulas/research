@@ -77,6 +77,7 @@ export class Sound {
     const { ac } = this; if (!ac) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = this.noise; s.playbackRate.value = rate; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len); s.connect(this.filter(type, f)).connect(g).connect(this.out); s.start(0, Math.random(), len);
   }
   thud(k) { this.burst('lowpass', 160, Math.min(.5, .15 + .3 * k), .22, .6); }                      // landing, k about 0 to 1
+  clank(f, v) { if (this.ac) for (const [k, a] of [[1, 1], [2.76, .5], [5.4, .25]]) this.tone(f * k, 0, .5 / k ** .4, v * a * .3, 'sine'); }      // hollow metal
   crash(k) { this.burst('lowpass', 500 + 900 * k, .15 + .5 * k, .25 + .35 * k, .7); this.burst('highpass', 2500, .03 + .12 * k, .15 + .5 * k); }
   shout(k, s = 1) {                                                            // a short "hey"; s: size of the person
     const { ac } = this; if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime, f = 260 / s ** 4 * (.7 + Math.random() * .8), F = this.filter('bandpass', 900); F.Q.value = 2.5; o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.35, t + .08); o.frequency.linearRampToValueAtTime(f * .8, t + .32);

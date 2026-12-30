@@ -11,7 +11,7 @@ export class Terrain {
   constructor(w, data, q, levels, pass) {                    // levels: bridges and underpasses, see levels.js; pass: what the underpasses look like
     this.w = w; this.levels = levels; this.pass = pass; this.q = q; this.nx = data.nx; this.nz = data.nz; this.c = data.cell; this.d = data.h; this.far = data.far; this.farN = Math.round(Math.sqrt(data.far.length)); this.farHalf = 8000;
     this.plats = w.platforms.map(([p, h, roof], i) => ({ p, h: h / 100, roof, open: levels.slabs.get(i) }));
-    this.grp = new THREE.Group(); this.mat = groundMaterial(); this.index = new Map(); this.blocks = new Map(); this.coarse = []; this.last = null;
+    this.grp = new THREE.Group(); this.mat = groundMaterial(!!q.post); this.index = new Map(); this.blocks = new Map(); this.coarse = []; this.last = null;
     for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) { this.coarse.push({ m: [], x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk }); }
     // no grass over an opening: such a cell gets 3 mm more at its corner, which the shader of the grass notices
     for (const k of levels.gone) for (let i = 0; i < 4; i++) { const x = w.x0 + (k % levels.n * 2 + i % 2) * this.c, z = w.z0 + (Math.floor(k / levels.n) * 2 + (i >> 1)) * this.c; for (let s = 0; s < 25; s++) { const X = x + .05 + s % 5 * .47, Z = z + .05 + (s / 5 | 0) * .47, h = this.h(X, Z); if (!levels.pit(X, Z, h, .15) && Math.abs(this.at(X, Z) - h) < .15) continue; this.d[Math.round((z - w.z0) / this.c) * this.nx + Math.round((x - w.x0) / this.c)] += .003; break; } }

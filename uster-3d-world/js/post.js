@@ -85,8 +85,14 @@ export class Post {
         float path=min(dist,900.),amt=1.-exp(-path*(uFog.z*1.9+.00010));c+=uSunCol*(1.-uOver)*hg(mu,.66)*amt*shaft*.62*exp(-max(uCam.y,0.)*.0012);
         vec3 b=texture(tB,v).rgb;c=mix(c,b*uSum,uGlare);
         float ex=mix(1.,texture(tE,vec2(.5)).r,1.)*uExp;vec2 q=(v-.5)*vec2(1.05,.92);c*=ex*(1.-dot(q,q)*.62);c=grade_(c);float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,uSat);
-        c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*(.012*(1.-y)+.004);o=vec4(c*uFade,y);}`,
-      { ...c, tC: tex(), tB: tex(), tE: tex(), tAO: tex(), tRay: tex(), tSSR: tex(), tSky: AIR.tSky, uPx: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2() }, uOld: { value: new THREE.Matrix4() }, uBlur: { value: 0 }, uMin: { value: 0 }, uFade: { value: 1 }, uExp: { value: 1 }, uGlare: { value: .055 }, uSum: { value: 1 }, uSat: { value: 1 }, uTime: U.time, uCam: { value: new THREE.Vector3() }, uSun: AIR.uSun, uSunCol: AIR.uSunCol, uGrey: AIR.uGrey, uAmb: AIR.uAmb, uFog: AIR.uFog, uCl: AIR.uCl, uOver: AIR.uOver, uDay: AIR.uDay }, { defines: { ...(o.ao && { AO: 1 }), ...(o.rays && { RAYS: 1 }), ...(o.ssr && { SSR: 1 }), ...(o.blur && { BLUR: o.blur }) } });
+        c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*(.012*(1.-y)+.004);
+        #ifdef LUMA
+        o=vec4(c*uFade,y);
+        #else
+        o=vec4(c*uFade,1.);      // straight to the screen: anything but 1 lets the page shine through
+        #endif
+        }`,
+      { ...c, tC: tex(), tB: tex(), tE: tex(), tAO: tex(), tRay: tex(), tSSR: tex(), tSky: AIR.tSky, uPx: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2() }, uOld: { value: new THREE.Matrix4() }, uBlur: { value: 0 }, uMin: { value: 0 }, uFade: { value: 1 }, uExp: { value: 1 }, uGlare: { value: .055 }, uSum: { value: 1 }, uSat: { value: 1 }, uTime: U.time, uCam: { value: new THREE.Vector3() }, uSun: AIR.uSun, uSunCol: AIR.uSunCol, uGrey: AIR.uGrey, uAmb: AIR.uAmb, uFog: AIR.uFog, uCl: AIR.uCl, uOver: AIR.uOver, uDay: AIR.uDay }, { defines: { ...(o.ao && { AO: 1 }), ...(o.rays && { RAYS: 1 }), ...(o.ssr && { SSR: 1 }), ...(o.blur && { BLUR: o.blur }), ...(o.sharp && { LUMA: 1 }) } });
     // out of focus, for the photo mode and the title: rings of samples, wider the farther a point is from what is in focus
     this.lens = new Pass(DEPTH + `uniform sampler2D tC;uniform vec3 uFocus;uniform vec2 uSize;float coc(float z){return clamp((z-uFocus.x)/z*uFocus.y,-1.,1.)*uFocus.z;}void main(){float z=zAt(v),r=abs(coc(z)),j=ign(gl_FragCoord.xy)*6.2832;vec3 s=texture(tC,v).rgb;float w=1.,R=max(r,uFocus.z*.6);for(int i=1;i<44;i++){float a=float(i)*2.39996+j,k=sqrt(float(i)/44.)*R;vec2 q=v+vec2(cos(a),sin(a))*k*vec2(uSize.y/uSize.x,1.);float zq=zAt(q),cq=abs(coc(zq));if(zq>z)cq=min(cq,r*1.6);float m=smoothstep(k-.0015,k+.0015,cq);vec3 c=min(texture(tC,q).rgb,vec3(30.));s+=c*m;w+=m;}o=vec4(s/w,texture(tC,v).a);}`, { ...c, tC: tex(), uFocus: { value: new THREE.Vector3(10, 1, .012) }, uSize: { value: new THREE.Vector2() } });
     // smooth edges and a little sharpness

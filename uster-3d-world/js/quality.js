@@ -12,15 +12,15 @@ export const MODES = {
   },
   laptop: {
     name: 'Laptop', note: 'For computers without a graphics card', pixels: 2.1e6, msaa: true, aniso: 4, fine: 2, photos: 9, photoSize: 2048, masks: 4, maskSize: 1024, near: [45, 2048], wide: [170, 2048],
-    grass: 18000, lawn: 15, trees: 75, boxes: 230, cars: [50, 260], things: .85, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 500, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: 512, env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], detail: 512, post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
+    grass: 16500, lawn: 15, trees: 72, boxes: 220, cars: [44, 250], things: .85, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 500, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: 512, env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], detail: 512, post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
   },
   phone: {
     name: 'Phone Pro', note: 'For recent phones and tablets with plenty of memory', pixels: 1.4e6, msaa: true, aniso: 4, fine: 1, photos: 4, photoSize: 2048, masks: 4, maskSize: 1024, near: [36, 1536], wide: [130, 1024],
-    grass: 8000, lawn: 12, trees: 50, boxes: 150, cars: [35, 180], things: .6, view: 9000, sharp: 80, under: 110, blocks: 150, coarse: 350, people: 18, faces: 14, traffic: 12, lamps: 2, fence: 1, autos: 4, fineCars: .5, fx: 90, kinds: 3, leaves: 1, pics: 256, env: 128, text: .5, rain: 2200, birds: 22, sky: [1024, 384], detail: 256, post: { bloom: 5 }
+    grass: 7000, lawn: 12, trees: 46, boxes: 140, cars: [30, 170], things: .6, view: 9000, sharp: 80, under: 110, blocks: 150, coarse: 350, people: 18, faces: 14, traffic: 12, lamps: 2, fence: 1, autos: 4, fineCars: .5, fx: 90, kinds: 3, leaves: 1, pics: 256, env: 128, text: .5, rain: 2200, birds: 22, sky: [1024, 384], detail: 256, post: { bloom: 5 }
   },
   fallback: {
     name: 'Fallback', note: 'Runs almost everywhere, with a shorter view', pixels: .8e6, msaa: false, aniso: 2, fine: 1, photos: 4, photoSize: 1024, masks: 4, maskSize: 512, near: null, wide: [85, 1024],
-    grass: 0, lawn: 0, trees: 25, boxes: 70, cars: [18, 110], things: .4, view: 900, sharp: 40, under: 50, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1, fence: 0, autos: 3, fineCars: .5, fx: 40, kinds: 3, leaves: .8, pics: 256, env: 128, text: .5, rain: 900, birds: 12, sky: [1024, 320], detail: 256, post: null
+    grass: 0, lawn: 0, trees: 22, boxes: 64, cars: [15, 100], things: .36, view: 900, sharp: 40, under: 50, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1, fence: 0, autos: 3, fineCars: .5, fx: 40, kinds: 3, leaves: .8, pics: 256, env: 128, text: .5, rain: 900, birds: 12, sky: [1024, 320], detail: 256, post: null
   }
 };
 

@@ -57,7 +57,7 @@ const HASH = `float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33)
 float box1(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x));}
 `;
 
-export function groundMaterial() {
+export function groundMaterial(mirror = true) {            // mirror: the picture pipeline reads reflections from the alpha channel; without a pipeline the page would shine through
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   return patch(m, 'ground', { ...G, ...DET }, 'attribute float aD;varying float vD;varying vec3 vW;\n', 'vD=aD;vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + LOOKUP + PHOTO + DETAIL + `
 varying vec3 vW;varying float vD;float gR,gA;vec3 gN;
@@ -119,7 +119,7 @@ float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.
     float far=1.-smoothstep(8.,70.,dc);diffuseColor.rgb=mix(diffuseColor.rgb,mix(col,col*.16+photo*.84*(1.-.4*wet),(1.-wa)*(1.-far*.8))*ao,det_);gR=mix(1.,gR,det_);gN*=det_;gA*=det_;}`,
     roughnessmap_fragment: 'roughnessFactor=gR;',
     normal_fragment_maps: 'normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);',
-    opaque_fragment: 'float fr_=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),5.);gl_FragColor.a=1.-gA*clamp(.035+.95*fr_,0.,.92);'      // how much of a mirror it is, read by post.js
+    opaque_fragment: mirror ? 'float fr_=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),5.);gl_FragColor.a=1.-gA*clamp(.035+.95*fr_,0.,.92);' : ''      // how much of a mirror it is, read by post.js
   });
 }
 
