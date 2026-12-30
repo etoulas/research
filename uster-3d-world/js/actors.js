@@ -6,6 +6,7 @@ import { PAINT } from './props.js';
 import { U } from './materials.js';
 import { nearOnly } from './pool.js';
 import { IS, Mover, BUILT } from './physics.js';
+import { Folk, POSE, look } from './folk.js';
 import { SIZE, ground, heading, upright, touching } from './cars.js';
 const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), Q = new THREE.Quaternion(), P = new THREE.Quaternion(), E = new THREE.Euler(), rnd = Math.random;
 
@@ -18,18 +19,19 @@ class Net {                                             // street graph with arc
 
 const wide = (a, b) => 1.7 + 1.2 * Math.abs(a.dx * b.dz - a.dz * b.dx);      // room a car needs beside the way of another one
 const lane = e => THREE.MathUtils.clamp(e.wd / 4, 1.08, 1.9);      // distance from the middle of the road; two cars can always pass, and those on a divided road stay on their half
+const WHITE = [1, 1, 1];
 export class Traffic {
-  constructor(w, ter, n) {                                 // the cars are drawn together with the parked ones, see draw
-    this.net = new Net(w.graph.e); this.ter = ter; this.join(); this.time = 0; this.gates = new Map(); this.line = new Map(); this.grp = new THREE.Group(); this.c = Array.from({ length: n }, (_, i) => ({ o: new THREE.Object3D(), m: new Mover(), n: i, body: null, hit: null, x: 0, z: 0, k: i % 3, col: new THREE.Color(PAINT[(i * 5) % PAINT.length]).toArray(), v: 0, e: null, t: 0, dir: 1, q: {}, a: null }));
-    const l = this.lights = new THREE.InstancedMesh(new THREE.SphereGeometry(.085, 6, 4), new THREE.MeshBasicMaterial(), n * 4 + 4); l.frustumCulled = false; l.visible = false; for (let i = 0; i < n * 4 + 4; i++) l.setColorAt(i, new THREE.Color(i % 4 < 2 ? 0xfff1d0 : 0xff2010)); this.grp.add(l);
+  constructor(w, ter, n, kinds) {                          // the cars are drawn together with the parked ones, see draw
+    this.net = new Net(w.graph.e); this.ter = ter; this.join(); this.time = 0; this.gates = new Map(); this.line = new Map(); this.grp = new THREE.Group(); this.c = Array.from({ length: n }, (_, i) => ({ o: new THREE.Object3D(), m: new Mover(), n: i, body: null, hit: null, x: 0, z: 0, k: [0, 3, 1, 2, 4, 5, 0, 1, 6, 3, 2][i % 11] % kinds, X: [0, 0, 0, 1], slow: 0, st: 0, col: new THREE.Color(PAINT[(i * 5) % PAINT.length]).toArray(), v: 0, e: null, t: 0, dir: 1, q: {}, a: null }));
   }
-  draw(cars, view, night, used) {                          // cars: one pool per body shape; used: cars the player has moved
-    const { lights } = this, M = new THREE.Matrix4(), L = new THREE.Matrix4(); lights.visible = night > .3; for (const p of cars) p.begin(); let n = 0;
-    for (const { o, k, col, gone } of [...this.c, ...used]) {
-      if (!o.visible) continue; const { x, z } = o.position, d = view.far(x, z); if (d > cars[k].keep && !view.sees(x, z, 4)) continue; o.updateMatrix(); cars[k].move(o.matrix, col, d);
-      if (lights.visible && d < 300 && gone !== false) for (let i = 0; i < 4; i++) { lights.setMatrixAt(n, M.multiplyMatrices(o.matrix, L.makeTranslation(i < 2 ? 2.02 : -2.04, .62, i % 2 ? .55 : -.55))); n++; }
+  draw(cars, view, night, used, beams, wet, you) {         // cars: one pool per body shape; used: cars the player has moved; you: the one the player drives
+    const lit = night > .25 || wet > .35 ? 1 : 0, dark = night > .25; for (const p of cars) p.begin(); beams.begin(); beams.grp.visible = dark;
+    for (const c of this.c) { if (!c.o.visible) continue; const X = c.X, slow = c.slow || 0; X[1] = c.st; X[2] = lit + (slow > .5 || c.v < .3 ? 2 : 0) + (c.v < 9 && c.st < -.13 ? 8 : c.v < 9 && c.st > .13 ? 4 : 0) + (c.hit != null ? 12 : 0); }
+    for (const c of [...this.c, ...used]) {
+      const { o, k, col, X } = c; if (!o.visible) continue; const { x, z } = o.position, d = view.far(x, z); if (d > cars[k].keep && !view.sees(x, z, 4)) continue; o.updateMatrix(); cars[k].move(o.matrix, col, d, X);
+      if (dark && c !== you && X[2] & 1 && d < 200) beams.move(o.matrix, WHITE, d);
     }
-    for (const p of cars) p.flush(); if (lights.visible) { lights.count = n; lights.instanceMatrix.needsUpdate = true; }
+    for (const p of cars) p.flush(); beams.flush();
   }
   // ---- on the route: a body that is told how fast to move; when it ends up slower or elsewhere, something has hit it
   step(h, game) {
@@ -44,8 +46,8 @@ export class Traffic {
       const sway = THREE.MathUtils.clamp(by - c.shift, -1, 1) * Math.min(1.4, c.v * .6); c.shift += sway * h; for (const o of this.c) if (o !== c && o.e) { if (this.yields(c, o)) ahead(o, wide(c.q, o.q), 6); if (o.e === c.e && o.dir === c.dir && o.t > c.t && o.t - c.t < 14) want = Math.min(want, Math.max(0, (o.t - c.t - 6.2) * 1.2)); }      // in a curve the car in front is not straight ahead
       for (const o of people.p) if (o.e && !o.hide && Math.abs(o.y - c.y) < 3) ahead(o, 1.1, 4.5); want = Math.min(want, this.turn(c, left, h));
       c.stuck = want < .3 ? c.stuck + h : Math.max(0, c.stuck - h); if (c.stuck > 14 && (far > 45 || (c.stuck > 40 && !game.view.sees(c.x, c.z, 4)))) { this.end(c); continue; }
-      c.v = c.back ? 0 : c.v + THREE.MathUtils.clamp(want - c.v, -9 * h, 3 * h); c.t += c.v * h; let g = 0; while (c.t > c.e.L && g++ < 5) this.net.next(c); this.net.pos(c.e, c.dir, Math.min(c.t, c.e.L), lane(c.e) + c.shift, q);
-      const A = Math.atan2(q.dz, q.dx) + Math.atan2(sway, c.v + 1), gap = Math.hypot(q.x - c.x, q.z - c.z); if (c.a === null) { c.a = A; c.x = q.x; c.z = q.z; c.m.set(V.set(q.x, ground(this.ter, q.x, q.z, A, Q, c.e.y), q.z), Q); } let d = A - c.a; d -= Math.round(d / 6.2832) * 6.2832;
+      const v0 = c.v; c.v = c.back ? 0 : c.v + THREE.MathUtils.clamp(want - c.v, -9 * h, 3 * h); c.slow += ((c.v < v0 - .02 * h ? 1 : 0) - c.slow) * Math.min(1, h * 5); c.X[0] = (c.X[0] + c.v * h / .32) % 6.2832; c.t += c.v * h; let g = 0; while (c.t > c.e.L && g++ < 5) this.net.next(c); this.net.pos(c.e, c.dir, Math.min(c.t, c.e.L), lane(c.e) + c.shift, q);
+      const A = Math.atan2(q.dz, q.dx) + Math.atan2(sway, c.v + 1), gap = Math.hypot(q.x - c.x, q.z - c.z); if (c.a === null) { c.a = A; c.x = q.x; c.z = q.z; c.m.set(V.set(q.x, ground(this.ter, q.x, q.z, A, Q, c.e.y), q.z), Q); } let d = A - c.a; d -= Math.round(d / 6.2832) * 6.2832; c.st += (THREE.MathUtils.clamp(-d * 2.2, -.5, .5) - c.st) * Math.min(1, h * 4);
       if (c.back) { const s = Math.min(1, 1.6 * h / (gap || 1)); c.a += d * Math.min(1, h * 1.5); c.x += (q.x - c.x) * s; c.z += (q.z - c.z) * s; if (gap < .3) c.back = false; }                    // rolls back into its lane after a crash
       else { const k = Math.min(1, h * 7 + (gap > 12 ? 1 : 0)); c.a += d * Math.min(1, h * 5); c.x += (q.x - c.x) * k; c.z += (q.z - c.z) * k; }
       V.set(c.x, ground(this.ter, c.x, c.z, c.a, Q, c.e.y), c.z); c.y = V.y; if (!c.body) { c.m.next(V, Q); continue; }
@@ -99,41 +101,17 @@ export class Traffic {
   }
 }
 
-const WALK = 'attribute vec3 aJ;attribute float aW;\nvec3 swing(vec3 p,float y){float a=(aW-step(5.,aW)*10.)*aJ.y,c=cos(a),s=sin(a);p.y-=y;return vec3(p.x,p.y*c-p.z*s+y,p.y*s+p.z*c);}\n';
-export class People {                                     // each person is one copy of a single shape; the vertex shader moves arms and legs
+export class People {                                     // passers-by; their shape is in folk.js
   constructor(net, ter, n, faces) {                       // faces: metres up to which the finer figure is used; feet: ways through underpasses, walked to and fro
-    this.net = net; this.feet = new Net(ter.levels.d.feet.map((p, i) => [-2 * i - 1, -2 * i - 2, -.4, -1, p.map(v => v / 10), 1])); this.ter = ter; this.n = n; this.faces = faces; this.grp = new THREE.Group(); const mat = new THREE.MeshStandardMaterial({ roughness: .8 }), depth = new THREE.MeshDepthMaterial();
-    mat.onBeforeCompile = s => {                              // aW + 10: under the lamps of an underpass
-      s.uniforms.uNight = U.night; s.vertexShader = WALK + 'attribute vec4 aC;varying vec3 vC;varying float vG;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=swing(normal,0.);').replace('#include <begin_vertex>', `vec3 transformed=swing(position,aJ.x);vG=step(5.,aW)*(.62+.38*normal.y);
-    float v=aJ.z<.5?aC.x:aJ.z<1.5?aC.y:aJ.z<2.5?aC.z:aJ.z<3.5?aC.w:2236962.;vC=pow(vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.))/255.,vec3(2.2));`); s.fragmentShader = 'uniform float uNight;varying vec3 vC;varying float vG;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb=vC;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse+=material.diffuseColor*vG*uNight*vec3(.42,.39,.33);');
-    }; depth.onBeforeCompile = s => { s.vertexShader = WALK + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=swing(position,aJ.x);'); };
-    this.lod = [this.figure(1), this.figure(0)].map(g => { for (const [k, w] of [['aW', 1], ['aC', 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * w), w).setUsage(THREE.DynamicDrawUsage)); const m = nearOnly(new THREE.InstancedMesh(g, mat, n)); m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.grp.add(m); return m; });
-    const pick = a => a[rnd() * a.length | 0]; this.p = Array.from({ length: n }, () => ({
-      e: null, t: 0, dir: 1, side: 1, v: 1.05 + rnd() * .5, s: .92 + rnd() * .14, ph: rnd() * 6, q: {}, col: [pick([0x2b3a55, 0x7a2e2e, 0x44503a, 0xc9c2b4, 0x26282c, 0x8a6d3b, 0x4f6f8a, 0xb8b8b8, 0x6b4a6b]), pick([0x24304a, 0x1d1f23, 0x55504a, 0x8b7f6a, 0x39424e]), pick([0xe0b394, 0xd29d7a, 0xa8754f, 0x7a5236, 0xecc4a8]), pick([0x1c1511, 0x4a2f1c, 0x8a6236, 0xb9b2a6, 0x2b1d14, 0xc79a55])]
-    }));
-  }
-  figure(fine) {                                          // aJ: height of the joint, how far it swings, colour (0 top, 1 trousers, 2 skin, 3 hair, 4 shoes)
-    const G = [], add = (g, col, x, y, z, swing = 0, rx = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); if (rx) g.rotateX(rx); g.translate(x, y, z); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([y, swing, col], i * 3); g.setAttribute('aJ', new THREE.BufferAttribute(a, 3)); G.push(g); };
-    const cap = (r, l, y) => (fine ? new THREE.CapsuleGeometry(r, l, 3, 9) : new THREE.CylinderGeometry(r * .95, r * .95, l + r * 1.3, 5)).translate(0, y, 0), ball = (r, a, b, ...c) => new THREE.SphereGeometry(r, ...(fine ? [a, b] : [6, 4]), ...c);
-    add(cap(.15, .34, .2).scale(1.18, 1, .78), 0, 0, 1.02, 0, 0, .04); add(ball(.17, 10, 7).scale(1.05, .8, .8).translate(0, -.08, 0), 0, 0, 1.02, 0, 0, .04); add(ball(.105, 12, 10).scale(.92, 1.14, 1), 2, 0, 1.64, .02); add(new THREE.CylinderGeometry(.05, .055, .12, fine ? 8 : 4).translate(0, -.13, 0), 2, 0, 1.64, .02);
-    add(ball(.114, 12, 8, 0, 6.3, 0, 1.75).scale(.96, 1.12, 1.04).rotateX(-.35), 3, 0, 1.655, .012);
-    for (const s of [1, -1]) {
-      for (const g of fine ? [cap(.072, .34, -.22), cap(.058, .34, -.62)] : [cap(.066, .74, -.42)]) add(g, 1, .09 * s, .92, 0, .5 * s); add(new THREE.BoxGeometry(.1, .08, .26).translate(0, -.87, .05), 4, .09 * s, .92, 0, .5 * s);
-      for (const g of fine ? [cap(.05, .24, -.16), cap(.043, .22, -.42)] : [cap(.047, .5, -.29)]) add(g, 0, .225 * s, 1.42, 0, -.42 * s); if (fine) add(ball(.045, 7, 5).translate(0, -.6, 0), 2, .225 * s, 1.42, 0, -.42 * s);
-    } return mergeGeometries(G);
-  }
-  group(n, fine = true) {                                    // more figures that stand where they are told; aW: how far arms and legs swing, aC: colours of top, trousers, skin and hair
-    const { geometry: g, material, customDepthMaterial } = this.lod[fine ? 0 : 1], k = new THREE.BufferGeometry(); for (const a in g.attributes) k.setAttribute(a, g.attributes[a]); k.setAttribute('aW', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); k.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); const m = new THREE.InstancedMesh(k, material, n); m.customDepthMaterial = customDepthMaterial; m.receiveShadow = true; m.frustumCulled = false; return m;
-  }
-  single() {                                                 // one more figure, for the player seen from outside
-    const m = nearOnly(this.group(1)), { aW, aC } = m.geometry.attributes; aW.array[0] = .35; aC.array.set([0xd8232a, 0x24282b, 0xe0b394, 0x2b1d14]); m.setMatrixAt(0, new THREE.Matrix4()); m.castShadow = true; return m;
+    this.net = net; this.feet = new Net(ter.levels.d.feet.map((p, i) => [-2 * i - 1, -2 * i - 2, -.4, -1, p.map(v => v / 10), 1])); this.ter = ter; this.n = n; this.faces = faces; this.grp = new THREE.Group(); this.folk = new Folk(); this.lod = [true, false].map(f => { const m = this.folk.group(n, f); this.grp.add(m); return m; });
+    this.p = Array.from({ length: n }, (_, i) => ({ e: null, t: 0, dir: 1, side: 1, v: 1.05 + rnd() * .5, ph: rnd() * 6, q: {}, amp: 0, id: i, mix: 0, was: 0, now: 0, does: rnd() < .13 ? POSE.phone : 0, ...look() }));
   }
   step(h, game) {
     const { p: you, cars, traffic, solid, phys, sound } = this.game = game, foot = (p, x = p.x, z = p.z) => this.ter.walk(x, z, p.e?.y), pl = you.pos, danger = []; this.n1 = (this.n1 || 0) + 1; if (you.car) danger.push(you.car); for (const o of game.helis.low) if (!o.still) danger.push(o); for (const c of [...cars.used, ...traffic.c]) if (c !== you.car && c.body && (c.hit != null || c.gone === false) && !c.still) danger.push(c);
     this.p.forEach((p, i) => {
       if (!p.e || Math.hypot(p.x - pl.x, p.z - pl.z) > 130) { const e = (i < Math.min(5, this.n / 4) && this.feet.near(pl, 0, 120)) || this.net.near(pl, p.e ? 60 : 6, 120); if (e) { p.e = e; p.t = rnd() * e.L; p.dir = rnd() < .5 ? 1 : -1; p.side = rnd() < .5 ? 1 : -1; p.a = p.lit = null; p.off = p.up = 0; p.jump = null; p.net = e.y && e.wd < 0 ? this.feet : this.net; } else if (!p.e) return; }
       p.x0 = p.x; p.z0 = p.z; for (const c of danger) this.dodge(p, c, h, phys, sound); if (p.jump) return this.leap(p, h, phys);
-      if ((this.n1 + i) % 6 === 0) p.halt = this.crossing(p, traffic.c); const close = p.halt || Math.hypot(p.x - pl.x, p.z - pl.z) < 1.1 && !you.car && !you.heli && Math.abs(pl.y - foot(p)) < 2, v = close || p.wait > 0 ? 0 : p.v; p.wait -= h; p.t += v * h; p.ph += v * h * 4.1; let g = 0; while (p.t > p.e.L && g++ < 5) p.net.next(p); const o = p.net.pos(p.e, p.dir, p.t, p.side * (p.e.wd / 2 + 1.05 - p.off), p.q), A = Math.atan2(o.dx, o.dz);
+      if ((this.n1 + i) % 6 === 0) p.halt = this.crossing(p, traffic.c); const close = p.halt || Math.hypot(p.x - pl.x, p.z - pl.z) < 1.1 && !you.car && !you.heli && Math.abs(pl.y - foot(p)) < 2, v = close || p.wait > 0 ? 0 : p.v; p.wait -= h; p.t += v * h; p.ph += v * h * 4.6; p.amp += ((v ? .30 + v * .11 : 0) - p.amp) * Math.min(1, h * 7); let g = 0; while (p.t > p.e.L && g++ < 5) p.net.next(p); const o = p.net.pos(p.e, p.dir, p.t, p.side * (p.e.wd / 2 + 1.05 - p.off), p.q), A = Math.atan2(o.dx, o.dz);
       if (p.a == null) { p.a = A; p.x = p.x0 = o.x; p.z = p.z0 = o.z; } let d = A - p.a; d -= Math.round(d / 6.2832) * 6.2832; p.a += d * Math.min(1, h * 5); const gap = Math.hypot(o.x - p.x, o.z - p.z), k = Math.min(1, h * 2.5, 2.4 * h / (gap || 1)); let x = p.x + (o.x - p.x) * k, z = p.z + (o.z - p.z) * k; if (gap > 8 && (p.hide || Math.hypot(p.x - pl.x, p.z - pl.z) > 50)) { x = p.x0 = o.x; z = p.z0 = o.z; }
       if ((this.n1 + i) % 4 === 0) {                           // garden walls and houses beside the path: walk nearer to the road
         const y = foot(p) + .5, at = (s, f) => { const X = o.x + o.dx * f + o.dz * p.side * s, Z = o.z + o.dz * f - o.dx * p.side * s, D = Math.hypot(X - p.x, Z - p.z) || 1; return D < 6 && phys.ray(p.x, y, p.z, (X - p.x) / D, 0, (Z - p.z) / D, D, BUILT); };
@@ -141,7 +119,7 @@ export class People {                                     // each person is one 
       }
       if (p.tight) p.off = Math.min(p.e.wd / 2 + .6, p.off + 1.6 * h); else if (p.room) p.off = Math.max(0, p.off - .25 * h);
       if ((x !== p.x || z !== p.z) && p.tight) { const D = Math.hypot(x - p.x, z - p.z) || 1; if (phys.ray(p.x, foot(p) + .5, p.z, (x - p.x) / D, 0, (z - p.z) / D, D + .2, BUILT)) { x = p.x; z = p.z; if ((p.stop = (p.stop || 0) + h) > 5) { p.e = null; p.stop = 0; } } else p.stop = 0; if (!p.e) return; }
-      p.x = x; p.z = z; p.y = foot(p); this.aside(p, traffic.c, h); p.w = v ? Math.sin(p.ph) : 0; p.hide = !p.e.y && solid.inside(p.x, p.z); if (p.lit == null || (this.n1 + i) % 8 === 0) p.lit = p.e.y && this.ter.levels.hall(p.x, p.y + .5, p.z) ? 10 : 0;
+      p.x = x; p.z = z; p.y = foot(p); this.aside(p, traffic.c, h); p.hide = !p.e.y && solid.inside(p.x, p.z); if (p.lit == null || (this.n1 + i) % 8 === 0) p.lit = p.e.y && this.ter.levels.hall(p.x, p.y + .5, p.z) ? 1 : 0; const act = v ? p.does : p.wait > 0 && !p.halt ? POSE.talk : p.does; if (act !== p.now) { p.was = p.now; p.now = act; p.mix = 1; } p.mix = Math.max(0, p.mix - h * 4);
     });
   }
   aside(p, cars, h) {                                        // never inside a car
@@ -161,16 +139,16 @@ export class People {                                     // each person is one 
     p.jump = { x, z, t: 0 };
   }
   leap(p, h, phys) {                                         // 0,45 s in the air, 2,3 m to the side, then a few seconds of standing and staring
-    const j = p.jump, s = j.t < .45 ? 5.2 * h : 0, y = this.ter.walk(p.x, p.z, p.e.y) + .6; if (s && (p.door || !phys.ray(p.x, y, p.z, j.x, 0, j.z, s + .25, BUILT))) { p.x += j.x * s; p.z += j.z * s; } j.t += h; p.up = Math.max(0, Math.sin(Math.min(1, j.t / .45) * Math.PI)) * .35; p.w = j.t < .45 ? 1 : 0;
+    const j = p.jump, s = j.t < .45 ? 5.2 * h : 0, y = this.ter.walk(p.x, p.z, p.e.y) + .6; if (s && (p.door || !phys.ray(p.x, y, p.z, j.x, 0, j.z, s + .25, BUILT))) { p.x += j.x * s; p.z += j.z * s; } j.t += h; p.up = Math.max(0, Math.sin(Math.min(1, j.t / .45) * Math.PI)) * .35; if (p.now !== POSE.air && j.t < .45) { p.was = p.now; p.now = POSE.air; p.mix = 1; } p.mix = Math.max(0, p.mix - h * 6);
     if (p.door) p.hide = !p.e.y && this.game.solid.inside(p.x, p.z); if (j.t > .45) { p.door = false; p.jump = null; p.up = 0; p.wait = 1.5 + rnd() * 1.5; p.loud = 0; }
   }
   draw(view, a) {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), n = [0, 0];
     for (const p of this.p) {
-      if (!p.e || p.hide) continue; const d = view.far(p.x, p.z); if (d > 50 && !view.sees(p.x, p.z, 1)) continue; const l = d < this.faces ? 0 : 1, m = this.lod[l], i = n[l]++, { aW, aC } = m.geometry.attributes;
-      const x = p.x0 + (p.x - p.x0) * a, z = p.z0 + (p.z - p.z0) * a; m.setMatrixAt(i, M.compose(P.set(x, this.ter.walk(x, z, p.e.y) + p.up + Math.abs(Math.cos(p.ph)) * .025, z), q.setFromAxisAngle(Y, p.a), S.setScalar(p.s))); aW.array[i] = p.w + (p.lit || 0); aC.array.set(p.col, i * 4);
+      if (!p.e || p.hide) continue; const d = view.far(p.x, p.z); if (d > 50 && !view.sees(p.x, p.z, 1)) continue; const l = d < this.faces ? 0 : 1, m = this.lod[l], i = n[l]++, { aW, aV, aC, aD } = m.geometry.attributes;
+      const x = p.x0 + (p.x - p.x0) * a, z = p.z0 + (p.z - p.z0) * a; m.setMatrixAt(i, M.compose(P.set(x, this.ter.walk(x, z, p.e.y) + p.up, z), q.setFromAxisAngle(Y, p.a), S.setScalar(p.s))); aW.array.set([p.ph, p.amp, p.now, p.lit || 0], i * 4); aV.array.set([p.was, p.mix, p.id, p.now === POSE.phone ? .38 : 0], i * 4); aC.array.set(p.col, i * 4); aD.array[i] = p.part;
     }
-    this.lod.forEach((m, l) => { m.count = n[l]; m.visible = n[l] > 0; const { aW, aC } = m.geometry.attributes; for (const a of [m.instanceMatrix, aW, aC]) a.needsUpdate = true; });
+    this.lod.forEach((m, l) => { m.count = n[l]; m.visible = n[l] > 0; const { aW, aV, aC, aD } = m.geometry.attributes; for (const a of [m.instanceMatrix, aW, aV, aC, aD]) a.needsUpdate = true; });
   }
 }
 

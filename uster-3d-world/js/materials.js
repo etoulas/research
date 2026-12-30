@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CLOUD, AIR } from './air.js';
 import { DET, DETAIL } from './detail.js';
 
-export const U = { night: { value: 0 }, time: { value: 0 }, noise: { value: null } };
+export const U = { night: { value: 0 }, time: { value: 0 }, noise: { value: null }, wind: { value: .8 } };
 
 // Where a point of the map finds its photo and ground masks. The nearest map pieces are sharp layers of array textures,
 // tIdx says which layer holds which piece (photo, mask; 255 = not loaded); tOver covers the whole map, tFar the hills around it.
@@ -75,12 +75,12 @@ float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.
     float near=1.-smoothstep(30.,150.,dc);vec4 nm=N_(.11),nl=N_(.013),nf=vec4(.5);if(near>0.)nf=N_(.9);
     vec3 photo=base*.82;if(near>0.)base=mix(base,softAt(p),near*.7);
     // meadow and soil
-    vec4 tu=D_(3.,.55),t2=D_(3.,.17);float bare=smoothstep(.68,.86,nl.g*.6+nm.b*.45);
+    vec4 tu=D_(3.,.83),t2=D_(3.,.27);float bare=smoothstep(.68,.86,nl.g*.6+nm.b*.45);
     vec3 green=mix(base*vec3(.85,1.16,.62),vec3(.052,.098,.020),.55)*mix(1.,.34+1.45*tu.a*(.55+.9*t2.a),near)*(.74+.52*nm.g);
     green=mix(green,green*vec3(1.45,1.18,.72),smoothstep(.55,.85,nl.b)*.45);green=mix(green,vec3(.115,.088,.058)*(.6+.8*tu.b),bare*.55*near);
-    vec3 col=green;gN=vec3(tu.x+t2.x*.6,0.,tu.y+t2.y*.6)*.55*near;gR=.95;
+    vec3 col=green;gN=vec3(tu.x+t2.x*.6,0.,tu.y+t2.y*.6)*.30*near;gR=.97;
     // paved: asphalt in its own grain, two sizes so that it does not repeat
-    vec4 as=D_(0.,.62),a2=D_(0.,.217);float grain=mix(1.,(.25+1.5*as.a)*(.55+.9*a2.a),near*.9);vec2 an=(as.xy*.75+a2.xy*.45)*near;
+    vec4 as=D_(0.,1.15);const mat2 ro_=mat2(.788,.616,-.616,.788);vec4 a2=det(0.,ro_*p,ro_*px_,ro_*py_,.43);a2.xy=a2.xy*ro_;float grain=mix(1.,(.25+1.5*as.a)*(.55+.9*a2.a),near*.9);vec2 an=(as.xy*.34+a2.xy*.20)*near*(1.-smoothstep(6.,40.,dc)*.6);
     // car parks, forecourts
     float hard=smoothstep(-px,px,B.b);vec4 co=D_(1.,.4);
     vec3 pave=vec3(.150,.147,.142)*grain*(.78+.44*nm.g)*(.88+.24*nl.g);col=mix(col,pave,hard);gN=mix(gN,vec3(an.x,0.,an.y)*.5,hard);gR=mix(gR,.88,hard);
@@ -212,7 +212,7 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
       vec3 rev=(st==0||st==4?vec3(.62,.60,.55):wall*.92)*side;col=mix(col,side>0.?rev:mix(frame*(.55+.45*shade),glass*(.35+.65*shade),pane),win);
       if(side>0.)pane=0.;else fN*=1.-win;fR=mix(fR,mix(side>0.?.9:.42,mix(.045,.6,max(blind*.8,0.)),pane),win);gGl=max(gGl,pane*win*(1.-blind));if(pane>.5&&side<=0.)fN=(vec2(h1(vec2(bi+step(0.,x)*.5,fi+seed)),h1(vec2(fi,bi+seed+step(0.,x))))-.5)*.035;
       fE+=pane*win*uNight*lit*(st==4?vec3(.6,.35,.15):mix(vec3(1.,.66,.34),vec3(.95,.85,.7),fract(r1*5.)))*(room*1.5+cur*.35)*(1.-.6*blind)*1.5;
-      col*=1.-.30*box1(Y0,-.40,-.13,.07)*box1(X0,-hw-.1,hw+.1,aa.x);{float dr=texture2D(tNoise,vec2(X0*1.7+bi,.3)).r;col*=1.-.20*smoothstep(.5,.9,dr)*box1(Y0,-1.3,-.13,.3)*box1(X0,-hw-.1,hw+.1,.05)*step(st>=2?1.:0.,.5);}
+      col*=1.-.30*box1(Y0,-.40,-.13,.07)*box1(X0,-hw-.1,hw+.1,aa.x);{float dr=texture2D(tNoise,vec2(X0*.42+bi*.37,.3+Y0*.01)).g;col*=1.-.20*smoothstep(.5,.9,dr)*box1(Y0,-1.3,-.13,.3)*box1(X0,-hw-.1,hw+.1,.05)*step(st>=2?1.:0.,.5);}
       if(st==1){float ln=box1(y,0.,.09,aa.y);col=mix(col,wall*.78,ln*(1.-win));}
     }
     if(st==5&&W_>2.2&&W_<7.5&&V_<2.25){float d=box1(U_,.25,W_-.25,aa.x)*box1(V_,-1.,2.12,aa.y);col=mix(col,vec3(.5,.5,.49)*(.85+.15*step(.08,fract(V_*3.2))),d);}

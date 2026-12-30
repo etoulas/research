@@ -1,8 +1,9 @@
 // Cars and bins that can be pushed: bodies near the player, crash sparks. Traffic on its route is in actors.js, driving in car.js.
 import * as THREE from 'three';
 import { IS, Mover } from './physics.js';
+import { AUTOS } from './autos.js';
 
-export const SIZE = [[3.95, 1.74, 1.45, .8], [4.6, 1.8, 1.45, .8], [4.45, 1.86, 1.64, .92]];      // length, width, height, height of the bonnet, as in props.js
+export const SIZE = AUTOS.map(a => [a.L, a.W, a.H, a.b]);      // length, width, height, height of the bonnet
 const NEAR = 40, FAR = 64,
    MASS = 1300, MIDDLE = .42, UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3(), v = new THREE.Vector3(), e = new THREE.Euler();
 
@@ -25,7 +26,7 @@ export class Cars {
   }
   body(k, p, q, is) {                                        // body of a car, its origin on the ground in the middle; the four balls stand in for the wheels while nobody drives
     const { R, world } = this.phys, C = R.ColliderDesc, [L, W, h, b] = SIZE[k], f = L / 2, w = W / 2, D = R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setAdditionalMassProperties(MASS, { x: 0, y: MIDDLE, z: 0 }, { x: 560, y: 2200, z: 2060 }, { x: 0, y: 0, z: 0, w: 1 }).setAngularDamping(.25).setLinearDamping(.05), B = world.createRigidBody(D);
-    const cab = []; for (const [x, y, z] of [[-f + .2, b, .88], [f * .5, b, .88], [-f + .6, h, .7], [f * .1, h, .7]]) cab.push(x, y - .02, z * w, x, y - .02, -z * w);
+    const cab = []; for (const [x, y, z] of AUTOS[k].cab.map((c, i) => [c * f, i % 3 ? h : b, i % 3 ? .7 : .88])) cab.push(x, y - .02, z * w, x, y - .02, -z * w);
     for (const d of [C.cuboid(f - .06, (b - .28) / 2, w - .04).setTranslation(0, (b + .28) / 2, 0), C.convexHull(Float32Array.from(cab))]) world.createCollider(d.setDensity(0).setFriction(.35).setRestitution(.12).setCollisionGroups(IS[is]), B);
     B.wheels = [-1, 1].flatMap(x => [-1, 1].map(z => world.createCollider(C.ball(.32).setTranslation(x * f * .62, .32, z * (w - .12)).setDensity(0).setFriction(.75).setCollisionGroups(IS[is]), B))); B.recomputeMassPropertiesFromColliders(); return B;                  // without this it has no mass before its first step
   }
@@ -53,9 +54,10 @@ export class Cars {
     for (const l of [props.parked, props.bins]) for (const c of l) if (!c.body && Math.abs(c.x - x) < NEAR && Math.hypot(c.x - x, c.z - z) < NEAR) this.spawn(c);
   }
   move(c) {                                                   // from now on drawn on its own
-    if (c.o) return; c.hide(); c.o = new THREE.Object3D(); if (c.bin) { this.bins.push(c); return; } c.gone = false; c.col = new THREE.Color(c.c).toArray(); this.used.push(c);
+    if (c.o) return; c.hide(); c.o = new THREE.Object3D(); if (c.bin) { this.bins.push(c); return; } c.gone = false; c.X = [0, 0, 0, 0]; c.col = new THREE.Color(c.c).toArray(); this.used.push(c);
   }
   after() {                                                   // once per step: where is everything now
+    const you = this.game.p.car; for (const c of this.used) if (c !== you && !c.still && c.body) { const v = c.body.linvel(); c.X[0] += (v.x * Math.cos(c.a) + v.z * Math.sin(c.a)) / 60 / .32; }
     for (const c of this.live) {
       if (c.still) continue; const B = c.body, t = B.translation(), q = B.rotation(); c.m.next(t, q); if (B.isSleeping() && c !== this.game.p.car) { c.m.next(t, q); this.hold(c); continue; }
       if (!c.o) { if (Math.hypot(t.x - c.x, t.y - c.y, t.z - c.z) < .04 && c.q.angleTo(c.m.q1) < .03) continue; this.move(c); }

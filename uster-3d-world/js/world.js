@@ -69,10 +69,16 @@ export class World {
       const want = this.wanted(s); if (!want.includes(c)) { c[s.key] = 0; return; }                              // player has moved on meanwhile
       let l = s.slots.indexOf(null); if (l < 0) { const out = s.slots.filter(q => q[s.key] === 2 && !want.includes(q)).sort((a, b) => this.dist(b, this.at) - this.dist(a, this.at))[0]; if (!out) { c[s.key] = 0; return; } l = s.slots.indexOf(out); out[s.key] = 0; this.point(out, s, 255); }
       s.slots[l] = c; if (s.key === 'photo') { await this.upload(G.tPhoto.value, l, data.mipmaps.filter(m => m.width <= q.photoSize)); data.dispose(); }
-      else for (const [t, a, k] of [[G.tMa.value, data[0], 4], [G.tMb.value, data[1], 2]]) await this.upload(t, l, a.map(d => ({ data: d, width: Math.sqrt(d.length / k) })));
+      else { const m = data[0].findIndex(d => d.length <= 256 * 256 * 4); c.low = [data[0][m], data[1][m], Math.sqrt(data[0][m].length / 4)]; } if (s.key !== 'photo') for (const [t, a, k] of [[G.tMa.value, data[0], 4], [G.tMb.value, data[1], 2]]) await this.upload(t, l, a.map(d => ({ data: d, width: Math.sqrt(d.length / k) })));
       c[s.key] = 2; this.point(c, s, l);
     } catch (e) { console.error(e); c[s.key] = 3; this.failed++; s.slots.forEach((q, i) => { if (q === c) s.slots[i] = null; }); }
   }
+  // what covers the ground here: metres inside the road, pavement, water, rail bed, building and other paved ground (negative outside), or null when that piece is not loaded
+  what(x, z) {
+    const c = this.find(x, z), L = c?.low; if (!L) return null; const [a, b, n] = L, S = this.w.chunk, i = THREE.MathUtils.clamp(Math.floor((x - c.x) / S * n), 0, n - 1), j = THREE.MathUtils.clamp(Math.floor((z - c.z) / S * n), 0, n - 1), o = j * n + i, m = v => (v - 128) / 32;
+    return { road: m(a[o * 4]), walk: m(a[o * 4 + 1]), water: m(a[o * 4 + 2]), rail: m(a[o * 4 + 3]), house: m(b[o * 2]), paved: m(b[o * 2 + 1]) };
+  }
+  soft(x, z) { const g = this.what(x, z); return !!g && g.road < -.3 && g.walk < -.3 && g.paved < -.3 && g.water < 0 && g.house < 0; }      // meadow, garden or gravel
   point(c, s, l) { this.idx.image.data[(c.j * this.w.ni + c.i) * 2 + s.ch] = l; this.idx.needsUpdate = true; }          // tells the shaders where to look
   update(p) { if (Math.hypot(p.x - this.at.x, p.z - this.at.z) > 12) { this.at = { x: p.x, z: p.z }; this.pump(); this.cull(); } }
   rise(h, view) { if (Math.abs(h - (this.h || 0)) < 8 + h * .05 && Math.abs(view - (this.view || view)) < view * .2) return; this.h = h; this.view = view; this.cull(); }      // seen from h metres up, up to view metres

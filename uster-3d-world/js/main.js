@@ -10,7 +10,10 @@ import { Traffic, People, Trains } from './actors.js';
 import { Sky } from './sky.js';
 import { Lights } from './lights.js';
 import { View } from './pool.js';
+import { CLOUD } from './air.js';
 import { Post } from './post.js';
+import { Fx } from './fx.js';
+import { Actor } from './folk.js';
 import { makeDetail } from './detail.js';
 import { MODES, Governor, choose, watch, store, session } from './quality.js';
 import { Settings, restart, back } from './settings.js';
@@ -42,7 +45,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, .12, q
 const size = () => { r.setPixelRatio(scale * Math.min(devicePixelRatio, Math.sqrt(q.pixels / (innerWidth * innerHeight)))); r.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 // Everything the modules share. The player's position is the feet on foot, otherwise the middle of the car or helicopter at ground level.
-const p = { pos: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: true, bob: 0, car: null, heli: null, chute: null, v: 0, eye: 1.68 };
+const p = { pos: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: true, bob: 0, car: null, heli: null, chute: null, v: 0, eye: 1.68, tp: !Q.has('test') };      // fp: inside a car or helicopter, tp: seen from outside on foot
 const game = { r, scene, cam, touch, p, q, choice, playing: false, first: true, sound: new Sound() }, settings = game.settings = new Settings(game, choice);
 addEventListener('touchstart', () => { game.touch = true; document.body.classList.add('touch'); }, { once: true });      // a tablet that also has a mouse
 addEventListener('pointerdown', () => { if (game.playing) { game.sound.start(); game.back = false; } });
@@ -53,9 +56,9 @@ async function boot() {
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
   const noise = world.pool.run('noise3', {}), { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
   await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); makeDetail(r, q.detail, q.aniso); const sky = new Sky(scene, r, q, await noise), post = game.post = q.post ? new Post(r, scene, cam, q, sky) : null; scene.add(ter.grp, rails, markings(w, ter));
-  await progress('Hanging the shop signs', .45); moveSigns(w); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
+  await progress('Hanging the shop signs', .45); moveSigns(w); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
-  const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);
+  const fx = game.fx = new Fx(q.fx); scene.add(fx.grp); const traffic = new Traffic(w, ter, q.traffic, q.autos), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter), hero = game.hero = new Actor(people.folk); scene.add(traffic.grp, people.grp, trains.grp, hero.mesh);
   const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const shop = game.shop = new Shop(game), cars = game.cars = new Cars(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps); scene.add(lights.grp);
 
   // ---- ways of moving
@@ -77,7 +80,7 @@ async function boot() {
     const jump = Math.abs(h - (sky.hour ?? -9)) > .08; sky.setHour(h); if (jump) { sky.ambient(); post?.jump(); } const m = Math.floor(h * 60 + .5) % 1440; $('#clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('#hour').value = h;
     props.bulb.emissiveIntensity = U.night.value * 6; shops.mesh.userData.glow.value = U.night.value * .75;
   }; $('#hour').oninput = e => hour(+e.target.value);
-  const input = game.input = new Input(game, { KeyE: act, Space: () => mode.jump?.(), KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyC: () => { p.fp = !p.fp; }, Escape: () => shop.toggle(false), ...Object.fromEntries(shop.rows.flatMap((_, i) => ['Digit', 'Numpad'].map(k => [k + (i + 1), () => shop.key(i)]))) });
+  const input = game.input = new Input(game, { KeyE: act, Space: () => mode.jump?.(), KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyC: () => { if (p.car || p.heli || p.chute) p.fp = !p.fp; else p.tp = !p.tp; }, Escape: () => shop.toggle(false), ...Object.fromEntries(shop.rows.flatMap((_, i) => ['Digit', 'Numpad'].map(k => [k + (i + 1), () => shop.key(i)]))) });
 
   const segs = []; world.onchunk = (c, d) => {                              // everything a map piece brings along
     scene.add(...c.meshes); trees.add(d.trees); if (d.props.zebra) bars.add(d.props.zebra); props.add(d.props, d.boxes); phys.add(c, d); solid.add(d); if (Q.has('test')) segs.push(d.segs); map.buildings(d.b); helis.arrive(c); view.dirty = true;
@@ -97,10 +100,11 @@ async function boot() {
   const tick = (now, fixed) => {
     const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; r.info.reset(); sky.update(dt); if (game.playing && !fixed) pace.frame(raw);
     advance(dt); if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
+    hero.update(dt); if (game.shake > .002) { const s = game.shake, t = U.time.value * 38; cam.rotation.x += Math.sin(t) * s * .018; cam.rotation.z += Math.sin(t * 1.37 + 1) * s * .022; cam.position.y += Math.sin(t * .83) * s * .03; game.shake *= Math.exp(-5 * dt); }
     const c = cam.position, high = Math.max(0, c.y - ter.at(c.x, c.z, c.y) - 4), up = Math.max(0, p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
     const seen = q.view < 5000 && ter.levels.hall(c.x, c.y, c.z) ? 300 : far / 1.1; world.update(mode.ahead?.() || p.pos); world.rise(high, seen); ter.update(p.pos, false, high, seen);      // in an underpass Fallback leaves out the town far away
     const refill = view.update(cam), night = U.night.value;
-    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
+    trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used, props.beams, CLOUD[7], p.car); fx.update(dt); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
     rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); if (post) post.render(dt); else r.render(scene, cam); stats.end(raw, t0);
   };
 
