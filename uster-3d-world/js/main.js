@@ -10,6 +10,8 @@ import { Traffic, People, Trains } from './actors.js';
 import { Sky } from './sky.js';
 import { Lights } from './lights.js';
 import { View } from './pool.js';
+import { Post } from './post.js';
+import { makeDetail } from './detail.js';
 import { MODES, Governor, choose, watch, store, session } from './quality.js';
 import { Settings, restart, back } from './settings.js';
 import { usage } from './usage.js';
@@ -34,8 +36,8 @@ const progress = (text, k) => { if (choice.why === 'test') where('while loading:
 
 let choice = await choose(); if (choice.why === 'test' && choice.died) { stopped('the browser gave up'); choice = await choose(); }
 const q = MODES[choice.key]; let r;
-try { r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: q.msaa, powerPreference: 'high-performance' }); } catch (e) { $('#go').textContent = 'This browser cannot show 3D graphics'; throw e; }
-r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping;
+try { r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: q.msaa && !q.post, powerPreference: 'high-performance' }); } catch (e) { $('#go').textContent = 'This browser cannot show 3D graphics'; throw e; }
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = q.post ? THREE.NoToneMapping : THREE.CustomToneMapping; r.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, .12, q.view * 1.1); cam.rotation.order = 'YXZ'; let scale = 1;
 const size = () => { r.setPixelRatio(scale * Math.min(devicePixelRatio, Math.sqrt(q.pixels / (innerWidth * innerHeight)))); r.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
@@ -49,8 +51,8 @@ game.leave = watch(choice.key, hidden => { if (hidden) return document.addEventL
 async function boot() {
   await progress('Loading map data', .05); const engine = Physics.load().then(R => ({ R }), e => ({ e })), world = new World(r, q), w = await world.open(), ter = world.ter;
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
-  const { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
-  await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); const sky = new Sky(scene, r, q); scene.add(ter.grp, rails, markings(w, ter));
+  const noise = world.pool.run('noise3', {}), { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
+  await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); makeDetail(r, q.detail, q.aniso); const sky = new Sky(scene, r, q, await noise), post = game.post = q.post ? new Post(r, scene, cam, q, sky) : null; scene.add(ter.grp, rails, markings(w, ter));
   await progress('Hanging the shop signs', .45); moveSigns(w); const shops = labels(w, ter, q.aniso), trees = new Trees(ter, r, q.trees, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? grass(ter, q.grass, q.lawn) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn);
   const traffic = new Traffic(w, ter, q.traffic), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter); scene.add(traffic.grp, people.grp, trains.grp);
@@ -65,14 +67,14 @@ async function boot() {
   };
   const place = game.place = (x, z, yaw = p.yaw, y) => {      // y: height of the feet, if they were on a roof for example
     x = clamp(x, limits.x0 + 1, limits.x1 - 1); z = clamp(z, limits.z0 + 1, limits.z1 - 1); const at = solid.free(x, z, y), up = y > ter.walk(x, z, y) + .5 && phys.fits(solid.body, { x, y: y + 1, z }) && !solid.shut(x, y, z); use(walk, ...(up ? [x, z, y] : at)); cars.near(p.pos); phys.sync(); p.yaw = yaw; hud.t = 0;
-    world.at = { x: p.pos.x, z: p.pos.z }; world.pump(); world.cull(); ter.update(p.pos, true); view.dirty = true; pace.skip();
+    world.at = { x: p.pos.x, z: p.pos.z }; post?.jump(); world.pump(); world.cull(); ter.update(p.pos, true); view.dirty = true; pace.skip();
   };
   const face = (x, z) => Math.atan2(p.pos.x - x, p.pos.z - z), go = s => { if (s[5]?.heli >= 0) helis.home(helis.list[s[5].heli]); place(s[1], s[2], p.yaw, s[5]?.y); p.yaw = face(s[3], s[4]); p.pitch = .04; };
   const travel = async (x, z, then) => { if (world.find(x, z).geo < 2) { hud.tip.textContent = 'Loading this part of town'; game.playing = false; await world.near(x, z); game.playing = true; } then(); };
 
   const map = game.map = new TownMap(game, (a, z) => Array.isArray(a) ? travel(a[1], a[2], () => go(a)) : travel(a, z, () => place(a, z))), hud = game.hud = new Hud(game);
   const hour = game.hour = h => {
-    sky.setHour(h); const m = Math.floor(h * 60 + .5) % 1440; $('#clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('#hour').value = h;
+    const jump = Math.abs(h - (sky.hour ?? -9)) > .08; sky.setHour(h); if (jump) { sky.ambient(); post?.jump(); } const m = Math.floor(h * 60 + .5) % 1440; $('#clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('#hour').value = h;
     props.bulb.emissiveIntensity = U.night.value * 6; shops.mesh.userData.glow.value = U.night.value * .75;
   }; $('#hour').oninput = e => hour(+e.target.value);
   const input = game.input = new Input(game, { KeyE: act, Space: () => mode.jump?.(), KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyC: () => { p.fp = !p.fp; }, Escape: () => shop.toggle(false), ...Object.fromEntries(shop.rows.flatMap((_, i) => ['Digit', 'Numpad'].map(k => [k + (i + 1), () => shop.key(i)]))) });
@@ -93,23 +95,23 @@ async function boot() {
   let last = 0;
   const stats = game.stats = new Stats(game, usage);
   const tick = (now, fixed) => {
-    const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; if (game.playing && !fixed) pace.frame(raw);
+    const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; U.time.value += dt; r.info.reset(); sky.update(dt); if (game.playing && !fixed) pace.frame(raw);
     advance(dt); if (game.playing) mode.update(dt); else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
     const c = cam.position, high = Math.max(0, c.y - ter.at(c.x, c.z, c.y) - 4), up = Math.max(0, p.pos.y - ter.at(p.pos.x, p.pos.z, p.pos.y)), far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
     const seen = q.view < 5000 && ter.levels.hall(c.x, c.y, c.z) ? 300 : far / 1.1; world.update(mode.ahead?.() || p.pos); world.rise(high, seen); ter.update(p.pos, false, high, seen);      // in an underpass Fallback leaves out the town far away
     const refill = view.update(cam), night = U.night.value;
     trees.update(view, refill); props.update(view, refill); traffic.draw(props.cars, view, night, cars.used); people.draw(view, phys.a); if (lawn) { lawn.userData.u.uP.value.copy(p.pos); lawn.visible = high < 25; }
-    rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); r.render(scene, cam); stats.end(raw, t0);
+    rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); if (game.playing) hud.update(dt); stats.begin(); if (post) post.render(dt); else r.render(scene, cam); stats.end(raw, t0);
   };
 
   const at = back(), [sx, sz] = at ? [at.x, at.z] : SPOTS[0].slice(1); at?.helis?.forEach((v, i) => { helis.list[i].at = v; }); shop.state = at?.shop; hour(at?.h ?? +(Q.get('t') || 10.5));
   world.progress = () => progress('Raising the buildings', .5 + .045 * world.c.filter(c => c.geo === 2 && world.dist(c, p.pos) < 420).length);
   await world.near(sx, sz, 400, true); world.progress = null; if (at) { place(sx, sz, at.yaw, at.y); const o = helis.list[at.fly]; if (o?.ready) { use(fly, o); p.pos.set(o.x, o.y, o.z); p.yaw = at.yaw; } p.pitch = at.pitch; } else go(SPOTS[0]);
-  await progress('Compiling materials', .96); r.compile(scene, cam); lights.warm(); tick(0, .016);
+  await progress('Compiling materials', .96); sky.finish(); post?.bind(); r.compile(scene, cam); lights.warm(); tick(0, .016);
   const start = () => { game.first = false; game.playing = true; $('#start').style.display = 'none'; document.body.classList.add('on'); };
   $('#go').disabled = false; $('#go').textContent = 'Start walking'; $('#bar').style.visibility = 'hidden'; $('#go').onclick = () => { start(); game.sound.start(); input.lock(); }; if (at || choice.why === 'test') { game.back = true; start(); } game.loop = on => r.setAnimationLoop(on ? tick : null); if (!Q.has('test')) { game.loop(true); world.live = true; } game.ready = lights.prepare().then(() => lights.later()); if (choice.why === 'test') where('after loading'); if (choice.why === 'test') game.ready.then(() => stats.run());
   window.uster = {                                         // for tools/check.cjs and tools/shots.cjs
-    game, choice, settings, pace, stats, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, chute, rooms, shop, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
+    game, choice, settings, pace, stats, post, p, world, w, ter, trees, traffic, trains, people, cam, r, scene, sky, solid, view, lights, pp: props, spots: SPOTS, phys, cars, helis, fly, chute, rooms, shop, get segs() { return segs.flatMap(a => Array.from({ length: a.length / 5 }, (_, i) => a.subarray(i * 5, i * 5 + 5))); }, key_: input.keys, mv: input.stick,
     travel, go, place, face, hour, tick, start, act, enter: c => use(drive, c), board: o => use(fly, o), inside: (x, z) => solid.inside(x, z), map: () => map.toggle(), usage: () => usage(game), sim: dt => { advance(dt); mode.update(dt); }
   };
 }

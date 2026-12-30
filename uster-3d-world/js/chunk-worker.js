@@ -141,4 +141,26 @@ async function masks({ urls, size }) {
   for (let i = 0; i < N; i++) { A[i * 4] = a[i * 4]; A[i * 4 + 1] = a[i * 4 + 1]; A[i * 4 + 2] = a[i * 4 + 2]; A[i * 4 + 3] = b[i * 4]; B[i * 2] = b[i * 4 + 1]; B[i * 2 + 1] = b[i * 4 + 2]; }
   const fit = m => m.filter(d => d.length <= m[0].length * (size / n) ** 2), r = [fit(mips(A, n, 4)), fit(mips(B, n, 2))]; return [r, r.flat().map(m => m.buffer)];
 }
-onmessage = async e => { const { id, kind, ...a } = e.data; try { const [r, t] = await { geometry, terrain, levels, masks }[kind](a); postMessage({ id, r }, t); } catch (x) { postMessage({ id, error: String(x.message || x) }); } };
+
+// Noise for the clouds: 64 x 64 x 64 points that repeat without a seam. First value: big round shapes, second: fine cauliflower edges.
+function noise3() {
+  const N = 64, out = new Uint8Array(N ** 3 * 2), rnd = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const cells = (f, seed) => {                                 // 1 minus the distance to the nearest of f x f x f scattered points
+    const r = rnd(seed), P = Float32Array.from({ length: f ** 3 * 3 }, r), S = N / f, a = new Float32Array(N ** 3);
+    for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+      const X = x / S, Y = y / S, Z = z / S, i = X | 0, j = Y | 0, k = Z | 0; let m = 9;
+      for (let c = k - 1; c <= k + 1; c++) for (let b = j - 1; b <= j + 1; b++) for (let d = i - 1; d <= i + 1; d++) { const q = (((c + f) % f * f + (b + f) % f) * f + (d + f) % f) * 3, u = d + P[q] - X, v = b + P[q + 1] - Y, w = c + P[q + 2] - Z, l = u * u + v * v + w * w; if (l < m) m = l; }
+      a[o] = 1 - Math.min(1, Math.sqrt(m));
+    } return a;
+  }, soft = (f, seed) => {                                     // smooth random values
+    const r = rnd(seed), P = Float32Array.from({ length: f ** 3 }, r), S = N / f, a = new Float32Array(N ** 3), e = t => t * t * (3 - 2 * t);
+    for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+      const X = x / S, Y = y / S, Z = z / S, i = X | 0, j = Y | 0, k = Z | 0, u = e(X - i), v = e(Y - j), w = e(Z - k), g = (a, b, c) => P[((c % f) * f + b % f) * f + a % f];
+      const l = (c) => { const p = g(i, j, c), q = g(i, j + 1, c); return (p + (g(i + 1, j, c) - p) * u) * (1 - v) + (q + (g(i + 1, j + 1, c) - q) * u) * v; }; a[o] = l(k) * (1 - w) + l(k + 1) * w;
+    } return a;
+  };
+  const a = cells(4, 11), b = cells(8, 23), c = cells(16, 37), p = soft(4, 5), q = soft(8, 71), s = soft(16, 91);
+  for (let i = 0; i < N ** 3; i++) { const w = a[i] * .6 + b[i] * .28 + c[i] * .12, n = p[i] * .55 + q[i] * .3 + s[i] * .15; out[i * 2] = Math.max(0, Math.min(1, (w * .72 + n * .5 - .32) * 1.55)) * 255; out[i * 2 + 1] = Math.max(0, Math.min(1, (b[i] * .55 + c[i] * .45 - .18) * 1.55)) * 255; }
+  return [out, [out.buffer]];
+}
+onmessage = async e => { const { id, kind, ...a } = e.data; try { const [r, t] = await { geometry, terrain, levels, masks, noise3 }[kind](a); postMessage({ id, r }, t); } catch (x) { postMessage({ id, error: String(x.message || x) }); } };
