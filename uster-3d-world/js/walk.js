@@ -14,7 +14,7 @@ export class Walk {
     this.col = world.createCollider(R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(IS.you)); this.shape = new R.Capsule(HALF, RADIUS); this.slim = new R.Capsule(HALF - .05, .24); this.foot = new R.Ball(RADIUS - .04);
     const k = this.k = world.createCharacterController(.02); k.enableAutostep(FEEL.step, .15, false); k.setMaxSlopeClimbAngle(FEEL.slope * Math.PI / 180); k.setMinSlopeSlideAngle((FEEL.slope + 3) * Math.PI / 180); k.setApplyImpulsesToDynamicBodies(true); k.setCharacterMass(60);
   }
-  enter(x, z, y = this.game.solid.level(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; }
+  enter(x, z, y = this.game.solid.level(x, z)) { const { p } = this.game; p.pos.set(x, y, z); p.v = p.vy = 0; p.ground = true; this.c.set(x, y + MID, z); this.m.set(this.c); this.vel.set(0, 0, 0); this.drift.set(0, 0, 0); this.grip = this.path = null; this.lift = this.dip = 0; this.face = p.yaw + Math.PI; }
   leave() { this.grip = this.path = null; if (this.game.hero) this.game.hero.mesh.visible = false; }
   jump() {                                                     // in a deep fall it opens the parachute, unless there is a wall to hold on to
     const { game } = this, { p } = game; if (this.path) return; if (p.ground) { p.vy = FEEL.jump; p.ground = false; this.since = 0; } else if (this.falling && !this.wall(-Math.sin(p.yaw), -Math.cos(p.yaw)).some(Boolean)) this.dive(true);
@@ -75,7 +75,7 @@ export class Walk {
     if (w && !this.wall(g.x, g.z).some(Boolean)) { c.x = x0; c.z = z0; }                            // end of the wall
     if (up < 0 && this.k.computedGrounded()) { p.ground = true; this.grip = null; return true; }
     if (up > 0 && m.y < y * h * .3) { if (++g.blocked > 2) { g.blocked = -20; this.over(0) || this.over(3); } } else if (g.blocked > 0) g.blocked = 0;
-    const by = Math.abs(c.y - y0) + Math.hypot(c.x - x0, c.z - z0); this.climbing = by > .004; g.up += by; if (g.up > .55) { g.up = 0; sound.step(); } this.speed = 0; return true;
+    const by = Math.abs(c.y - y0) + Math.hypot(c.x - x0, c.z - z0); this.climbing = by > .004; g.up += by; if (g.up > .55) { g.up = 0; sound.step(0, .5); } this.speed = 0; return true;
   }
   over(out) {                                                  // a way onto the edge above: down a little if the roof slopes, out from the wall as far as needed, up, and in
     const { c, phys, grip: g, slim } = this, UP = 2.8;
@@ -97,9 +97,9 @@ export class Walk {
   get facing() { const { p } = this.game; return p.ground && this.wall(-Math.sin(p.yaw), -Math.cos(p.yaw)).some(Boolean); }      // for the hint
 
   update(dt) {                                                 // eyes: slight bobbing, one footstep per half wave
-    const { p, cam, sound, input, phys } = this.game, v = this.speed; p.pos.lerpVectors(this.m.p0, this.m.p1, phys.a); p.pos.y -= MID; const old = p.bob; if (p.ground) p.bob += v * dt * (v > 4 ? .74 : 1.46); if (Math.floor(old) !== Math.floor(p.bob) && v > .8) sound.step();
+    const { p, cam, sound, input, phys } = this.game, v = this.speed; p.pos.lerpVectors(this.m.p0, this.m.p1, phys.a); p.pos.y -= MID; const old = p.bob; if (p.ground) p.bob += v * dt * (v > 4 ? .74 : 1.46); if (Math.floor(old) !== Math.floor(p.bob) && v > .8) sound.step(this.game.world.soft?.(p.pos.x, p.pos.z) ? 1 : 0, v > 4 ? 1 : .6);
     this.lift *= Math.exp(-14 * dt); this.dip *= Math.exp(-7 * dt); const a = Math.min(1, v / 3) * (v > 4 ? .05 : .024), w = Math.sin(p.bob * Math.PI) * a * .5;
-    const { hero, shop } = this.game, out = p.tp && !shop?.here; this.body(dt, v, out);
+    const { hero, shop } = this.game, out = (p.tp || !!this.game.play?.scene?.shot) && !shop?.here; this.body(dt, v, out);
     if (!out) { cam.position.set(p.pos.x + Math.cos(p.yaw) * w, p.pos.y + p.eye + this.lift - this.dip - Math.abs(Math.cos(p.bob * Math.PI)) * a, p.pos.z - Math.sin(p.yaw) * w); cam.rotation.set(p.pitch, p.yaw, 0); this.D = .4; }
     else {                                                     // over the shoulder; the arm of the camera gets shorter where something is in the way
       const S = Math.sin(p.yaw), C = Math.cos(p.yaw), run = v > 4, y = p.pos.y + 1.56 + this.lift - this.dip * .6, side = .46, W = seek('ground', 'fixed', 'parked', 'traffic', 'train'), r0 = phys.ray(p.pos.x, y, p.pos.z, C, 0, -S, side + .25, W), s = r0 ? Math.max(0, r0.t - .25) : side; this.off += ((this.grip ? 0 : s) - this.off) * Math.min(1, dt * 8);
@@ -110,7 +110,7 @@ export class Walk {
   body(dt, v, out) {                                           // the player's own figure; seen through its eyes only its shadow is left
     const { hero, p } = this.game, { grip: g, path } = this; if (!hero) return; const go = g ? Math.atan2(g.x, g.z) : path ? this.face : v > .3 ? Math.atan2(this.vel.x, this.vel.z) : out ? this.face : p.yaw + Math.PI; let d = go - this.face; d -= Math.round(d / 6.2832) * 6.2832; this.face += d * Math.min(1, dt * (g ? 9 : 10));
     const run = v > 4, amp = p.ground ? Math.min(.86, v < .3 ? 0 : run ? .52 + v * .048 : .16 + v * .115) : 0; hero.step += (amp - hero.step) * Math.min(1, dt * 9); hero.phase = g || path ? hero.phase + dt * (this.climbing ? 7 : path ? 5 : 0) : p.bob * Math.PI; this.air = p.ground ? 0 : (this.air || 0) + dt;
-    hero.pose(g || path ? POSE.climb : this.air > .1 ? POSE.air : this.dip > .12 ? POSE.land : this.carry ? POSE.carry : POSE.walk); hero.head = out ? THREE.MathUtils.clamp(-p.pitch * .5, -.5, .5) : 0; hero.lit = this.game.ter.levels.hall(p.pos.x, p.pos.y + .5, p.pos.z) ? 1 : 0;
+    hero.pose(g || path ? POSE.climb : this.air > .1 ? POSE.air : this.dip > .12 ? POSE.land : this.carry ? POSE.carry : hero.talk ? POSE.talk : POSE.walk); hero.head = out ? THREE.MathUtils.clamp(-p.pitch * .5, -.5, .5) : 0; hero.lit = this.game.ter.levels.hall(p.pos.x, p.pos.y + .5, p.pos.z) ? 1 : 0;
     const m = hero.mesh; m.visible = !out || this.D > .75; m.material = out ? hero.look : hero.ghost; m.position.set(p.pos.x, p.pos.y + this.lift, p.pos.z); m.quaternion.setFromAxisAngle(UP, this.face);
   }
 }

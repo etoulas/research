@@ -14,14 +14,14 @@ export class Input {
     this.mouse(); this.touch(); $('#be').onclick = actions.KeyE; for (const [id, key] of [['#bj', 'Space'], ['#bd', 'KeyQ']]) { const b = $(id); b.addEventListener('pointerdown', () => { if (!game.playing) return; keys[key] = 1; actions[key]?.(); }); for (const v of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(v, () => { keys[key] = 0; }); }      // held to climb, as the hand brake, and to fly up and down
   }
   release() { for (const k in this.keys) this.keys[k] = 0; }
-  down(...codes) { return codes.some(c => this.keys[c]); }
+  down(...codes) { return !this.game.hold && codes.some(c => this.keys[c]); }      // hold: during conversations nothing moves
   get axes() {                                                                 // forward and right from the keys, -1 to 1
-    const on = (a, b) => this.down(a, b) ? 1 : 0;
+    const on = (a, b) => !this.game.p.locked && this.down(a, b) ? 1 : 0;
     return { fwd: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') };
   }
   get run() { return this.down('ShiftLeft', 'ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > .97; }
 
-  look(dx, dy, k) { const { p } = this.game; p.yaw -= dx * k; p.pitch = MathUtils.clamp(p.pitch - dy * k, -1.45, 1.45); p.free = 1.5; }
+  look(dx, dy, k) { const { p } = this.game; k *= this.game.mouse || 1; p.yaw -= dx * k; p.pitch = MathUtils.clamp(p.pitch - dy * k, -1.45, 1.45); p.free = 1.5; }
   lock() { const cv = $('#c'); cv.focus(); if (!this.game.touch) try { cv.requestPointerLock()?.catch?.(() => { }); } catch { } }
   mouse() {
     const cv = $('#c'), { game } = this; let drag = false;

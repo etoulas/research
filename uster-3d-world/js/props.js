@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tint, pairs } from './town.js';
-import { Pool, stand } from './pool.js';
+import { Pool, stand, withShade, pack } from './pool.js';
 import { ground } from './cars.js';
 import { U } from './materials.js';
 import { autoGeo, autoMat, beamMat } from './autos.js';
@@ -56,7 +56,7 @@ export class Props {
     // balconies, doors, hedges and fences are all boxes
     this.boxes = new Pool([{ to: q.boxes, parts: [{ geo: box, mat: hedges(new THREE.MeshStandardMaterial({ roughness: .8 })), cast: true, tint: true }] }], { size: 4 });
     const close = autoMat(true, q.msaa && !!q.post), away = autoMat(false); this.kinds = q.autos;
-    this.cars = Array.from({ length: q.autos }, (_, k) => new Pool([{ to: q.cars[0], parts: [{ geo: autoGeo(k, q.fineCars), mat: close, cast: true, tint: true }] }, { to: q.cars[1], parts: [{ geo: autoGeo(k, 0), mat: away, tint: true }] }], { size: 3, extra: true }));
+    this.cars = Array.from({ length: q.autos }, (_, k) => [autoGeo(k, q.fineCars), autoGeo(k, 0)]).map(([near, far]) => new Pool([{ to: q.cars[0], parts: [{ geo: withShade(near, far), mat: close, cast: true, tint: true }] }, { to: q.cars[1], parts: [{ geo: pack(far), mat: away, tint: true }] }], { size: 3, extra: true }));
     this.beams = new Pool([{ to: q.cars[1], parts: [{ geo: new THREE.PlaneGeometry(24, 7.6).rotateX(-Math.PI / 2).translate(14, .14, 0), mat: beamMat(), receive: false }] }], { size: 20 });      // headlights on the road
     this.pools = [...this.things.values(), this.boxes, ...this.cars]; this.grp.add(...this.pools.map(p => p.grp), this.glow.grp, this.beams.grp);
   }

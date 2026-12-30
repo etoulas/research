@@ -1,5 +1,5 @@
 // Pass/fail checks in a headless browser: node tools/check.cjs THREE_DIR [group ...]      groups run in parallel, about four minutes in all
-const open = require('./page.cjs'), { tools, ...LEVELS } = require('./check_levels.cjs'), [three, ...pick] = process.argv.slice(2);
+const open = require('./page.cjs'), { tools, ...LEVELS } = require('./check_levels.cjs'), STORY = require('./check_story.cjs'), [three, ...pick] = process.argv.slice(2);
 const budget = async ([calls, tris, mem]) => {                                   // draw calls, thousand triangles and MB at every place, also on frames that redraw the wide shadow
   const u = uster, i = u.r.info.render, c = [], t = []; await u.world.settle(); u.start(); u.r.setPixelRatio(1); u.r.setSize(64, 36, false); for (const s of u.spots) { u.go(s); await u.world.settle(); for (const h of [11, 22]) { u.hour(h); u.tick(0, .03); u.sky.steps = -1; u.tick(0, .03); c.push(i.calls); t.push(Math.round(i.triangles / 1e3)); } }
   const k = u.rooms.list[0]; for (const [a, b, A, B] of [[9.7, 20, 9.7, 3], [3, 20, 14, 4], [9.7, 9.8, 15, 3], [2.6, 7, 16, 3], [16, 8, 3, 3], [13.8, 4, 16, 3]]) { u.place(...k.out(a, b)); u.p.yaw = u.face(...k.out(A, B)); for (const h of [11, 22]) { u.hour(h); u.tick(0, .03); u.sky.steps = -1; u.tick(0, .03); c.push(i.calls); t.push(Math.round(i.triangles / 1e3)); } }      // the kiosk from the square, at the door and inside
@@ -247,7 +247,7 @@ const G = {
     const p3 = await page(); await p3.addInitScript(() => { delete window.WebAssembly; }); await load(p3, 'fallback'); const m = await p3.textContent('#go'); R.push(['without WebAssembly the start page says so', /WebAssembly turned off/.test(m), m]); await p3.close();
     const p4 = await load(await page(), 'fallback', 'play'); await p4.evaluate(() => { uster.start(); uster.go(uster.spots[4]); }); a = await get(p4); b = await again(p4, () => p4.evaluate(() => { uster.phys.world.step = () => { throw new WebAssembly.RuntimeError('unreachable'); }; })); R.push(['after an error in the physics engine it loads again at the same place', Math.hypot(a.x - b.x, a.z - b.z) < 1 && b.on, b]); for (let i = errors.length; i--;) if (/WebAssembly|unreachable/.test(errors[i])) errors.splice(i, 1); return R;      // these were wanted
   }],
-  ...LEVELS
+  ...STORY, ...LEVELS
 };
 // installed in the page: does a step from (x,z) to (X,Z) pass a building wall at height y? Many walls begin higher up, above a passage
 const helper = () => { window.crossing = () => { const g = new Map(), k = (x, z) => x * 8192 + z, side = (ax, az, bx, bz, cx, cz) => (bx - ax) * (cz - az) - (cx - ax) * (bz - az), f = (x, z, X, Z, y) => (g.get(k(Math.floor(X / 16), Math.floor(Z / 16))) || []).some(w => w[4] > y && side(x, z, X, Z, w[0], w[1]) * side(x, z, X, Z, w[2], w[3]) < 0 && side(w[0], w[1], w[2], w[3], x, z) * side(w[0], w[1], w[2], w[3], X, Z) < 0) && !!uster.phys.ray(x, y, z, (X - x) / Math.hypot(X - x, Z - z), 0, (Z - z) / Math.hypot(X - x, Z - z), Math.hypot(X - x, Z - z), (32 << 16 | 2) >>> 0);

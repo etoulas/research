@@ -1,5 +1,6 @@
 // Many copies of few shapes. Each shape is one instanced mesh that gets refilled with the copies that are near and in view.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL = 64, key = (i, j) => i * 4096 + j;
 
@@ -23,7 +24,7 @@ export class Pool {
   constructor(levels, { keep = 50, size = 2, wide = false, extra = false } = {}) {
     this.extra = extra;
     this.grp = new THREE.Group(); this.n = 0; this.m = new Float32Array(0); this.c = new Float32Array(0); this.cells = new Map(); this.gone = new Set(); this.keep = keep; this.size = size;
-    this.levels = levels.map(({ to, parts }) => ({ to, n: 0, still: 0, cap: 0, mesh: parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, 0); m.castShadow = !!p.cast; m.receiveShadow = p.receive !== false; m.frustumCulled = false; m.visible = false; m.userData.tint = !!p.tint; if (p.cast && !wide) nearOnly(m); this.grp.add(m); return m; }) }));
+    this.levels = levels.map(({ to, parts }) => ({ to, n: 0, still: 0, cap: 0, mesh: parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, 0); m.castShadow = !!p.cast; m.receiveShadow = p.receive !== false; m.frustumCulled = false; m.visible = false; m.userData.tint = !!p.tint; if (p.cast && !wide) nearOnly(m); if (p.geo.userData.n) shade(m); this.grp.add(m); return m; }) }));
     for (const l of this.levels) this.room(l, 1);            // with all buffers in place from the start no shader has to be built again later
   }
   get far() { return this.levels.at(-1).to; }
@@ -73,4 +74,14 @@ export function nearOnly(m) {
 // matrix for a copy standing at x, y, z, turned by a around the vertical, with a size per axis
 export function stand(out, i, x, y, z, a, sx = 1, sy = 1, sz = 1) {
   const c = Math.cos(a), s = Math.sin(a); out.set([c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1], i * 16);
+}
+
+// a fine shape and the plain one that casts its shadow, one behind the other: every shape is drawn up to three times per picture, and nobody sees the difference in a shadow
+export function withShade(fine, plain) { const g = mergeGeometries([fine, plain]); g.userData.n = (fine.index || fine.attributes.position).count; g.setDrawRange(0, g.userData.n); return pack(g); }
+export function shade(m) {
+  const g = m.geometry, n = g.userData.n, all = (g.index || g.attributes.position).count, before = m.onBeforeShadow, after = m.onAfterShadow; m.onBeforeShadow = (...a) => { g.setDrawRange(n, all - n); before(...a); }; m.onAfterShadow = (...a) => { after(...a); g.setDrawRange(0, n); }; return m;
+}
+export function pack(g) {                                    // half the memory: directions and colours need one byte per number, everything but the position two
+  for (const [k, a] of Object.entries(g.attributes)) { if (k === 'position' || k === 'uv' || a.isInstancedBufferAttribute || !(a.array instanceof Float32Array)) continue; if (k === 'normal') { const o = new Int8Array(a.array.length); for (let i = 0; i < o.length; i++) o[i] = Math.round(a.array[i] * 127); g.setAttribute(k, new THREE.BufferAttribute(o, 3, true)); } else if (k === 'color') { const o = new Uint16Array(a.array.length); for (let i = 0; i < o.length; i++) o[i] = Math.round(Math.min(1, Math.max(0, a.array[i])) * 65535); g.setAttribute(k, new THREE.BufferAttribute(o, a.itemSize, true)); } else { const o = new Uint16Array(a.array.length); for (let i = 0; i < o.length; i++) o[i] = THREE.DataUtils.toHalfFloat(a.array[i]); g.setAttribute(k, new THREE.Float16BufferAttribute(o, a.itemSize)); } }
+  return g;
 }

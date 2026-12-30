@@ -10,6 +10,7 @@ const FILM = `vec3 film_(vec3 x){const float P=1.,a=1.02,m=.21,l=.42,c=1.19,b=.0
 vec3 grade_(vec3 c){c=max(c,0.);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.07);c=max(c,0.);float hot=max(c.r,max(c.g,c.b));c=mix(c,vec3(hot),smoothstep(1.2,9.,hot)*.72);c=film_(c);
   float y=dot(c,vec3(.2126,.7152,.0722));c*=mix(vec3(.965,.995,1.05),vec3(1.012,1.,.98),smoothstep(.05,.7,y));return clamp(c,0.,1.);}
 `;
+THREE.ShaderChunk.opaque_fragment = 'outgoingLight=clamp(outgoingLight,vec3(0.),vec3(180.));\n' + THREE.ShaderChunk.opaque_fragment;      // a glint can be brighter than the picture can hold, which would leave black dots
 { const C = THREE.ShaderChunk, k = 'vec3 CustomToneMapping( vec3 color ) { return color; }'; if (!C.tonemapping_pars_fragment.includes(k)) throw Error('three.js has changed: tone mapping'); C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(k, FILM + 'vec3 CustomToneMapping(vec3 color){return grade_(color*toneMappingExposure);}'); }
 
 const DEPTH = `uniform highp sampler2D tD;uniform vec2 uNF;uniform vec4 uP;uniform mat4 uView;

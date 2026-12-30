@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from './materials.js';
-import { nearOnly } from './pool.js';
+import { nearOnly, withShade, shade, pack } from './pool.js';
 
 // what a figure can do; a pose from this list goes into aW.z and aV.x
 export const POSE = { walk: 0, climb: 1, air: 2, sit: 3, hang: 4, glide: 5, talk: 6, phone: 7, wave: 8, land: 9, carry: 10, lean: 11 };
@@ -56,14 +56,17 @@ function figure(fine) {
   // head: skull, jaw, nose, ears, eyes, brows, mouth
   { const g = ball(0, 0, 0, 1, 1, 1, 16, 12), P = g.attributes.position; for (let i = 0; i < P.count; i++) { let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const d = Math.max(0, -y); x *= .079 * (1 - .30 * d * d); z = z * .098 * (1 - .16 * d) + (z > 0 ? .012 * d : -.018 * d); y = y * (y > 0 ? .112 : .122); P.setXYZ(i, x, y + 1.655, z + .012); } g.computeVertexNormals(); put(g, 1, 2); }
   if (fine) {
-    put(new THREE.ConeGeometry(.013, .042, 5).rotateX(-.35).translate(0, 1.645, .111), 1, 2); for (const s of [1, -1]) { put(ball(s * .080, 1.648, .004, .010, .026, .017, 6, 5), 1, 2); put(ball(s * .030, 1.668, .0925, .0135, .0085, .007, 8, 5), 1, 6); put(ball(s * .030, 1.668, .0985, .0055, .0062, .003, 6, 4), 1, 7); put(box(s * .031, 1.690, .100, .030, .0055, .006), 1, 3); } put(box(0, 1.603, .0985, .038, .006, .006), 1, 8);
+    put(new THREE.ConeGeometry(.013, .042, 5).rotateX(-.35).translate(0, 1.645, .111), 1, 2); for (const s of [1, -1]) { put(ball(s * .080, 1.648, .004, .010, .026, .017, 6, 5), 1, 2); put(ball(s * .030, 1.667, .0915, .0150, .0092, .0075, 10, 6), 1, 6); put(ball(s * .0295, 1.667, .0972, .0066, .0070, .0036, 8, 5), 1, 7); put(ball(s * .030, 1.6745, .0920, .0165, .0055, .0088, 8, 4), 1, 2); put(box(s * .031, 1.690, .100, .030, .0055, .006), 1, 3); } put(ball(0, 1.604, .0935, .0195, .0050, .0085, 8, 5), 1, 8); put(ball(0, 1.596, .0915, .0145, .0050, .0085, 8, 5), 1, 8); put(ball(0, 1.628, .104, .0125, .0085, .010, 8, 5), 1, 2);
   }
   // hair and hats
-  const cap = (y0, a, b, c, cut, tilt = -.34, z = .004) => ball(0, 0, 0, a, b, c, 14, 8, 0, 6.3, 0, cut).rotateX(tilt).translate(0, y0, z);
-  put(cap(1.664, .087, .112, .105, 1.62), 1, 3, 1); put(cap(1.664, .088, .114, .106, 1.75), 1, 3, 2); put(tube([[1.70, .083, .070, -.028], [1.58, .086, .050, -.050], [1.47, .092, .036, -.075], [1.39, .078, .022, -.090]], 0, fine ? 10 : 5), 1, 3, 2);
-  put(cap(1.664, .087, .112, .105, 1.70), 1, 3, 3); put(ball(0, 1.735, -.085, .042, .040, .038), 1, 3, 3); put(cap(1.668, .088, .108, .106, 1.60, -.12), 1, 5, 4); put(box(0, 1.690, .135, .120, .010, .085), 1, 5, 4); put(cap(1.655, .080, .100, .098, 1.75), 1, 3, 4); put(cap(1.672, .092, .118, .110, 1.62, -.22), 1, 5, 5); put(cap(1.655, .083, .104, .100, 1.8), 1, 3, 5); put(tube([[1.66, .0805, .096, .002], [1.63, .082, .097, -.002]], 0), 1, 3, 6);
+  const cap = (y0, a, b, c, cut, tilt = -.34, z = .004, wild = 0) => {      // wild: strands, a parting and an uneven edge instead of the smooth shape of a hat
+    const g = new THREE.SphereGeometry(1, fine ? (wild ? 40 : 14) : 8, fine ? (wild ? 9 : 8) : 4, 0, 6.2832, 0, cut), P = g.attributes.position; for (let i = 0; wild && i < P.count; i++) { const x = P.getX(i), y = P.getY(i), q = P.getZ(i), w = Math.atan2(q, x), low = Math.min(1, Math.acos(Math.min(1, Math.max(-1, y))) / cut), k = 1 + wild * low * (.028 * Math.sin(w * 10 + low * 3) + .018 * Math.sin(w * 17 + 1) + .03) + wild * .02; P.setXYZ(i, x * k, y * k - wild * .05 * Math.pow(low, 6) * (.5 + .5 * Math.sin(w * 13 + 2)), q * k); }
+    g.computeVertexNormals(); return g.scale(a, b, c).rotateX(tilt).translate(0, y0, z);
+  };
+  put(cap(1.662, .0855, .114, .105, 1.80, -.72, .004, 1), 1, 3, 1); put(ball(.012, 1.746, .046, .058, .030, .050, 10, 6), 1, 3, 1); put(cap(1.662, .0875, .116, .106, 1.92, -.74, .004, 1.5), 1, 3, 2); put(tube([[1.70, .083, .070, -.028], [1.58, .086, .050, -.050], [1.47, .092, .036, -.075], [1.39, .078, .022, -.090]], 0, fine ? 10 : 5), 1, 3, 2);
+  put(cap(1.662, .0855, .113, .105, 1.82, -.72, .004, .8), 1, 3, 3); put(ball(0, 1.735, -.085, .042, .040, .038), 1, 3, 3); put(cap(1.668, .088, .108, .106, 1.60, -.12), 1, 5, 4); put(box(0, 1.690, .135, .120, .010, .085), 1, 5, 4); put(cap(1.655, .0835, .104, .102, 1.85, -.72), 1, 3, 4); put(cap(1.672, .092, .118, .110, 1.62, -.22), 1, 5, 5); put(cap(1.655, .0835, .106, .103, 1.88, -.74), 1, 3, 5); put(ball(0, 1.555, .055, .040, .032, .045, 8, 5), 1, 3, 6);
   for (const s of [1, -1]) {
-    const seg = fine ? 9 : 5, x = s * ARM; put(tube([[1.452, .010, .014], [1.444, .034, .042], [1.41, .054, .058], [1.36, .055, .058], [1.26, .049, .052], [1.17, .043, .047], [1.10, .044, .046], [1.00, .039, .042], [.905, .035, .038], [.900, .028, .030]], x, seg), 2, 0); put(tube([[.93, .025, .029], [.895, .024, .034], [.86, .023, .043, .002], [.82, .018, .040, .004], [.775, .008, .026, .008], [.768, .001, .004, .008]], x, seg), 2, 2); if (fine) put(ball(x - s * .012, .852, .046, .011, .030, .013, 6, 5).rotateX(0), 2, 2);
+    const seg = fine ? 9 : 5, x = s * ARM; put(tube([[1.452, .010, .014], [1.446, .030, .040], [1.41, .048, .054], [1.36, .052, .056], [1.26, .049, .052], [1.17, .043, .047], [1.10, .044, .046], [1.00, .039, .042], [.905, .035, .038], [.900, .028, .030]], x, seg), 2, 0); put(tube([[.93, .025, .029], [.895, .024, .034], [.86, .023, .043, .002], [.82, .018, .040, .004], [.775, .008, .026, .008], [.768, .001, .004, .008]], x, seg), 2, 2); if (fine) put(ball(x - s * .012, .852, .046, .011, .030, .013, 6, 5).rotateX(0), 2, 2);
     const u = s * LEG; put(tube([[.98, .050, .060], [.94, .074, .084], [.87, .087, .094], [.76, .078, .086], [.62, .065, .072], [.50, .057, .063, .004], [.38, .055, .063, -.008], [.24, .048, .054, -.006], [.11, .049, .057, 0], [.075, .052, .064, .004], [.080, .040, .050, .004]], u, fine ? 10 : 6), 3, 1);
     { const g = ball(0, 0, 0, 1, 1, 1, 10, 7), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i), y = P.getY(i); P.setXYZ(i, P.getX(i) * (.046 + .008 * Math.max(0, z)) + u, Math.max(-.62, y) * (.058 - .020 * Math.max(0, z)) + .050, z * (z > 0 ? .175 : .085) + .010); } g.computeVertexNormals(); put(g, 4, 4); put(tube([[.0, .046, .118, .058], [.022, .047, .121, .058], [.024, .040, .110, .058]], u, seg), 4, 9); }
   }
@@ -81,15 +84,15 @@ export class Folk {
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uNight: U.night, tNoise: U.noise }); s.vertexShader = 'attribute vec4 aC;varying vec3 vC,vR;varying float vG,vS;\n' + move(s).replace('#include <beginnormal_vertex>', 'vec3 at_=bone(position),objectNormal=normalize(bone(position+normal*.004)-at_+1e-6);').replace('#include <begin_vertex>', `vec3 transformed=at_;vG=aW.w*(.62+.38*normal.y);vR=position;
     float cn=floor(aJ.y+.5),v=cn<.5?aC.x:cn<1.5?aC.y:cn<2.5?aC.z:cn<3.5?aC.w:cn<4.5?mod(aC.x+aC.w*3.,4.)<2.?1842204.:cn>0.&&mod(aC.y,3.)<1.?14209230.:6045747.:cn<5.5?mod(aC.x*7.+aC.y*3.,16777216.):cn<6.5?15790320.:cn<7.5?1973790.:cn<8.5?aC.z:cn<9.5?10921114.:cn<10.5?12095322.:14204040.;vC=pow(vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.))/255.,vec3(2.2));if(cn>4.5&&cn<5.5)vC=mix(vec3(dot(vC,vec3(.33))),vC,.45)*.7+.01;if(cn>7.5&&cn<8.5)vC*=vec3(.55,.32,.30);vS=cn>1.5&&cn<2.5||cn>5.5&&cn<8.5?1.:cn<3.5&&cn>2.5?.5:0.;`);
-      s.fragmentShader = 'uniform float uNight;uniform sampler2D tNoise;varying vec3 vC,vR;varying float vG,vS;\n' + s.fragmentShader.replace('#include <color_fragment>', `{vec4 n=texture2D(tNoise,vR.xy*vec2(1.3,.9)+vR.z*.8),m=texture2D(tNoise,vR.xy*9.+vR.zz*7.);float fold=mix(.70+.62*n.b,1.,step(.3,vS))*mix(.90+.2*m.r,1.,step(.8,vS));diffuseColor.rgb=vC*(vS>.4&&vS<.6?.55+.9*texture2D(tNoise,vec2(vR.x*7.+vR.z*7.,vR.y*.8)).r:fold);}`)
+      s.fragmentShader = 'uniform float uNight;uniform sampler2D tNoise;varying vec3 vC,vR;varying float vG,vS;\n' + s.fragmentShader.replace('#include <color_fragment>', `{vec4 n=texture2D(tNoise,vR.xy*vec2(1.3,.9)+vR.z*.8),m=texture2D(tNoise,vR.xy*9.+vR.zz*7.);float fold=mix(.70+.62*n.b,1.,step(.3,vS))*mix(.90+.2*m.r,1.,step(.8,vS));diffuseColor.rgb=vC*(vS>.4&&vS<.6?.72+.5*texture2D(tNoise,vec2(atan(vR.x,vR.z-.01)*1.6,vR.y*.5)).r:fold);}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.88,.52,vS);').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse+=material.diffuseColor*vG*uNight*vec3(.42,.39,.33);');
     }; depth.onBeforeCompile = s => { s.vertexShader = move(s).replace('#include <begin_vertex>', 'vec3 transformed=bone(position);'); };
-    this.geo = [figure(true), figure(false)];
+    const far = figure(false); this.geo = [withShade(figure(true), far), pack(far)];
   }
   // n figures that stand where they are told; wide 4: aW, aV, aC, one number: aD
   group(n, fine = true) {
-    const g = this.geo[fine ? 0 : 1], k = new THREE.BufferGeometry(); for (const a in g.attributes) k.setAttribute(a, g.attributes[a]); for (const [a, w] of [['aW', 4], ['aV', 4], ['aC', 4], ['aD', 1]]) k.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(n * w), w).setUsage(THREE.DynamicDrawUsage));
-    const m = nearOnly(new THREE.InstancedMesh(k, this.mat, n)); m.customDepthMaterial = this.depth; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m;
+    const g = this.geo[fine ? 0 : 1], k = new THREE.BufferGeometry(); k.userData.n = g.userData.n; k.setDrawRange(g.drawRange.start, g.drawRange.count); for (const a in g.attributes) k.setAttribute(a, g.attributes[a]); for (const [a, w] of [['aW', 4], ['aV', 4], ['aC', 4], ['aD', 1]]) k.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(n * w), w).setUsage(THREE.DynamicDrawUsage));
+    const m = nearOnly(new THREE.InstancedMesh(k, this.mat, n)); if (fine) shade(m); m.customDepthMaterial = this.depth; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m;
   }
 }
 const pick = (a, r) => a[r() * a.length | 0];

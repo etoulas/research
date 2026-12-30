@@ -1,4 +1,5 @@
 // The town drawn as a map: used by the round mini map and by the full-screen map with places to jump to.
+import { RACES, CAST } from './story.js';
 import { MathUtils } from 'three';
 import { pairs, triples } from './town.js';
 import { panel } from './settings.js';
@@ -19,7 +20,7 @@ export class TownMap {
     const { w, limits: { x0, x1, z0, z1 } } = game; this.game = game; this.k = .8;                                      // pixels per metre
     this.canvas = document.createElement('canvas'); this.canvas.width = w.W * this.k; this.canvas.height = w.H * this.k; this.c = this.canvas.getContext('2d'); this.streets();
     this.view = { x: x0 - 20, z: z0 - 20, s: Math.max(x1 - x0, z1 - z0) + 40 };                                          // square cut-out shown on the big map
-    this.toggle = panel(game, $('#map'), [$('#mapb'), $('#mapx')], () => this.draw()); $('#big').onclick = e => { const q = this.at(e); if (q) { this.toggle(); onPick(...q); } };
+    this.toggle = panel(game, $('#map'), [$('#mapb'), $('#mapx')], () => this.draw()); let late = 0; $('#big').onclick = e => { const q = this.at(e); if (!q) return; if (game.quiet) { this.toggle(); onPick(...q); return; } clearTimeout(late); if (e.detail > 1) { this.toggle(); onPick(...q); return; } late = setTimeout(() => { const { play } = game, w = play.way; play.way = w && Math.hypot(w[0] - q[0], w[1] - q[1]) < 25 ? null : q; game.sound.sting('map'); this.draw(); }, 240); };
     $('#spots').replaceChildren(...SPOTS.map(s => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => { this.toggle(); onPick(s); }; return b; }));
   }
   streets() {
@@ -43,6 +44,8 @@ export class TownMap {
       const [x, y] = on(s[1], s[2]); if (done.some(d => Math.abs(d[0] - x) < 170 && Math.abs(d[1] - y) < 34)) continue; done.push([x, y]);
       c.lineWidth = 6; c.strokeStyle = '#10161b'; c.strokeText(s[0], x, y - 12); c.fillStyle = '#fff'; c.fillText(s[0], x, y - 12); if (!H.some(h => Math.hypot(h[0] - x, h[1] - y) < 16)) { c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); }
     } for (const h of H) mark(c, ...h, 15);
+    const { play } = this.game, L = play.gps.path, dot = (x, z, col, text, r = 15) => { const [a, b] = on(x, z); c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(a, b, r, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#10161b'; c.font = `800 ${r * 1.25}px Archivo,Arial`; c.textBaseline = 'middle'; c.fillText(text, a, b + 1); c.textBaseline = 'alphabetic'; };
+    if (play.on) { if (play.way) { const w = play.gps.find(p.pos.x, p.pos.z, ...play.way); c.strokeStyle = '#ffc13d'; c.lineWidth = 8; c.beginPath(); for (const q of w.P) c.lineTo(...on(...q)); c.stroke(); dot(...play.way, '#ff5a5f', '×'); } else if (L) { c.strokeStyle = '#ffc13d'; c.lineWidth = 8; c.beginPath(); for (const q of L.P) c.lineTo(...on(...q)); c.stroke(); } for (const r of RACES) dot(...r.at, '#6fd0ff', 'R'); for (const b of play.marks.bells) if (b.got) dot(b.x, b.z, '#e0a83a', '', 7); if (play.next && !play.busy) dot(...play.next.at, '#ffb52e', CAST[play.next.who].name[0], 18); }
     const [x, y] = on(p.pos.x, p.pos.z); c.fillStyle = '#d8232a'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 12, 0, 7); c.fill(); c.stroke();
   }
 }
