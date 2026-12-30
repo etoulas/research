@@ -85,7 +85,7 @@ export class Sky {
       float den(vec3 p,bool fine){float h=(p.y-B)/H;if(h<0.||h>1.)return 0.;float c=cover(p.xz,uCl[1].z);if(c<.01)return 0.;float top=mix(.3,1.,c)*mix(.55,1.,uThick);float pr=smoothstep(0.,.09,h)*(1.-smoothstep(top*.45,top,h));
         float b=texture(t3,p*vec3(.31,.42,.31)).r,d=pr*(.35+.65*c)*1.28-(1.-b)*.92;if(d<=0.)return 0.;if(fine){vec2 e=texture(t3,p*1.55+vec3(0.,.2,0.)).rg;d-=(1.-e.g)*.30*(1.-min(d*1.6,1.))+(1.-texture(t3,p*4.7).g)*.10;}return clamp(d*2.4,0.,1.);}
       void main(){float a=(v.x-.5)*6.2831853,l=v.y*v.y*1.5707963;vec3 d=vec3(cos(l)*cos(a),sin(l),cos(l)*sin(a));float R=6360.,b=R*d.y,t0=-b+sqrt(b*b+2.*R*B+B*B),t1=-b+sqrt(b*b+2.*R*(B+H)+(B+H)*(B+H));t1=min(t1,t0+14.);
-        const int N=56;float dt=(t1-t0)/float(N),T=1.,L=0.,A=0.,j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        const int N=80;float dt=(t1-t0)/float(N),T=1.,L=0.,A=0.,j=.35+.3*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         if(t0<70.)for(int i=0;i<N;i++){float t=t0+dt*(float(i)+j);vec3 p=d*t;p.y=length(vec3(p.x,p.y+R,p.z))-R;float h=(p.y-B)/H;p.xz+=uCl[1].xy;float n=den(p,true);if(n<.004)continue;
           float od=0.,s=.07;vec3 q=p;for(int k=0;k<5;k++){q+=uKey*s;od+=den(q,k<2)*s;s*=1.75;}float ex=n*(9.+15.*uThick),be=max(exp(-od*17.),exp(-od*4.2)*.42)*(1.-.55*exp(-n*7.)),st=exp(-ex*dt);
           L+=T*(1.-st)*be;A+=T*(1.-st)*(.28+.72*h);T*=st;if(T<.015)break;}

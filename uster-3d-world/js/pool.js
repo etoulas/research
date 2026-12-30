@@ -19,7 +19,9 @@ export class View {                                          // what the camera 
 
 export class Pool {
   // levels: [{ to, parts: [{ geo, mat, cast, tint }] }], nearest first; keep: drawn in all directions up to here, so that shadows from behind stay; wide: never moves, may cast into the wide shadow map
-  constructor(levels, { keep = 50, size = 2, wide = false } = {}) {
+  // extra: four more numbers per copy (aX) for shapes that move in themselves; copies that stand still have zeros
+  constructor(levels, { keep = 50, size = 2, wide = false, extra = false } = {}) {
+    this.extra = extra;
     this.grp = new THREE.Group(); this.n = 0; this.m = new Float32Array(0); this.c = new Float32Array(0); this.cells = new Map(); this.gone = new Set(); this.keep = keep; this.size = size;
     this.levels = levels.map(({ to, parts }) => ({ to, n: 0, still: 0, cap: 0, mesh: parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, 0); m.castShadow = !!p.cast; m.receiveShadow = p.receive !== false; m.frustumCulled = false; m.visible = false; m.userData.tint = !!p.tint; if (p.cast && !wide) nearOnly(m); this.grp.add(m); return m; }) }));
     for (const l of this.levels) this.room(l, 1);            // with all buffers in place from the start no shader has to be built again later
@@ -36,9 +38,10 @@ export class Pool {
     if (n <= l.cap) return; l.cap = Math.ceil(n * 1.3) + 16; const old = l.mesh[0].instanceMatrix.array, oc = l.mesh.find(m => m.userData.tint)?.instanceColor?.array;
     const M = new THREE.InstancedBufferAttribute(new Float32Array(l.cap * 16), 16).setUsage(THREE.DynamicDrawUsage), C = new THREE.InstancedBufferAttribute(new Float32Array(l.cap * 3), 3).setUsage(THREE.DynamicDrawUsage); M.array.set(old); if (oc) C.array.set(oc);
     for (const m of l.mesh) { m.dispose(); m.instanceMatrix = M; if (m.userData.tint) m.instanceColor = C; } l.M = M; l.C = C; l.all = true;
+    if (this.extra) { const X = new THREE.InstancedBufferAttribute(new Float32Array(l.cap * 4), 4).setUsage(THREE.DynamicDrawUsage); if (l.X) X.array.set(l.X.array); l.X = X; for (const m of l.mesh) m.geometry.setAttribute('aX', X); }
   }
-  put(l, m, i, c, j) {
-    this.room(l, l.n + 1); const M = l.M.array, C = l.C.array, o = l.n * 16, q = l.n * 3; for (let k = 0; k < 16; k++) M[o + k] = m[i + k]; C[q] = c[j]; C[q + 1] = c[j + 1]; C[q + 2] = c[j + 2]; l.n++;
+  put(l, m, i, c, j, x) {
+    this.room(l, l.n + 1); const M = l.M.array, C = l.C.array, o = l.n * 16, q = l.n * 3; for (let k = 0; k < 16; k++) M[o + k] = m[i + k]; C[q] = c[j]; C[q + 1] = c[j + 1]; C[q + 2] = c[j + 2]; if (l.X) { const X = l.X.array, e = l.n * 4; X[e] = x ? x[0] : 0; X[e + 1] = x ? x[1] : 0; X[e + 2] = x ? x[2] : 0; X[e + 3] = x ? x[3] : 0; } l.n++;
   }
   fill(v) {
     const { keep, size, m, c } = this, r = CELL * .71, far = Math.sqrt(Math.max(0, this.far ** 2 - v.h ** 2)); for (const l of this.levels) { l.n = 0; l.all = true; }      // far: seen on the map; nothing is left when the camera is higher than that
@@ -51,11 +54,11 @@ export class Pool {
   level(d) { for (const l of this.levels) if (d < l.to) return l; return null; }
   // things that move are added behind the still ones every frame: begin, move for each, flush
   begin() { for (const l of this.levels) l.n = l.still; }
-  move(matrix, color, d) { const l = this.level(d); if (l) this.put(l, matrix.elements, 0, color, 0); }
+  move(matrix, color, d, x) { const l = this.level(d); if (l) this.put(l, matrix.elements, 0, color, 0, x); }
   flush() {
     for (const l of this.levels) {
       for (const m of l.mesh) { m.count = l.n; m.visible = l.n > 0; } const a = l.all ? 0 : l.still, k = l.n - a; l.all = false; if (k <= 0) continue;
-      for (const [q, w] of [[l.M, 16], [l.C, 3]]) { q.addUpdateRange(a * w, k * w); q.needsUpdate = true; }
+      for (const [q, w] of l.X ? [[l.M, 16], [l.C, 3], [l.X, 4]] : [[l.M, 16], [l.C, 3]]) { q.addUpdateRange(a * w, k * w); q.needsUpdate = true; }
     }
   }
 }

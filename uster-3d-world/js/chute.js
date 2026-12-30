@@ -1,4 +1,5 @@
 // Falling and the parachute. The mode begins with a jump out of the helicopter, or when Space is pressed during a deep fall, and ends on the feet, on the ground or on a roof.
+import { POSE } from './folk.js';
 import * as THREE from 'three';
 import { SOLID, Mover, seek } from './physics.js';
 import { nearOnly } from './pool.js';
@@ -24,7 +25,7 @@ function canopy() {                                          // nine cells acros
 
 export class Chute {
   constructor(game) {
-    this.game = game; this.grp = new THREE.Group(); this.wing = canopy(); this.man = game.people.single(); this.grp.add(this.wing, this.man); this.wing.visible = this.man.visible = false; this.v = new THREE.Vector3(); this.m = new Mover(); this.q = new THREE.Quaternion(); this.open = 0; this.used = false; this.lie = 0; this.D = 1; this.bank = 0; this.a = 0;
+    this.game = game; this.grp = new THREE.Group(); this.wing = canopy(); this.hero = game.hero; this.man = this.hero.mesh; this.grp.add(this.wing); this.wing.visible = this.man.visible = false; this.v = new THREE.Vector3(); this.m = new Mover(); this.q = new THREE.Quaternion(); this.open = 0; this.used = false; this.lie = 0; this.D = 1; this.bank = 0; this.a = 0;
   }
   // v: speed at the start; now: open at once
   enter(x, y, z, v, now = false) {
@@ -55,7 +56,7 @@ export class Chute {
   }
   update(dt) {
     const { p, cam, phys, sound } = this.game, { wing, man, m, open: o } = this, d = this.v; p.pos.lerpVectors(m.p0, m.p1, phys.a); p.pos.y -= FEET; Q.slerpQuaternions(m.q0, m.q1, phys.a); const { x, y, z } = p.pos, q = cam.position;
-    man.visible = !p.fp && this.D > 1.4; man.quaternion.copy(Q).multiply(this.face ||= new THREE.Quaternion().setFromAxisAngle(Y, Math.PI / 2)); man.position.set(x, y + 1.35, z).sub(V.set(0, 1.35, 0).applyQuaternion(Q)); wing.visible = this.used; if (this.used) { wing.position.set(x, y + 1.35, z); wing.quaternion.copy(Q); const w = o * o * (3 - 2 * o); wing.scale.set(.15 + .85 * w, .4 + .6 * w, .08 + .92 * w); }
+    man.visible = !p.fp && this.D > 1.4; this.hero.pose(o > .3 ? POSE.hang : POSE.glide); this.hero.step = 0; this.hero.head = 0; man.quaternion.copy(Q).multiply(this.face ||= new THREE.Quaternion().setFromAxisAngle(Y, Math.PI / 2)); man.position.set(x, y + 1.35, z).sub(V.set(0, 1.35, 0).applyQuaternion(Q)); wing.visible = this.used; if (this.used) { wing.position.set(x, y + 1.35, z); wing.quaternion.copy(Q); const w = o * o * (3 - 2 * o); wing.scale.set(.15 + .85 * w, .4 + .6 * w, .08 + .92 * w); }
     cam.rotation.set(p.pitch, p.yaw, 0); if (p.fp) q.set(x, y + p.eye, z); else {
       const far = this.used ? 5 + 6 * o : 5, e = V.set(Math.sin(p.yaw) * Math.cos(p.pitch), -Math.sin(p.pitch), Math.cos(p.yaw) * Math.cos(p.pitch)), up = 1.6 + o * 1.6, r = phys.ray(x, y + up, z, e.x, e.y, e.z, far + .5, seek('ground', 'fixed')), D = r ? Math.max(.5, r.t - .4) : far; this.D = D < this.D ? D : this.D + (D - this.D) * Math.min(1, dt * 3); q.set(x + e.x * this.D, y + up + e.y * this.D, z + e.z * this.D);
     } const fall = this.used ? 0 : clamp(-d.y / FEEL.fall, 0, 1), fov = 68 + 14 * fall; cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); sound.wind(.05 + .4 * fall ** 1.5);

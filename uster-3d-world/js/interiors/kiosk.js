@@ -1,5 +1,6 @@
 // The kiosk in the pavilion between the station square and the platforms. The outer walls are surveyed; everything inside, all products and all titles are invented.
 import * as THREE from 'three';
+import { HAIR, WEAR, POSE } from '../folk.js';
 
 const WOOD = 0xb48c5c, DARK = 0x262c2f, TEAL = 0x1c6a66, METAL = 0xa3a9ac, PANEL = 0xf2eee5, STEEL = 0x4b5357, SANS = '"Helvetica Neue",Arial,sans-serif';
 const rnd = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
@@ -121,7 +122,7 @@ export const KIOSK = {
   // ---- cashier and customers: place, direction (0 looks towards the square, 1,57 along the counter), colours of top, trousers, skin and hair
   people: simple => [[15.72, 0, 4.45, -1.57, .97, [TEAL, 0x24282b, 0xd9a582, 0x3a2416]], ...(simple ? [] : [[1.28, 0, 3.4, -1.57, 1, [0x8a6d3b, 0x2b3448, 0xe0b394, 0xb9b2a6]], [4.75, 0, 7.72, 0, .95, [0x7a2e2e, 0x39424e, 0xa8754f, 0x1c1511]]])],
   arrive(room) {
-    const { people, props } = room.game, L = this.people(room.simple), m = room.crowd = people.group(L.length, !room.simple); L.forEach(([, , , , , col], i) => m.geometry.attributes.aC.array.set(col, i * 4)); room.turn = L.map(p => p[3]); room.grp.add(m); this.pose(room, L);
+    const { people, props } = room.game, L = this.people(room.simple), m = room.crowd = people.folk.group(L.length, !room.simple); m.castShadow = false; L.forEach(([, , , , , col], i) => { const { aW, aV, aC, aD } = m.geometry.attributes; aC.array.set(col, i * 4); aD.array[i] = [HAIR.bun, HAIR.short + 8 * WEAR.coat, HAIR.long + 8 * WEAR.bag][i]; aW.array[i * 4 + 2] = i ? POSE.phone : POSE.walk; aV.array[i * 4 + 2] = i * 3; }); room.turn = L.map(p => p[3]); room.grp.add(m); this.pose(room, L);
     for (const [u, y, v] of this.night) { const [x, z] = room.out(u, v); props.lamps.push(new THREE.Vector3(x, room.floor + y, z)); }
   },
   pose(room, L = this.people(room.simple)) { const M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0); L.forEach(([u, y, v, , s], i) => room.crowd.setMatrixAt(i, M.compose(new THREE.Vector3(u, y, v), q.setFromAxisAngle(Y, room.turn[i]), new THREE.Vector3(s, s, s)))); room.crowd.instanceMatrix.needsUpdate = true; },
