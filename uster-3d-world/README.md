@@ -192,7 +192,7 @@ Below each mode, one line says how long a picture takes at the station at night 
 
 - **The lake has not been tried by a person.** How swimming feels, how the water sounds and how fast the larger map runs on real devices is open. The limits for drawing and memory are the same as before, and all four modes keep them.
 - The depth of the lake is invented, and so are boats, furniture and signs at the harbour. "The rest of Uster" means the connected town: the separate villages Wermatswil, Sulzbach, Riedikon, Nänikon and Freudwil are not on the map, and what lies around it is only photo and terrain.
-- **Phone Pro is not measured on a phone since it became lighter.** With the larger map, but before that, a computer with an Apple chip ran all four modes at 58 to 60 fps. An iPhone 18 Pro reached on average 60 fps in Fallback, 54 in Phone Pro, 40 in Laptop and 54 in High. A picture in Phone Pro is about a third less work now, measured by drawing in software. That shows the ratio, not the frame rate.
+- **Phone Pro does not hold 60 fps on an iPhone 18 Pro.** On average it reached 60 fps in Fallback, 53 in Phone Pro, 44 in Laptop and 51 in High (31.12.2026, without the small things of the last version). One picture in Phone Pro takes less than 10 ms there, and 16,7 would be enough. So the graphics chip is not the limit, and drawing a third less did not help. My guess is that the phone lowers its clock when there is little to do. A computer with an Apple chip ran all four modes at 58 to 60 fps.
 - That iPhone switches between a fast and a slow state, a factor of three in the speed test. Why is not known.
 - Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
 - The trees of the last version were tested in software only, like everything else. Over dense wood a picture takes about 10 % longer there than before, elsewhere it does not.
@@ -205,7 +205,8 @@ Below each mode, one line says how long a picture takes at the station at night 
 - Underpasses that only OpenStreetMap knows and garage entrances are missing: no open data has their shape or depth. There is no traffic on the motorway.
 - One of the stairs in the eastern station underpass ends at a closed door, because it leads into the station building. A surveyed gallery beside *Bahnweg* is left out.
 - Only the kiosk can be entered. A coffee does not survive a reload.
-- Traffic ignores one-way streets and traffic lights. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
+- Signs come from sources of different age: the street images are from 2015 to 2024. A sign may have been removed or replaced since then.
+- Traffic ignores one-way streets, traffic lights and the new signs. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
 - About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit. Which places are taken is made up. Motorbikes are missing, so their places on the station square are empty.
 - 75 surveyed structures without visible height are left out (underground garages, shelters, tanks).
 - After a hit the helicopter is upright again within 3 seconds in more than 99 % of the cases, otherwise a little later. Trees stop it like a pole does: their crowns are not solid.
@@ -233,7 +234,7 @@ python tools/build_details.py DETAILS_DIR SURVEY_DIR OVERTURE_DIR SWISSTOPO_DIR 
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 55 groups: the whole story, the lake, swimming, the new quarters, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 20 minutes
+node tools/check.cjs THREE_DIR                     # 59 groups: the whole story, chimneys, panels and signs, the lake, swimming, the new quarters, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 20 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```

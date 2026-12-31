@@ -495,3 +495,40 @@ What went wrong on the way:
 - The camera kept walking while the benchmark compared the parts of the picture, about 14 m on a phone. Found when I read the change once more. It stands still now, and the check fails when it does not.
 
 All 55 check groups passed. The benchmark file and its check were corrected during that run, before their own groups started. Not tested: the frame rate on a phone.
+
+# Phase 11: real small things from open data (31.12.2026)
+
+Chimneys, solar panels, gutters, traffic signs, lines, parking bays, kerbs, cabinets and shrubs, in Laptop and High. All in one new file (`data/details.bin`, 697 kB), the other map files did not change.
+
+**Test on the iPhone 18 Pro with phase 10 (31.12.2026, 19:46)**
+
+| Mode | before | with phase 10 | one picture alone, ms |
+|---|---|---|---|
+| Fallback | 60 | 60 | 2,5 to 5,0 |
+| Phone Pro | 54 | 53 | 7,0 to 9,9 |
+| Laptop | 40 | 44 | 8,5 to 35,4 |
+| High | 54 | 51 | 17,6 to 20,0 |
+
+- A third less work in Phone Pro did not make it smoother. The new columns show why: one picture takes less than 10 ms when nothing waits for the screen, and there are 16,7. So the graphics chip is not the limit there. Laptop has more to draw and held 56 to 60 fps at the first four places, more than Phone Pro at each of them.
+- My guess: with little to do the phone lowers its clock and then misses single pictures. The processor time per picture doubles at the same moment (3 to 6 ms), which fits. It cannot be proved from a web page.
+- The slow state came again in the last three places of Laptop (speed test 716 to 1 074 instead of about 2 000), and High, which ran after it, was fast again.
+- *late %* showed 0 to 6 %, although 53 fps mean that about every fourth picture came late. This phone has a 120 Hz screen, so a late picture probably comes after 25 ms, and my limit was 25,4. It is a third of a turn now (22 ms).
+- Phone Pro does not get the new things yet. `?extras=0.5` switches them on there, so that both can be compared on the phone.
+
+**What the data can do, tried before building**
+- Raw laser points (19 to 31 per m²) show chimneys very well, the coarse surface grid does not: it has bumps on 90 % of the roofs with a fire heating and on 83 % of the others. So every chimney here is measured, and the heating register is not needed.
+- The register of power plants knows 683 houses with solar panels. The photo of the game does not show them well enough. The summer photo of the canton (2026, 10 cm) does, on 635 of them. A fixed colour for "panel" failed: roofs differ too much. What works is the bluest and darkest part of the roof, as large as the registered power needs.
+- My plan was to guess the place on the other houses. I left them out instead.
+- Roofs carry a photo in which houses lean by about 1 m, up to 2 m. So the panels are moved onto their picture in the game, otherwise you see them twice.
+- On flat roofs the laser sees the raised edges of tilted panels as long boxes. They are recognised and become panels.
+- Mapillary knows the kind and place of signs well, but which way they face only roughly. It decides which street a sign belongs to, the side of the road decides the rest. Compared with ten street images: the kind was right in all, the direction within 9 degrees in eight. The other two were a no-parking sign, which stands along the street, and the back one of a pair at a crossing.
+
+**What it costs**
+- Time per picture, drawn in software at the seven places, before and after: Laptop 7 585 and 7 602 ms (0,2 % more), High 11 754 and 11 873 ms (1,0 % more), Phone Pro 5 267 and 5 296 ms (0,6 % more, but it draws the same as before, so that is the error of the measurement).
+- Laptop was 1 MB over its limit at first (201 of 200 MB). The kerb stones alone took 1,8 MB. They share their corners now, and islands far away leave the graphics memory.
+
+What went wrong on the way:
+- 45 panels lay 10 to 20 cm inside the roof, 4 stuck out over an edge. Now each one is set on the roof that the game draws.
+- Parking bays were painted on a steep bank at the hospital. Bays on slopes of more than about 12 % are left out.
+- Half of the islands were dropped at first because a traffic lane touches them. Now only the touched part stays flat.
+- Three faults were in my new checks, not in the game: the car did not rise on the kerb (at 40 km/h the springs swallow a small island, so I measure the wheels now), it "got stuck" on trees and a low garden wall behind the island, and the same test counted wheels in the air.
