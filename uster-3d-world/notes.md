@@ -453,3 +453,42 @@ What went wrong on the way:
 - The reflections on wet streets start from the same kind of point and got the same fix.
 - The models of near trees became a little brighter by this, so the light through the needles of far firs had to be measured again. New check group *stripes*.
 - All 55 check groups passed in one complete run on the final code, 22 minutes on four processor cores.
+
+# Phase 10: smooth on the phone (31.12.2026)
+
+- Occasion: benchmarks of a person on a computer with an Apple chip (all modes 58 to 60 fps) and on an iPhone 18 Pro. Average over the seven places:
+
+| Mode | before the new look | with it | with the larger map |
+|---|---|---|---|
+| Fallback | 60 | 60 | 60 |
+| Phone Pro | 60 | 55 | 54 |
+| Laptop | 59 | 43 | 40 |
+| High | 56 | 37 | 54 |
+
+- The larger map did not make it slower, the new look did. The phone also switches between a fast and a slow state (speed test about 2 290 or about 750). High ran last and still faster than Laptop, so it is not simply heat.
+- The game started in Fallback on that phone, although Phone Pro held 54 fps.
+
+**Where the time goes**
+- Measured by drawing in software, all seven places, sum of the time per picture in Phone Pro at 874 x 402 points: 3 425 ms before the new look, 6 413 ms after it. The ground alone was about half: it read every surface picture (asphalt, gravel, grass, concrete ...) for every point and then used one or two of them.
+- Now a surface picture is only read where that surface is, and only as near as its grain can be seen (70 m in Phone Pro). Roofs and walls do the same. 5 224 ms after the first step, which changes nothing in the picture, so Laptop and High got it as well.
+- One instead of four samples for this grain in Phone Pro, and the glare in the same small format as the picture: 4 302 ms, a third less than 6 413. In the upright format of a phone, three of the places: 1 457 instead of 2 303 ms.
+- Pictures before and after by day, at night, in the rain and at the harbour differ by 0,5 to 1,1 of 255 on average, and part of that is birds and people. Asphalt is a little smoother from about 4 m on.
+
+**Too many triangles**
+- The computer showed 802 000 triangles in Phone Pro, the limit is 800 000. My check used a narrower window (16:9) and missed it. In a wide one (2,2:1) it was 827 000, and High was over its limit too (2 009 000).
+- Every house piece is 512 m wide, but the sharp shadow map covers some 70 m around the player. So it drew up to four whole pieces for a few houses. The worker sorts the triangles of a piece into 16 parts of 128 m now, and each part is left out when it is not in view. Number and position of all 999 108 corners are exactly the same as before.
+- Phone Pro 735 000, High 1 826 000, Laptop 1 069 000, Fallback 295 000, all in the wide window. Finding the visible parts takes 0,6 ms per picture on this machine.
+
+**Choice of mode**
+- The test always draws the full resolution. While playing, the game lowers it when needed. Demanding 57 fps in the test from Phone Pro was too strict; 40 are enough. A Fallback stored by the old rule does not count any more.
+- The control of the resolution took up to 19 ms per picture for smooth. On a 60 Hz screen that is one late picture in five, so it did nothing on the phone. The limit is 18 ms now, one in eight.
+
+**Benchmark**
+- Safari does not tell how long the graphics chip works. New: a few pictures after each place that do not wait for the screen, the speed test repeated at each place, the share of late pictures, and at the end the time without each part of the picture. It is meant to show in the next test what slows this phone down.
+- "Without shadows" was slower than "with" in one trial here. Differences of less than about 10 % say nothing in software. The full picture is measured again at the end as a control.
+
+What went wrong on the way:
+- My plan said that Phone Pro hardly uses the depth of its picture. Wrong: the haze in the last step reads it in every frame. It stays.
+- Drawing the near shadow only in every second frame was an idea as well. It does not help: the frames with shadow would still be late.
+- My first measurements were useless. For about 30 frames after loading, the game draws every shader once so that nothing stutters later, and that was included. Now I wait until it is finished.
+- A new check compared the corners with `count.town` in `world.json` and failed. That number is the space reserved for them, not the exact count. I compared with the version before instead.

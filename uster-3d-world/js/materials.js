@@ -7,8 +7,8 @@ export const U = { night: { value: 0 }, time: { value: 0 }, noise: { value: null
 
 // Where a point of the map finds its photo and ground masks. The nearest map pieces are sharp layers of array textures,
 // tIdx says which layer holds which piece (photo, mask; 255 = not loaded); tOver covers the whole map, tFar the hills around it.
-export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 }, uSoft: { value: 3.4 }, uDetail: { value: 190 }, uLake: { value: -1e9 } };      // uLake: height of the lake's surface
-export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk,uSoft,uDetail,uLake;
+export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 }, uSoft: { value: 3.4 }, uDetail: { value: 190 }, uGrain: { value: 150 }, uLake: { value: -1e9 } };      // uLake: height of the lake's surface; uGrain: how far the fine structure of surfaces is drawn
+export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk,uSoft,uDetail,uGrain,uLake;
 float inMap(vec2 p){vec2 q=(p-uMap.xy)/uMap.zw;return step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
 vec2 layersAt(vec2 p){return inMap(p)<.5?vec2(255.):floor(texelFetch(tIdx,ivec2(clamp((p-uMap.xy)/uChunk,vec2(0.),uMap.zw/uChunk-.01)),0).rg*255.+.5);}
 vec2 chunkUv(vec2 p){return fract((p-uMap.xy)/uChunk);}
@@ -77,28 +77,30 @@ float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.
     vec2 ga=px_*(.9922/uChunk),gb=py_*(.9922/uChunk);vec3 m=vec3(maskUv(p),lay.y);A=(textureGrad(tMa,m,ga,gb)*255.-128.)/32.;B=vec3(A.a,(textureGrad(tMb,m,ga,gb).rg*255.-128.)/32.);
     if(vD>.5){A.b=B.x=-4.;A.g=max(A.g,-A.r);}                              // on a bridge the stream or the railway is below; what is not road is pavement
     vec2 fw=abs(px_)+abs(py_);float px=max(fw.x,fw.y)*.7+.012;
-    float near=1.-smoothstep(30.,150.,dc);vec4 nm=N_(.11),nl=N_(.013),nf=vec4(.5);if(near>0.)nf=N_(.9);
-    vec3 photo=base*.82;if(near>0.)base=mix(base,softAt(p),near*.7);
+    float near=1.-smoothstep(30.,150.,dc),nd=1.-smoothstep(uGrain*.2,uGrain,dc);vec4 nm=N_(.11),nl=N_(.013),nf=vec4(.5);if(near>0.&&B.r>-1.)nf=N_(.9);
+    vec3 photo=base*.82;
+    // what is here: each surface picture is only read where its surface can be seen (none has the value of its mean)
+    const vec4 none=vec4(0.,0.,.5,.5);float hard=smoothstep(-px,px,B.b),wk=smoothstep(-px,px,A.g),rd=smoothstep(-px,px,A.r),open0=(1.-hard)*(1.-wk)*(1.-rd);
+    if(near>0.&&open0>0.)base=mix(base,softAt(p),near*.7);
     // meadow and soil
-    vec4 tu=D_(3.,.83),t2=D_(3.,.27);float bare=smoothstep(.68,.86,nl.g*.6+nm.b*.45);
-    vec3 green=meadow(base,nl,nm)*mix(1.,.34+1.45*tu.a*(.55+.9*t2.a),near);green=mix(green,vec3(.115,.088,.058)*(.6+.8*tu.b),bare*.55*near);
-    vec3 col=green;gN=vec3(tu.x+t2.x*.6,0.,tu.y+t2.y*.6)*.30*near;gR=.97;
+    vec4 tu=none,t2=none;if(nd>0.&&open0>0.){tu=D_(3.,.83);t2=D_(3.,.27);}float bare=smoothstep(.68,.86,nl.g*.6+nm.b*.45);
+    vec3 green=meadow(base,nl,nm)*mix(1.,.34+1.45*tu.a*(.55+.9*t2.a),nd);green=mix(green,vec3(.115,.088,.058)*(.6+.8*tu.b),bare*.55*near);
+    vec3 col=green;gN=vec3(tu.x+t2.x*.6,0.,tu.y+t2.y*.6)*.30*nd;gR=.97;
     // paved: asphalt in its own grain, two sizes so that it does not repeat
-    vec4 as=D_(0.,1.15);const mat2 ro_=mat2(.788,.616,-.616,.788);vec4 a2=det(0.,ro_*p,ro_*px_,ro_*py_,.43);a2.xy=a2.xy*ro_;float grain=mix(1.,(.25+1.5*as.a)*(.55+.9*a2.a),near*.9);vec2 an=(as.xy*.34+a2.xy*.20)*near*(1.-smoothstep(6.,40.,dc)*.6);
+    vec4 as=none,a2=none,co=none;const mat2 ro_=mat2(.788,.616,-.616,.788);if(open0<1.&&nd>0.||wet>.01)as=D_(0.,1.15);if(open0<1.&&nd>0.){a2=det(0.,ro_*p,ro_*px_,ro_*py_,.43);a2.xy=a2.xy*ro_;}if(wk>0.&&rd<1.&&nd>0.)co=mix(none,D_(1.,.4),nd);
+    float grain=mix(1.,(.25+1.5*as.a)*(.55+.9*a2.a),nd*.9);vec2 an=(as.xy*.34+a2.xy*.20)*nd*(1.-smoothstep(6.,40.,dc)*.6);
     // car parks, forecourts
-    float hard=smoothstep(-px,px,B.b);vec4 co=D_(1.,.4);
     vec3 pave=vec3(.150,.147,.142)*grain*(.78+.44*nm.g)*(.88+.24*nl.g);col=mix(col,pave,hard);gN=mix(gN,vec3(an.x,0.,an.y)*.5,hard);gR=mix(gR,.88,hard);
     // pavements, asphalted like most in Switzerland, slightly lighter than the road
-    float wk=smoothstep(-px,px,A.g);
     vec3 walk=vec3(.168,.166,.162)*mix(grain,.5+co.a,.35)*(.82+.36*nm.b);
     float seam=smoothstep(.49,.5,abs(fract(nl.b*9.+nm.g*.2)-.5))*near;
     walk*=1.-.32*seam;col=mix(col,walk,wk);gN=mix(gN,vec3(an.x,0.,an.y)*.42,wk);gR=mix(gR,.9,wk);
     // railway ballast
-    float bl=smoothstep(-px-.3,px+.3,B.r+(nf.r-.5)*.5);vec4 ba=D_(4.,.55);
+    float bl=smoothstep(-px-.3,px+.3,B.r+(nf.r-.5)*.5);vec4 ba=none;if(bl>0.&&nd>0.&&rd<1.)ba=D_(4.,.55);
     vec3 stone=mix(vec3(.17,.135,.105),vec3(.33,.30,.27),ba.a)*(.25+1.5*ba.a)*(.75+.5*nm.g);
-    col=mix(col,mix(vec3(.20,.17,.145),stone,near),bl);gN=mix(gN,vec3(ba.x,0.,ba.y)*1.25*near,bl);gR=mix(gR,.95,bl);
+    col=mix(col,mix(vec3(.20,.17,.145),stone,nd),bl);gN=mix(gN,vec3(ba.x,0.,ba.y)*1.25*nd,bl);gR=mix(gR,.95,bl);
     // carriageway: patches with sealed edges, worn wheel tracks, oil in the middle of the lane, cracks and manhole covers
-    float rd=smoothstep(-px,px,A.r),pe=nl.g-.62,pf=nm.b-.7,patchy=smoothstep(0.,.006,pe)*.20+smoothstep(0.,.008,pf)*.12,tar=(smoothstep(.012,0.,abs(pe))+smoothstep(.014,0.,abs(pf)))*near;
+    float pe=nl.g-.62,pf=nm.b-.7,patchy=smoothstep(0.,.006,pe)*.20+smoothstep(0.,.008,pf)*.12,tar=(smoothstep(.012,0.,abs(pe))+smoothstep(.014,0.,abs(pf)))*near;
     float track=box1(A.r,.75,1.35,.22)+box1(A.r,2.1,2.7,.25);
     vec3 road=vec3(.082,.083,.087)*grain*(.80+.40*nm.g)*(1.-patchy)*(1.+.16*track-.20*box1(A.r,1.45,1.95,.3)*nm.b);road*=1.-.45*tar;
     float crack=(1.-smoothstep(.0,.0045,abs(nm.g-.5)))*smoothstep(.45,.7,nl.b)*near;road*=1.-.45*crack;
@@ -163,7 +165,7 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     else if(st==6){pw=.75;ph=1.2;sill=1.5;wall=vec3(.52,.47,.39);}
     else if(st==7)wall=vec3(.42,.29,.18);      // the restaurant at the lake: timber and glass from floor to ceiling
     if(st<3){float q=clamp((fh-.35)/2.6,.8,1.35);ph*=q;sill*=q;}
-    vec4 dt=st==5||st==7?det(6.,tp,dx_,dy_,.5):st==6?det(5.,tp,dx_,dy_,.45):det(st==2||st==3?1.:2.,tp,dx_,dy_,st<2?1.1:.5);fN=dt.xy*near_*(st==6?1.1:st==5?.8:st<2?.34:.2);
+    vec4 dt=vec4(0.,0.,.5,.5);if(near_>0.)dt=st==5||st==7?det(6.,tp,dx_,dy_,.5):st==6?det(5.,tp,dx_,dy_,.45):det(st==2||st==3?1.:2.,tp,dx_,dy_,st<2?1.1:.5);fN=dt.xy*near_*(st==6?1.1:st==5?.8:st<2?.34:.2);
     if(st==5||st==7)wall*=mix(1.,.35+1.3*dt.a,near_);else if(st==6)wall*=mix(1.,.30+1.4*dt.a,near_);else if(st==3){wall*=mix(1.,.90+.20*dt.a,near_);fN*=.4;}else wall*=mix(1.,.72+.56*dt.a,near_);
     if(st==3){wall*=.86+.14*smoothstep(-.4,.4,sin(U_*31.4))*step(aa.x,.08)+.07*step(.08,aa.x);if(aa.x<.08)fN.x+=cos(U_*31.4)*.5*(1.-aa.x*12.);}
     float rest=st==7?1.:0.,isShop=max(shop,rest)*step(V_,3.35)*step(st==4?1.:0.,.5);
@@ -263,11 +265,11 @@ varying vec3 vW,vWN;vec3 rN;float rR;`, {
     color_fragment: `
     vec3 fn=normalize(vWN);float l=length(fn.xz);vec2 s=l>.02?fn.xz/l:vec2(0.,1.);vec2 q=vec2(dot(vW.xz,vec2(-s.y,s.x)),-dot(vW.xz,s)/max(fn.y,.2));
     float aa=fwidth(q.y)+fwidth(q.x);rN=vec3(0.);rR=.88;vec2 px_=dFdx(vW.xz),py_=dFdy(vW.xz);
-    vec3 c=photoAt(vW.xz,layersAt(vW.xz).x);float close=1.-smoothstep(10.,45.,distance(vW,cameraPosition));c=mix(c,softAt(vW.xz),close*.65);c=mix(vec3(dot(c,vec3(.33))),c,1.12)*1.05+.006;
+    vec3 c=photoAt(vW.xz,layersAt(vW.xz).x);float close=1.-smoothstep(10.,45.,distance(vW,cameraPosition));if(close>0.)c=mix(c,softAt(vW.xz),close*.65);c=mix(vec3(dot(c,vec3(.33))),c,1.12)*1.05+.006;
     float near=1.-smoothstep(12.,70.,distance(vW,cameraPosition));
     if(fn.y<.985){float row=q.y/.34,ri=floor(row),cx=q.x/.24+.5*mod(ri,2.),det=(1.-smoothstep(.03,.13,aa))*near;
       c*=mix(1.,(.78+.44*h1(vec2(floor(cx),ri)))*(.45+.6*smoothstep(0.,.22,fract(row)))*(.8+.25*smoothstep(.5,.2,abs(fract(cx)-.5))),det*.85);vec3 ac=vec3(-s.y,0.,s.x),dn=normalize(vec3(-s.x*fn.y,l,-s.y*fn.y));rN=(ac*(fract(cx)-.5)*-1.3+dn*(.35-.5*fract(row)))*det;rR=.74;}
-    else{vec4 g=det(4.,vW.xz,px_,py_,.8);c*=mix(1.,.45+1.15*g.a,near);rN=vec3(g.x,0.,g.y)*.6*near;rR=.95;}c*=1.-.35*uCl[1].w;rR=mix(rR,.38,uCl[1].w*.8);
+    else{vec4 g=vec4(0.,0.,.5,.5);if(near>0.)g=det(4.,vW.xz,px_,py_,.8);c*=mix(1.,.45+1.15*g.a,near);rN=vec3(g.x,0.,g.y)*.6*near;rR=.95;}c*=1.-.35*uCl[1].w;rR=mix(rR,.38,uCl[1].w*.8);
     if(!gl_FrontFacing)c=vec3(.16,.13,.10);
     diffuseColor.rgb=c;`,
     roughnessmap_fragment: 'roughnessFactor=rR;',

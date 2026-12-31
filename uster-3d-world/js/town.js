@@ -97,24 +97,27 @@ export const tight = g => {                                  // directions and c
   const n = g.attributes.normal, c = g.attributes.color, N = g.attributes.position.count, four = (a, A, k) => { for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) A[i * 4 + j] = Math.round(a.array[i * a.itemSize + j] * k); return new THREE.BufferAttribute(A, 4, true); };
   if (n?.array instanceof Float32Array) g.setAttribute('normal', four(n, new Int8Array(N * 4), 127)); if (c?.array instanceof Float32Array && c.itemSize === 3 && c.array.every(v => v <= 1)) { const C = four(c, new Uint16Array(N * 4), 65535); for (let i = 3; i < N * 4; i += 4) C.array[i] = 65535; g.setAttribute('color', C); } return g;
 };
-// Walls, roofs and garden walls of all map pieces: one drawing for each of the three, in which every piece can be switched on and off and is left out when it is not in view.
+// Walls, roofs and garden walls of all map pieces: one drawing for each of the three. In it, every piece has 16 parts of 128 m, which can be switched on and off and are left out when they are not in view.
+// The sharp shadow map only covers some 70 m around the player, whole pieces of 512 m would be mostly wasted there.
 // The worker built the vertex arrays, coordinates are 1/80 m around the middle of the piece.
 class Batch extends THREE.BatchedMesh {
-  constructor(name, mat, pieces, room, cast, close) { super(pieces, Math.max(room, 3), 0, mat); this.name = name; this.close = close; this.left = room; this.castShadow = cast; this.receiveShadow = true; this.frustumCulled = false; }
+  constructor(name, mat, parts, room, cast, close) { super(parts, Math.max(room, 3), 0, mat); this.name = name; this.close = close; this.left = room; this.castShadow = cast; this.receiveShadow = true; this.frustumCulled = false; }
   onBeforeShadow(r, o, cam, shadowCam, g, m) { if (this.close && shadowCam.userData.wide) this._multiDrawCount = 0; else super.onBeforeShadow(r, o, cam, shadowCam, g, m); }      // close: only in the near shadow map, see nearOnly in pool.js
 }
 export class Town {
   constructor(w, fence) {                                    // w.count.town: how many corners the three have in all, counted by tools/build_levels.py; fence: shadows of garden walls, see quality.js
-    this.n = w.ni * w.nj; this.grp = new THREE.Group(); this.wait = 0; this.make = { walls: [facadeMaterial(), true, false], roofs: [roofMaterial(), true, false], garden: [fenceMaterial(), fence > 0, fence === 1] }; this.all = {}; Object.keys(this.make).forEach((k, i) => { this.all[k] = [this.batch(k, w.count.town[i])]; });
+    this.n = w.ni * w.nj * 16; this.grp = new THREE.Group(); this.wait = 0; this.make = { walls: [facadeMaterial(), true, false], roofs: [roofMaterial(), true, false], garden: [fenceMaterial(), fence > 0, fence === 1] }; this.all = {}; Object.keys(this.make).forEach((k, i) => { this.all[k] = [this.batch(k, w.count.town[i])]; });
   }
   batch(k, room) { const [mat, cast, close] = this.make[k], b = new Batch(k, mat, this.n, room, cast, close); this.grp.add(b); return b; }
-  add(d, cx, cz) {
-    const M = new THREE.Matrix4().makeScale(1 / 80, 1 / 80, 1 / 80).setPosition(cx, 0, cz); this.wait = 0; return Object.keys(this.make).filter(k => d[k].pos.length).map(k => {
-      const a = d[k], n = a.pos.length / 4, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a.pos, 4)); if (this.all[k].at(-1).geometry.attributes.aP) g.setAttribute('aP', g.attributes.position);
-      if (a.f) { g.setAttribute('aF', new THREE.BufferAttribute(a.f, 4)); g.setAttribute('aS', new THREE.BufferAttribute(a.s, 4)); } if (a.col) g.setAttribute('color', new THREE.BufferAttribute(a.col, 4, true)); g.computeBoundingSphere();
-      let b = this.all[k].at(-1); if (b.left < n) this.all[k].push(b = this.batch(k, n)); b.left -= n; const i = b.addInstance(b.addGeometry(g)); b.setMatrixAt(i, M); b.geometry.setAttribute('aP', b.geometry.attributes.position);      // aP: the same numbers once more, but all four of them; see NORMAL in materials.js
-      return { name: k, geometry: keep ? g : null, x: cx, z: cz, show: v => { if (b.getVisibleAt(i) !== v) b.setVisibleAt(i, v); } };
-    });
+  add(d, cx, cz) {                                           // returns the parts: name, shape, middle (X, Z), show(yes or no)
+    const M = new THREE.Matrix4().makeScale(1 / 80, 1 / 80, 1 / 80).setPosition(cx, 0, cz), L = []; this.wait = 0; for (const k in this.make) {
+      const a = d[k], n = a.pos.length / 4; if (!n) continue; let b = this.all[k].at(-1); if (b.left < n) this.all[k].push(b = this.batch(k, n)); b.left -= n;
+      for (let q = 0; q < 16; q++) {
+        const from = a.cuts[q], to = a.cuts[q + 1]; if (from === to) continue; const g = new THREE.BufferGeometry(), set = (name, A, one) => A && g.setAttribute(name, new THREE.BufferAttribute(A.subarray(from * 4, to * 4), 4, one)); set('position', a.pos); if (b.geometry.attributes.aP) g.setAttribute('aP', g.attributes.position); set('aF', a.f); set('aS', a.s); set('color', a.col, true); g.computeBoundingSphere();
+        const i = b.addInstance(b.addGeometry(g)); b.setMatrixAt(i, M); b.geometry.setAttribute('aP', b.geometry.attributes.position);      // aP: the same numbers once more, but all four of them; see NORMAL in materials.js
+        L.push({ name: k, geometry: keep ? g : null, x: cx, z: cz, X: cx + (q % 4 - 1.5) * 128, Z: cz + ((q >> 2) - 1.5) * 128, show: v => { if (b.getVisibleAt(i) !== v) b.setVisibleAt(i, v); } });
+      }
+    } return L;
   }
   free() { if (keep || ++this.wait !== 4) return; for (const b of this.grp.children) for (const a of new Set(Object.values(b.geometry.attributes))) { a.bytes = a.array.byteLength; a.array = null; } }      // everything is on the graphics chip: called every frame once all pieces are there
 }

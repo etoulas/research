@@ -64,6 +64,15 @@ const STONE = rgb(0x9b968b), slim = p => { let A = 0, P = 0; for (let i = 0, j =
 function bend(o) {
   const { pos: p, nor: n } = o; for (let i = 0; i < p.length; i += 4) { const l = Math.abs(n[i]) + Math.abs(n[i + 1]) + Math.abs(n[i + 2]) || 1; let x = n[i] / l, z = n[i + 2] / l; if (n[i + 1] < 0) [x, z] = [(1 - Math.abs(z)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (z < 0 ? -1 : 1)]; p[i + 3] = Math.round((x + 1) * 127) * 256 + Math.round((z + 1) * 127) - 32768; } delete o.nor;
 }
+// Sorts the triangles of a piece by 16 parts of 128 m, so that town.js can leave out each part that is not in view. o.cuts: first corner of every part, and the end
+const PARTS = 4, SIDE = 128 * SCALE;
+function sort(o) {
+  const p = o.pos, n = p.length / 12, k = new Uint8Array(n), to = new Uint32Array(PARTS * PARTS + 1), at = v => Math.max(0, Math.min(PARTS - 1, Math.floor(v / 3 / SIDE + PARTS / 2)));
+  for (let i = 0, q = 0; i < n; i++, q += 12) to[(k[i] = at(p[q + 2] + p[q + 6] + p[q + 10]) * PARTS + at(p[q] + p[q + 4] + p[q + 8])) + 1]++;
+  for (let i = 0; i < PARTS * PARTS; i++) to[i + 1] += to[i]; const next = to.slice(), order = new Uint32Array(n); for (let i = 0; i < n; i++) order[next[k[i]]++] = i;
+  for (const a of ['pos', 'f', 's', 'col']) if (o[a]) { const A = o[a], w = A.length / n, B = new A.constructor(A.length); for (let i = 0; i < n; i++) B.set(A.subarray(order[i] * w, (order[i] + 1) * w), i * w); o[a] = B; }
+  o.cuts = Array.from(to, v => v * 3);
+}
 async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
   const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
@@ -131,7 +140,7 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
     if (foot) out.bar(up(a, -.02), up(b, -.02), .12, .3, concrete, k); for (const y of [foot + .28, foot + .62, foot + .98]) out.bar(up(a, y), up(b, y), y > foot + .9 ? .03 : .014, y > foot + .9 ? .05 : .03, steel, k); for (const q of [a, b]) if (!posts.has(q.join())) posts.add(q.join()) && out.box(q, [(b[0] - a[0]) * k, (b[2] - a[2]) * k], [-(b[2] - a[2]) * k, (b[0] - a[0]) * k], -.025, .025, -.1, foot + .98, -.025, .025, steel);
     for (const t of [[a, b, up(b, 1.05 + foot)], [a, up(b, 1.05 + foot), up(a, 1.05 + foot)]]) for (const q of t) fence.push(Math.round((q[0] - cx) * SCALE), Math.round(q[1] * SCALE), Math.round((q[2] - cz) * SCALE), 0);
   }
-  const d = out.done(); for (const o of [w, r, d]) bend(o); const bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = more?.trees ? D.trees.filter((v, i) => !more.trees.includes(i >> 2)) : D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos, fence]), hard = Float32Array.from(out.hard);
+  const d = out.done(); for (const o of [w, r, d]) bend(o); const bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = more?.trees ? D.trees.filter((v, i) => !more.trees.includes(i >> 2)) : D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos, fence]), hard = Float32Array.from(out.hard); for (const o of [w, r, d]) if (o.pos.length) sort(o);
   return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, reeds: D.reeds.slice(), segs: s, solid, hard, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h, o: b.o })), props: D.props }, [w.pos.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, d.pos.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, solid.v.buffer, solid.i.buffer, hard.buffer]];
 }
 

@@ -128,15 +128,15 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 193 | 185 | 161 | 85 |
-| Triangles, at most | 1 951 000 | 1 169 000 | 784 000 | 344 000 |
+| Draw calls, at most | 197 | 193 | 172 | 89 |
+| Triangles, at most | 1 826 000 | 1 069 000 | 735 000 | 295 000 |
 | Textures and shapes in graphics memory | 335 MB | 197 MB | 124 MB | 68 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
-Highest values at the 25 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above town, wood, harbour and lake (calculated memory, without the screen buffers).
+Highest values at the 25 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above town, wood, harbour and lake (calculated memory, without the screen buffers), in a window more than twice as wide as high.
 
-- **Automatic choice:** Laptop on computers, Phone Pro on phones and tablets that are fast enough in a short test, otherwise Fallback. After *Test all modes* the best mode that held 57 fps is used. A choice in the settings is remembered and always wins.
-- **While playing** the resolution drops when frames take too long, then grass, shadows and tree distance. It rises again when there is room.
+- **Automatic choice:** Laptop on computers, Phone Pro on phones and tablets that are fast enough in a short test, otherwise Fallback. After *Test all modes* the best mode that held 57 fps is used. For Phone Pro 40 fps are enough there: the test always draws the full resolution, and while playing the game can lower it to a third of the pixels. A choice in the settings is remembered and always wins.
+- **While playing** the resolution drops when about one frame in eight comes late, then grass, shadows and tree distance. It rises again when there is room.
 - **After a crash** the game starts in Fallback, says so and offers the way back.
 - `?q=high`, `laptop`, `phone` or `fallback` in the address forces a mode.
 
@@ -153,7 +153,15 @@ Phone Pro only has the glare and the exposure of this, Fallback has none of the 
 
 ## Measure it on your device
 
-Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *Settings, Show performance*. The overlay shows frame rate, slowest 1 % of frames, load, physics time and memory. *35 s benchmark* always runs the same route, now with a flight over the town as the seventh place. *Test all modes* runs all four in a row in 3 to 4 minutes and ends with a text to copy. A mode that the browser ended gets a second try, and the text says how far it got.
+Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *Settings, Show performance*. The overlay shows frame rate, slowest 1 % of frames, load, physics time and memory. *40 s benchmark* always runs the same route, now with a flight over the town as the seventh place. *Test all modes* runs all four in a row in 3 to 4 minutes and ends with a text to copy. A mode that the browser ended gets a second try, and the text says how far it got.
+
+Three columns help to find out why a device is not smooth:
+
+- **late %:** pictures that came at least half a turn of the screen too late.
+- **alone ms:** how long one picture takes when nothing waits for the screen. Below 16,7 ms the device could do 60 fps.
+- **speed:** the short test that also picks the mode, repeated at every place. If it falls during the run, the device has slowed itself down, for example because it is warm or saves power.
+
+Below each mode, one line says how long a picture takes at the station at night without one of its parts (shadows, clouds, glare, trees, ground, houses). The part that saves the most is the one that slows the device down.
 
 ## How it works
 
@@ -169,7 +177,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - Buildings you can enter are listed in `js/interiors.js`. Their walls are left out of the map pieces and built with windows, a sliding door and a room behind. What is inside comes from a plan like `js/interiors/kiosk.js`; another building needs little more than such a file. The light indoors is calculated once while loading and stored in the surfaces, so it costs nothing while playing. Goods and people are drawn within 60 m only.
 - Bridges and underpasses (`js/levels.js`) are the reason why nothing asks "how high is the ground here" any more, but "how high is it for something at this height". Around openings the terrain grid is replaced by exact pieces. All five underpasses are one shape of which only the part nearby is drawn, with light calculated beforehand (`js/passages.js`).
 - The helicopters are bodies in the same engine. Trains throw them off the track, and they push parked cars. If one is wedged between walls, only its cabin stays solid until it has slipped out to the open side.
-- The town is three drawings in all, one each for walls, roofs and garden walls, in which every piece can be switched on and off. Walls that nobody can see are left out when the map is built.
+- The town is three drawings in all, one each for walls, roofs and garden walls, in which every piece has 16 parts of 128 m that are left out when they are not in view. The sharp shadow map covers some 70 m around the player and draws 7 such parts instead of whole pieces. Walls that nobody can see are left out when the map is built.
 - The Greifensee (`js/lake.js`) is one surface with the surveyed shore. The bed below it belongs to the terrain; light gets lost in the water with every metre. Harbour, boats, furniture and birds are in `js/harbour.js`.
 - `js/world.js` streams, `js/chunk-worker.js` unpacks, `js/town.js` draws terrain, buildings and railway, `js/materials.js` holds the shaders, `js/quality.js` the modes, `js/physics.js` the solid world, `js/cars.js` everything that can be pushed, `js/actors.js` traffic, pedestrians and trains. What the player can do is in `js/walk.js`, `js/car.js`, `js/heli.js`, `js/chute.js` and `js/shop.js`; the values for how it feels are at the top of each. The game itself is in `js/play.js` (tasks, races, taxi), `js/story.js` (texts and places, a new task needs only a few lines there), `js/gps.js` (routes), `js/menu.js` (menu, photo mode) and `js/marks.js`; the picture in `js/post.js`, `js/sky.js` and `js/weather.js`; people and cars in `js/folk.js` and `js/autos.js`; sound in `js/audio.js` and `js/music.js`.
 
@@ -177,7 +185,8 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 
 - **The lake has not been tried by a person.** How swimming feels, how the water sounds and how fast the larger map runs on real devices is open. The limits for drawing and memory are the same as before, and all four modes keep them.
 - The depth of the lake is invented, and so are boats, furniture and signs at the harbour. "The rest of Uster" means the connected town: the separate villages Wermatswil, Sulzbach, Riedikon, Nänikon and Freudwil are not on the map, and what lies around it is only photo and terrain.
-- **Not measured on real devices.** The new picture is more work for the graphics card than before. The modes adapt while playing and I kept within fixed limits for drawing, but frame rates in the next to last point below are from the older version. If it stutters, *Settings* has the lighter modes.
+- **Phone Pro is not measured on a phone since it became lighter.** With the larger map, but before that, a computer with an Apple chip ran all four modes at 58 to 60 fps. An iPhone 18 Pro reached on average 60 fps in Fallback, 54 in Phone Pro, 40 in Laptop and 54 in High. A picture in Phone Pro is about a third less work now, measured by drawing in software. That shows the ratio, not the frame rate.
+- That iPhone switches between a fast and a slow state, a factor of three in the speed test. Why is not known.
 - Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
 - The trees of the last version were tested in software only, like everything else. Over dense wood a picture takes about 10 % longer there than before, elsewhere it does not.
 - One fault was described as "something that appears and disappears". I found and fixed several causes: facades whose windows flickered, and now the bright bar at the end of the light of other cars. Whether one of these was meant can only be seen on the real screen.
@@ -195,7 +204,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 - After a hit the helicopter is upright again within 3 seconds in more than 99 % of the cases, otherwise a little later. Trees stop it like a pole does: their crowns are not solid.
 - An empty helicopter needs up to about 90 seconds to land from high up.
 - Needs WebAssembly. Where it is turned off, for example in the iPhone's Lockdown Mode, the start page says so.
-- Tested in headless Chromium with software rendering. On real hardware, one laptop with an Apple chip was measured with physics but before the helicopter: all four modes ran at 60 fps, the limit of its screen, and physics took 0 to 1 ms per picture. An iPhone 18 Pro was measured with the kiosk but before bridges and underpasses: Fallback at 60 fps everywhere, Laptop at 60 fps except from above (54) and at the station at night (52), High at 39 to 60 fps. The browser ended Phone Pro during that test. The page now gives its memory back before it changes the mode; whether that helps has not been measured on a phone yet.
+- Tested in headless Chromium with software rendering. For real devices see the points above. In an earlier test the browser on the iPhone ended Phone Pro. The page now gives its memory back before it changes the mode, and in the three tests since then it did not happen again.
 
 ## Rebuild the data
 

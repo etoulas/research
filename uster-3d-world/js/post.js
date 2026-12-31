@@ -109,9 +109,9 @@ export class Post {
   }
   resize() {
     const s = this.r.getDrawingBufferSize(new THREE.Vector2()); if (s.x === this.w && s.y === this.h) return; const { o } = this, w = this.w = Math.max(16, s.x), h = this.h = Math.max(16, s.y); this.free(); const { MathUtils: M } = THREE;
-    const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; const T = this.T = { main: target(w, h, { depthBuffer: true, depthTexture: dt, samples: this.q.msaa ? 4 : 0, ...(o.ssr ? {} : { format: THREE.RGBFormat }) }) }; if (!o.ssr) T.main.texture.type = THREE.UnsignedInt101111Type;
+    const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; const small = t => { if (!o.ssr) t.texture.type = THREE.UnsignedInt101111Type; return t; }, slim = o.ssr ? {} : { format: THREE.RGBFormat }, T = this.T = { main: small(target(w, h, { depthBuffer: true, depthTexture: dt, samples: this.q.msaa ? 4 : 0, ...slim })) };      // without reflections 4 instead of 8 bytes per pixel are enough
     if (o.ao) { T.ao = target(w / 2, h / 2, { format: THREE.RGFormat, filter: THREE.NearestFilter }); T.ao2 = target(w / 2, h / 2, { format: THREE.RGFormat, filter: THREE.NearestFilter }); } if (o.rays) for (const k of ['rays', 'rays2']) T[k] = target(w / 4, h / 4, { format: THREE.RGFormat, filter: THREE.NearestFilter }); if (o.ssr) T.ssr = target(w / 2, h / 2); if (o.sharp) T.last = target(w, h, { f16: false });
-    this.glow = []; for (let i = 0, a = w >> 1, b = h >> 1; i < o.bloom && Math.min(a, b) > 3; i++, a >>= 1, b >>= 1) this.glow.push(target(a, b));
+    this.glow = []; for (let i = 0, a = w >> 1, b = h >> 1; i < o.bloom && Math.min(a, b) > 3; i++, a >>= 1, b >>= 1) this.glow.push(small(target(a, b, slim)));
     this.c.tD.value = dt; this.snap = Math.max(this.snap, 2);
   }
   free() { for (const t of [...Object.values(this.T || {}), ...(this.glow || [])]) { t.depthTexture?.dispose(); t.dispose(); } this.T = null; }
