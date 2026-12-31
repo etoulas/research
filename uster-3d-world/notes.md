@@ -477,7 +477,7 @@ What went wrong on the way:
 **Too many triangles**
 - The computer showed 802 000 triangles in Phone Pro, the limit is 800 000. My check used a narrower window (16:9) and missed it. In a wide one (2,2:1) it was 827 000, and High was over its limit too (2 009 000).
 - Every house piece is 512 m wide, but the sharp shadow map covers some 70 m around the player. So it drew up to four whole pieces for a few houses. The worker sorts the triangles of a piece into 16 parts of 128 m now, and each part is left out when it is not in view. Number and position of all 999 108 corners are exactly the same as before.
-- Phone Pro 735 000, High 1 826 000, Laptop 1 069 000, Fallback 295 000, all in the wide window. Finding the visible parts takes 0,6 ms per picture on this machine.
+- Phone Pro 735 000, High 1 826 000, Laptop 1 080 000, Fallback 295 000, all in the wide window. Finding the visible parts takes 0,6 ms per picture on this machine.
 
 **Choice of mode**
 - The test always draws the full resolution. While playing, the game lowers it when needed. Demanding 57 fps in the test from Phone Pro was too strict; 40 are enough. A Fallback stored by the old rule does not count any more.
@@ -492,3 +492,6 @@ What went wrong on the way:
 - Drawing the near shadow only in every second frame was an idea as well. It does not help: the frames with shadow would still be late.
 - My first measurements were useless. For about 30 frames after loading, the game draws every shader once so that nothing stutters later, and that was included. Now I wait until it is finished.
 - A new check compared the corners with `count.town` in `world.json` and failed. That number is the space reserved for them, not the exact count. I compared with the version before instead.
+- The camera kept walking while the benchmark compared the parts of the picture, about 14 m on a phone. Found when I read the change once more. It stands still now, and the check fails when it does not.
+
+All 55 check groups passed. The benchmark file and its check were corrected during that run, before their own groups started. Not tested: the frame rate on a phone.
