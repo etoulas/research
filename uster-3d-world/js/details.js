@@ -26,9 +26,9 @@ function glassy() {                                          // solar cells: mod
   m.onBeforeCompile = s => {
     s.vertexShader = 'varying vec2 vQ,vL;varying float vT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));vQ=position.xz+.5;vT=normal.y;');
     s.fragmentShader = 'varying vec2 vQ,vL;varying float vT;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  float lie=step(vL.y,vL.x*.6);vec2 mod_=max(vec2(1.),floor(vL/mix(vec2(1.7,1.04),vec2(1.04,1.7),lie)+.5)),q=vQ*mod_,fw=fwidth(q),e=abs(fract(q-.5)-.5),size=vL/mod_;
+  float lie=step(vL.y,vL.x*.6);vec2 mod_=max(vec2(1.),floor(vL/mix(vec2(1.7,1.04),vec2(1.04,1.7),lie)+.5)),q=vQ*mod_,fw=max(fwidth(q),vec2(1e-5)),e=abs(fract(q-.5)-.5),size=vL/mod_;
   float fr=max(1.-smoothstep(.022,.022+max(fw.x*size.x,.004),e.x*size.x),1.-smoothstep(.022,.022+max(fw.y*size.y,.004),e.y*size.y)),far_=clamp(max(fw.x,fw.y)*1.6,0.,1.);
-  vec2 k=q*floor(size/.158+.5),fk=fwidth(k),c=abs(fract(k-.5)-.5);float cell=(1.-smoothstep(.02,.02+fk.x,c.x)+1.-smoothstep(.02,.02+fk.y,c.y))*(1.-smoothstep(.25,.7,max(fk.x,fk.y)));
+  vec2 k=q*floor(size/.158+.5),fk=max(fwidth(k),vec2(1e-5)),c=abs(fract(k-.5)-.5);float cell=(1.-smoothstep(.02,.02+fk.x,c.x)+1.-smoothstep(.02,.02+fk.y,c.y))*(1.-smoothstep(.25,.7,max(fk.x,fk.y)));
   if(vT>.5)diffuseColor.rgb=mix(diffuseColor.rgb*(1.+.5*cell),vec3(.21,.22,.235),mix(fr,.09,far_)*.8);else diffuseColor.rgb=vec3(.16,.165,.175);`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vT<=.5||fr>.5&&far_<.5)roughnessFactor=.6;');
   }; return m;
 }
