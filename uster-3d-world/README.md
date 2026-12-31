@@ -10,6 +10,8 @@ An open world game in the browser, set in Uster (canton of Zurich): 4,6 x 3,6 km
 **Play:** https://etoulas.github.io/research/uster-3d-world/index.html
 
 ![The title screen](preview-title.jpg)
+![Solar panels and chimneys where they really are](preview-roofs.jpg)
+![Signs, stop line and island with kerb](preview-signs.jpg)
 ![The harbour at the Greifensee](preview-lake.jpg)
 ![Terrace of the Seerestaurant](preview-restaurant.jpg)
 ![The Strandbad from the water](preview-strandbad.jpg)
@@ -56,7 +58,7 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 | 727 street signs, cabinets, chargers, bottle banks, dog bag dispensers, ticket machines and wooden poles. Of 538 signs 340 are mapped or were seen in street images (OpenStreetMap, Mapillary) | 198 signs follow from a rule: a crossing on a main street has its sign. All were moved to the edge of the road, by up to about 8 m. Signs with place names and advertising are missing |
 | Outlines of 251 paved traffic islands (cadastral survey) | Their kerb is 10 cm high everywhere |
 | Which places are car parks | The painted lines: my own calculation, the same one that places the parked cars |
-| Outlines of the gardens (cadastral survey) | 10 582 shrubs in them |
+| Outlines of the gardens (cadastral survey) | 10 582 shrubs and 6,5 km of flower beds in them |
 | Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable, weather, the story and everyone in it |
 | 41 709 trees with measured position and height (some moved a little, because they stood on or right beside a street) | Tree species (evergreen or not is estimated) |
 | Outlines, ramps, stairs and every step of five underpasses; outlines of 40 bridges (cadastral survey). Deck heights and open stairs from the laser scan | Tiles, lamps, signs, posters, graffiti and puddles in the underpasses; height of the ceilings; thickness and railings of the bridges |
@@ -151,7 +153,7 @@ Highest values at the 25 places of the map and at six points in front of and ins
 - **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
 - **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
 - **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them. Grass thins out with distance instead of ending at a line, and it has the colour of the meadow it stands on.
-- **Small things** (Laptop and High): chimneys, solar panels that shine in the sun, gutters, traffic signs, give-way triangles, painted parking bays, kerbs. Signs fall over when a car hits them, chimneys and kerbs are solid (`js/details.js`, `js/signs.js`). Phone Pro and Fallback leave them out. `?extras=0.5` in the address switches them on there as a trial, also for *Test all modes*.
+- **Small things** (Laptop and High): chimneys, solar panels that shine in the sun, gutters, traffic signs, give-way triangles, painted parking bays, kerbs, shrubs and flower beds. Signs fall over when a car hits them, chimneys and kerbs are solid (`js/details.js`, `js/signs.js`). Phone Pro and Fallback leave them out. `?extras=0.5` in the address switches them on there as a trial, also for *Test all modes*.
 - **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street. Near ones are models. Far ones are cards with photographs that the page takes of these models from many sides while loading, with the same light and the same shadows. Every tree changes at its own distance and little by little, so no edge runs over the wood when you fly.
 - **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
 - **Sound and music** are calculated while playing: engine by speed and gear, rain, thunder, steps, bells, birds and four radio stations.

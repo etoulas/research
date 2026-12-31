@@ -9,7 +9,7 @@ import { signPictures } from './signs.js';
 
 const B = (x, y, z, w, h, d, c) => tint(new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z), c), C = (x, y, z, r0, r1, h, c, n = 10) => tint(new THREE.CylinderGeometry(r0, r1, h, n).toNonIndexed().translate(x, y, z), c);
 const J = a => mergeGeometries(a.map(g => (g.deleteAttribute('uv'), g))), SCALE = 80, S = 512;
-const FAR = { roof: 360, panel: 420, gutter: 70, rim: 70, line: 130, tooth: 110, bush: 95 };      // metres, times q.extras
+const FAR = { roof: 360, panel: 420, gutter: 70, rim: 70, line: 130, tooth: 110, bush: 95, bed: 62 };      // metres, times q.extras
 const SHAPES = {                                              // x axis points to the street
   cabinet: [J([B(0, .58, 0, .34, 1.06, .96, 0x8f9a8c), B(0, 1.14, 0, .4, .07, 1.02, 0x7c8779), B(0, .03, 0, .38, .1, 1, 0x8d8b85), B(.175, .58, 0, .01, .98, .015, 0x4c544b), B(.18, .62, .07, .02, .1, .03, 0x33383a)])],
   glass: [J([-1.25, 0, 1.25].flatMap((z, i) => [C(0, .78, z, .5, .56, 1.5, [0x2f6b46, 0x6d7a80, 0x2f6b46][i], 12), C(0, 1.58, z, .28, .5, .14, [0x255638, 0x59656a, 0x255638][i], 12), B(.5, 1.18, z, .1, .24, .28, 0x1c1f20), B(.545, .8, z, .02, .3, .4, 0xe6e6e0)]))],
@@ -48,6 +48,12 @@ function shrub() {                                           // three clumps gro
   const one = (d, r, x, y, z, seed) => { const g = new THREE.IcosahedronGeometry(r, d), p = g.attributes.position; g.deleteAttribute('uv'); for (let i = 0; i < p.count; i++) { const X = p.getX(i) / r, Y = p.getY(i) / r, Z = p.getZ(i) / r, k = 1 + .2 * Math.sin(X * 6.1 + Z * 4.3 + seed) * Math.cos(Y * 5.7 + X * 3.9 + seed * 2); p.setXYZ(i, X * r * k + x, Y * r * k + y, Z * r * k + z); } return g; };
   const g = mergeGeometries([one(1, .78, 0, .1, 0, 0), one(0, .6, .5, -.12, .28, 2), one(0, .55, -.42, -.05, -.4, 4)]); g.computeVertexNormals(); const n = g.attributes.normal, p = g.attributes.position; for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i) + .4, p.getZ(i)) || 1; n.setXYZ(i, n.getX(i) * .45 + p.getX(i) / l * .55, n.getY(i) * .45 + (p.getY(i) + .4) / l * .55, n.getZ(i) * .45 + p.getZ(i) / l * .55); } return g;
 }
+function bed() {                                             // one metre of flowers: soil, leaves and blossoms. White corners take the colour of the copy
+  let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, G = [B(0, -.02, 0, 1.04, .1, .74, 0x3a2b1f)], up = g => { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * .5, .8, n.getZ(i) * .5); return g; };
+  for (let i = 0; i < 34; i++) { const h = .15 + rnd() * .2; G.push(up(tint(new THREE.ConeGeometry(.028 + rnd() * .03, h, 3, 1, true).toNonIndexed().translate(0, h / 2, 0).rotateX((rnd() - .5) * 1.1).rotateZ((rnd() - .5) * 1.1).translate((rnd() - .5) * .9, .02, (rnd() - .5) * .58), [0x3f5a26, 0x4c6b2d, 0x35491f, 0x587a35][i % 4]))); }
+  for (let i = 0; i < 22; i++) G.push(up(tint(new THREE.TetrahedronGeometry(.034 + rnd() * .022).rotateY(rnd() * 6).translate((rnd() - .5) * .94, .17 + rnd() * .17, (rnd() - .5) * .62), 0xffffff))); return J(G);
+}
+function flowers() { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor=vec4(color.r>.99?instanceColor.rgb:color,1.);'); }; m.customProgramCacheKey = () => 'flowers'; return m; }
 
 export class Details {
   constructor(d, ter, q, props, phys) {
@@ -56,6 +62,7 @@ export class Details {
     pool('roof', stack(), plain, { cast: true, tint: true }); pool('panel', new THREE.BoxGeometry(1, 1, 1), glassy(), { size: 8 }); pool('gutter', gutter(), metal, { size: 12 }); pool('rim', tint((g => (g.deleteAttribute('uv'), g))(new THREE.BoxGeometry(1, 1, 1)), 0xa3a6a5), metal, { size: 12 });
     pool('line', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), white, { size: 3 }); const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute([-.3, 0, -.25, -.3, 0, .25, .3, 0, 0], 3)); t.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); pool('tooth', t, white);
     pool('bush', shrub(), leafy(new THREE.MeshStandardMaterial({ roughness: .85 })), { cast: q.things > .9, tint: true });
+    pool('bed', bed(), flowers(), { tint: true });
     this.grp.add(...Object.values(this.pools).map(p => p.grp)); for (const [n, [geo, far]] of Object.entries(SHAPES)) props.make(n, geo, null, (far || 170) * k);
     props.kind('sign', new Pool([{ to: 190 * k, parts: [{ geo: plate(), mat: signMaterial(signPictures(q.text < 1 ? 64 : q.msaa && q.photos > 8 && q.things >= 1 ? 160 : 96)), cast: true, tint: true }] }]));
     this.curb = new THREE.MeshStandardMaterial({ color: 0xa9a69e, roughness: .85 });
@@ -73,6 +80,7 @@ export class Details {
     { const m = []; for (const [x, z, a, l, w] of this.rows('line', k)) { const N = Math.max(1, Math.ceil(l / 170)), A = a / 1000, L = l / 100 / N; for (let i = 0; i < N; i++) { const o = (i + .5 - N / 2) * L; this.tilt(m, X(x) + Math.cos(A) * o, Z(z) + Math.sin(A) * o, A, L + .02, w / 100); } } put('line', m); }
     { const m = []; for (const [x, z, a] of this.rows('tooth', k)) this.tilt(m, X(x), Z(z), a / 1000, 1, 1); put('tooth', m); }
     { const m = [], col = [], K = new THREE.Color(), hue = [0x35491f, 0x3f5a26, 0x4a5a2c, 0x2f4a26, 0x55602c, 0x3b4f2a]; let i = 0; for (const [x, z, r, h, kind] of this.rows('bush', k)) { const R = r / 100, H = h / 100, px = X(x), pz = Z(z); if (ter.levels.pit(px, pz, ter.h(px, pz), .5)) continue; stand({ set: v => m.push(...v) }, i++, px, ter.at(px, pz) + H * .45, pz, x + z, R, H * .62, R * (.85 + (x & 7) * .04)); K.set(hue[(kind + (x & 3)) % 6]); col.push(K.r, K.g, K.b); } put('bush', m, col); }
+    { const m = [], col = [], K = new THREE.Color(), hue = [0xd8342c, 0xf0ece0, 0xe9b32a, 0x8a4fb5, 0xe58fb0, 0xe2702a]; let i = 0; for (const [x, z, a, kind] of this.rows('bed', k)) { const px = X(x), pz = Z(z); if (ter.levels.pit(px, pz, ter.h(px, pz), .5)) continue; stand({ set: v => m.push(...v) }, i++, px, ter.at(px, pz), pz, -a / 1000, 1, .85 + (x & 3) * .12, 1); K.set(hue[kind]); col.push(K.r, K.g, K.b); } put('bed', m, col); }
     this.kerbs(c);
   }
   kerbs(c) {                                                 // paved islands: 10 cm high, a stone all around, the top is the ground as it was

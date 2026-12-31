@@ -498,7 +498,7 @@ All 55 check groups passed. The benchmark file and its check were corrected duri
 
 # Phase 11: real small things from open data (31.12.2026)
 
-Chimneys, solar panels, gutters, traffic signs, lines, parking bays, kerbs, cabinets and shrubs, in Laptop and High. All in one new file (`data/details.bin`, 697 kB), the other map files did not change.
+Chimneys, solar panels, gutters, traffic signs, lines, parking bays, kerbs, cabinets and shrubs, in Laptop and High. All in one new file (`data/details.bin`, 735 kB), the other map files did not change.
 
 **Test on the iPhone 18 Pro with phase 10 (31.12.2026, 19:46)**
 
