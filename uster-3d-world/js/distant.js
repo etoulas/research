@@ -6,8 +6,8 @@ import { AIR } from './air.js';
 
 // width and height of the pictures in metres; BASE: height of the lowest leaves; ROUND: the crown as an egg: height of its middle, radius, half its height
 export const SIZE = [[7.4, 11], [5.8, 15], [4.2, 5], [5, 12.6]], BASE = [2.9, .9, 1.1, 2.6], ROUND = [[6.6, 2.75, 3.4], [6.2, 2.1, 7.6], [2.85, 1.45, 1.6], [7.3, 1.85, 4.2]], ROUGH = [.7, .95, .7, .7];
-// Measured against the models with tools/check.cjs (group trees): how much sun and sky light a flat picture gets, so that it is as bright as the model with its many layers, and how much its thin twigs are thickened
-const GAIN = [[.70, .94, 1], [.42, 1.42, .86], [.69, .95, 1], [.66, .98, 1.02]];
+// Measured against the models with tools/check.cjs (group trees): how much sun and sky light a flat picture gets, so that it is as bright as the model with its many layers, how much its thin twigs are thickened, and how much light shines through
+const GAIN = [[.70, .94, 1, 1], [.42, 1.42, .86, 1.7], [.69, .95, 1, 1], [.66, .98, 1.02, 1]];
 // uEye: the camera, also while the shadows are drawn; uLit: towards sun or moon; uFade: how far models reach, and between which distances the shadow of the own leaves
 // turns from the shadow map into a formula; uPix: half the height of the picture in pixels; uCast: 0 for the wide shadow map, 1 for the near one
 export const T = { uEye: { value: new THREE.Vector3() }, uLit: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: new THREE.Vector3(72, 16, 36) }, uPix: { value: 500 }, uCast: { value: 0 } };
@@ -135,11 +135,11 @@ export class Cards {
         vC_.w=clamp(log2(${f(P.F * .5)}/(q_*sqrt(D_.x*D_.y))*distance(uEye,C_)/(projectionMatrix[1][1]*uPix))-.35,0.,4.);\n`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed=fade>0.?placed():C_;');
       s.fragmentShader = LOOK(P) + DITHER + WAY + CROWN + 'varying vec4 vQ;flat in vec4 vI;flat in vec3 vT,vR_,vS_,vTo;\n' + s.fragmentShader
-        .replace('#include <map_fragment>', `if(vI.z<1.&&dith(gl_FragCoord.xy)>=vI.z)discard;float k=vI.w;vec3 gain=${some(i => `vec3(${GAIN[i].map((v, j) => f(i === 1 && j === 2 && P.F < 100 ? .62 : v))})`)};vec4 c_=look(tCol,vC_.w),n_=vec4(.5);bool leaf_=c_.a*gain.z>.2;if(leaf_)n_=look(tNor,max(0.,vC_.w-1.));float deep_=clamp(n_.a/max(c_.a,.05),0.,1.1),sky_=deep_*vT.r;diffuseColor=vec4(c_.rgb/max(c_.a,.02)*vT,c_.a*gain.z);
+        .replace('#include <map_fragment>', `if(vI.z<1.&&dith(gl_FragCoord.xy)>=vI.z)discard;float k=vI.w;vec4 gain=${some(i => `vec4(${GAIN[i].map((v, j) => f(i === 1 && j === 2 && P.F < 100 ? .62 : v))})`)};vec4 c_=look(tCol,vC_.w),n_=vec4(.5);bool leaf_=c_.a*gain.z>.2;if(leaf_)n_=look(tNor,max(0.,vC_.w-1.));float deep_=clamp(n_.a/max(c_.a,.05),0.,1.1),sky_=deep_*vT.r;diffuseColor=vec4(c_.rgb/max(c_.a,.02)*vT,c_.a*gain.z);
         if(leaf_){float a=dot(vR_,vR_),b=dot(vQ.xyz,vR_),c=dot(vQ.xyz,vQ.xyz)-1.,d=b*b-a*c;float t=d>0.?(sqrt(d)-b)/a*.86:0.;vec3 q=vQ.xyz+vR_*(d>0.?t:-b/a),via=vTo*t*(.55+.6*deep_);crown(wayOut(q,vS_),vQ.w-dot(via,uLit),1.,true,via);}`)      // seen are the leaves just below the surface of the egg that faces the viewer
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=${some(i => f(ROUGH[i]))};`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{vec3 n=n_.xyz*2.-1.;normal=normalize((viewMatrix*vec4(vI.x*n.x+vI.y*n.z,n.y+1e-4,vI.x*n.z-vI.y*n.x,0.)).xyz);}')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=mix(.40,.82,smoothstep(.30,.85,deep_));' + LEAVES('sky_') + `reflectedLight.directDiffuse*=gain.x;reflectedLight.indirectDiffuse*=gain.y*${ao ? 'mix(.56,.82,smoothstep(.3,.95,deep_))' : '1.'};`);
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=mix(.40,.82,smoothstep(.30,.85,deep_));vec3 own_=reflectedLight.directDiffuse;' + LEAVES('sky_') + `reflectedLight.directDiffuse=mix(own_,reflectedLight.directDiffuse,gain.w)*gain.x;reflectedLight.indirectDiffuse*=gain.y*${ao ? 'mix(.56,.82,smoothstep(.3,.95,deep_))' : '1.'};`);
     }; m.customProgramCacheKey = () => 'card';
     return [m, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: FADE + CARD(P) + 'uniform float uCast;void main(){card(uLit);vC_.w=1.;gl_Position=uCast>.5&&fadeAt(aT.xyz)<.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(placed(),1.);}', fragmentShader: LOOK(P) + 'void main(){if(look(tCol,vC_.w).a<.4)discard;gl_FragColor=vec4(1.);}' })];
   }

@@ -427,7 +427,7 @@ What went wrong on the way:
 **Checks**
 - New groups: *lake* (Seeweg to the harbour on foot, every jetty both ways, in and out of the water at 27 places, nobody can stand below the surface, no jump on the map ends in the water), *water* (cars, helicopters, parachute, ten minutes at random around the harbour) and *quarters* (ways to all new places, traffic there, Sulzbacherstrasse to the edge of the map and back).
 - The limits for drawing and memory are measured at the new places and above the lake too.
-- Two older checks got new numbers because the map is larger: 14 road bridges instead of 8, and trees that reach more than 1,3 m over a street may be 1,5 % instead of 1 %. These are tall trees beside country roads, with branches high above the street.
+- Two older checks got new numbers because the map is larger: 14 road bridges instead of 8, and trees that reach more than 1,3 m over a street were allowed to be 1,5 % instead of 1 %. That second change was the easy way out, see below.
 - `check_precision.py` meets all its targets. Not tested, because it can't be done here: how it feels to swim, how the lake sounds, and the frame rate on real devices.
 
 **Put together with the other changes of 30.12.2026**
@@ -436,3 +436,20 @@ What went wrong on the way:
 - The larger map showed a gap in these rules. Two cars stood in the way of traffic exactly at the end of a street, where the zone to keep free was cut off straight. The distance to the line cars drive on counts now as well.
 - A helicopter that a train had pushed away stopped leaning at 42°, and the game took that for standing. Its limit was 44°, the one in the check 36°. Both are 35° to 36° now.
 - New group *strict_lake*: harbour, restaurant, beach and swimming with the strict shaders, by day, at sunset, in the rain and at night.
+
+**Two sessions, one wish**
+- Another session had built the same extension at the same time (pull request 13). Both used the same frame and the same pieces, 163 of the changed files are the same byte by byte. The branches can't be merged: 96 map files differ, and both have their own lake. So I compared them line by line and took over by hand what was better there:
+  - Trees right at a kerb may be a little narrower (42 instead of 46 %). With that the old limit of 1 % for crowns over the street holds again: it is 0,75 %. I had raised the limit instead.
+  - Large calm and ruffled patches on the lake, and a long path of light towards a low sun. From above my water was plain and dark.
+  - A check that drives a car along Seeweg, and one for the buildings at the lake. I had only tested Seeweg on foot.
+  - The lake in `check_precision.py`: outline, surface and bed.
+  - `trimesh` and `embreex` were missing in the list of Python packages.
+- Not taken over: houses and trees that end at 800 to 2 600 m. All house files together are 3,8 MB, and the view over the whole town would be gone.
+
+**Dark stripes, an old fault**
+- Comparing the pictures of both versions showed faint horizontal stripes on water, meadows and asphalt. They were in both, and in the published version as well.
+- I switched off one step of the picture after the other. It was the contact shadows. They are calculated at half size, so each of their points lies exactly between two pixels of the depth picture. Rounding took the upper one in some rows and the lower one in others, and those rows got half the light (0,53 instead of 0,99).
+- My first fix was wrong: no stripes any more, but flat water was dark everywhere (0,69). Now every point is calculated in the middle of a pixel, and what lies in the plane of a surface does not shade it. On the lake the rows differ by 0,002 instead of 0,13.
+- The reflections on wet streets start from the same kind of point and got the same fix.
+- The models of near trees became a little brighter by this, so the light through the needles of far firs had to be measured again. New check group *stripes*.
+- All 55 check groups passed in one complete run on the final code, 22 minutes on four processor cores.
