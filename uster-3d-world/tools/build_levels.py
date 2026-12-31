@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import frame as F
 from frame import X0, X1, Z0, Z1, CHUNK, NI, NJ
-import levels_plan as PLAN
+import levels_plan as PLAN, parking
 from levels_light import bake
 
 SURV, CACHE, OUT = sys.argv[1:4]
@@ -617,11 +617,17 @@ for d in bridges:                                             # a narrow bridge 
     if len(d["l"]) > 1 or d["n"] not in ids or Polygon(np.array(d["p"], dtype=float).reshape(-1, 2) / 100).area / mid.length > 5.2: continue
     for e in G["e"]:
         q = np.array(e[4]).reshape(-1, 2) / 10; l = LineString(q); o = l.distance(mid.interpolate(.5, normalized=True))
-        if e[3] != ids[d["n"]] or not .3 < o < 3: continue
-        u0, u1 = (P[0] - P[1]) / math.dist(P[0], P[1]), (P[-1] - P[-2]) / math.dist(P[-1], P[-2]); M = np.r_[[P[0] + u0 * 4], P[[0, -1]], [P[-1] + u1 * 4]]; t = [l.project(Point(v)) for v in M]
-        if t[0] > t[-1]: M, t = M[::-1], t[::-1]
-        if t[0] < 9 or t[-1] > l.length - 9: continue
-        at_ = [l.project(Point(v)) for v in q]; new = [v for v, k in zip(q, at_) if k < t[0] - 8] + list(M) + [v for v, k in zip(q, at_) if k > t[-1] + 8]; e[4] = [int(round(v * 10)) for p in new for v in p]; print("traffic moved to the middle of the bridge", d["n"], f"{o:.1f} m")
+        if e[3] != ids[d["n"]] or o > 3: continue
+        if o > .3:                                            # not when it is there already
+            u0, u1 = (P[0] - P[1]) / math.dist(P[0], P[1]), (P[-1] - P[-2]) / math.dist(P[-1], P[-2]); M = np.r_[[P[0] + u0 * 4], P[[0, -1]], [P[-1] + u1 * 4]]; t = [l.project(Point(v)) for v in M]
+            if t[0] > t[-1]: M, t = M[::-1], t[::-1]
+            if t[0] < 9 or t[-1] > l.length - 9: continue
+            at_ = [l.project(Point(v)) for v in q]; new = [v for v, k in zip(q, at_) if k < t[0] - 8] + list(M) + [v for v, k in zip(q, at_) if k > t[-1] + 8]; e[4] = [int(round(v * 10)) for p in new for v in p]
+        lane_ = parking.lanes([e])[0][1]; out = 0
+        for i, j in {key(*p) for p in shapely.get_coordinates(lane_)}:      # nobody parks in the new lane
+            m = [k for k, (x, z, a) in enumerate(chunk(i, j)["props"].get("car", [])) if parking.body(x / 100, z / 100, a).intersection(lane_).area > .1]; out += len(m)
+            if m: q_ = extra[i, j].setdefault("props", {}); q_["car"] = sorted({*q_.get("car", []), *m})
+        print("traffic in the middle of the bridge", d["n"], f"{o:.1f} m beside it before,", out, "parked cars taken out")
 way = [p for r in W["roads"] if r[1] == ids["Dammstrasse"] for p in [np.array(r[3]).reshape(-1, 2)]]; one = min(way, key=lambda p: math.dist(p[-1] / 10, (-219.8, -234.2))); two = min(way, key=lambda p: math.dist(p[0] / 10, (-243.9, -198.9)))
 line = np.r_[one[:-1], [(-2184, -2345), (-2217, -2300), (-2405, -2034), (-2440, -1986)], two[1:]]; G["e"].append([nodes[tuple(int(v) for v in one[0])], nodes[tuple(int(v) for v in two[-1])], 6.1, ids["Dammstrasse"], [int(v) for v in line.ravel()], 1])
 json.dump(W, open(f"{OUT}/world.json", "w"), separators=(",", ":"), ensure_ascii=False)

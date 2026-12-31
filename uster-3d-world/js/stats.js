@@ -85,7 +85,7 @@ export function next(row) {                                  // stores a result 
   const t = session.get('test'); if (!t) return; t.done.push({ ...row, first: t.first }); t.at = t.first = null; if (++t.i < t.modes.length) return session.set('test', t); session.set('test', null); learn(t.done); session.set('result', text(t.done));
 }
 function text(list) {
-  const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Uschter zu Fuss, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(probe(speed))}`, navigator.userAgent];
+  const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Grand Tour: Uster City, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(probe(speed))}`, navigator.userAgent];
   for (const m of list) {
     L.push('', MODES[m.key].name + (m.failed ? ': stopped, ' + m.failed : `, ${m.size}, screen ${m.hz} Hz, ${num(m.mem)} MB textures and shapes${m.first ? ', second try after: ' + m.first : ''}`)); if (m.failed) continue; const row = c => c.map((v, i) => i ? String(v).padStart(9) : v.padEnd(15)).join('');
     L.push(row(['', 'fps', 'low 1 %', 'CPU ms', 'physics', 'phys 1 %', 'GPU ms', 'calls', '1000 tri']), ...m.rows.map(r => row([r.place, num(r.fps, 1), num(r.low, 1), num(r.cpu, 1), num(r.phy, 1), num(r.phy99, 1), num(r.gpu, 1), num(r.calls), num(r.tris / 1000)])));
