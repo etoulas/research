@@ -5,23 +5,24 @@
 // rain: drops at once, birds: how many.
 // env: size of the surroundings in reflections. text: sharpness of signs, 1 is 512 pixels per metre.
 // fence: shadows of garden walls, 2 everywhere, 1 nearby only, 0 none. reeds: share of the tufts at the lake. sky: size of the picture of the clouds. detail: size of the pictures of surfaces.
+// grain: how far the fine structure of the ground is drawn, and samples per lookup for all surfaces.
 // post: steps of the picture pipeline (post.js): ao contact shadows (directions, steps), rays light in the air, ssr reflections on wet ground, bloom sizes of the glare, blur when driving fast, sharp.
 export const MODES = {
   high: {
     name: 'High', note: 'For a computer with a graphics card', pixels: 5e6, msaa: true, aniso: 8, fine: 4, photos: 9, photoSize: 2048, masks: 9, maskSize: 1024, near: [60, 4096], wide: [240, 4096],
-    grass: [42000, 20], meadow: [24000, 62], trees: 95, boxes: 330, cars: [70, 300], things: 1, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 1500, people: 46, faces: 25, traffic: 26, lamps: 5, fence: 2, autos: 7, fineCars: 1, fx: 260, kinds: 4, leaves: 1.5, pics: [7, 160], env: 256, text: 1, rain: 7000, birds: 46, sky: [2048, 768], reeds: 1, detail: 512, post: { ao: [3, 5], rays: 14, ssr: 26, bloom: 6, blur: 7, sharp: .16 }
+    grass: [42000, 20], meadow: [24000, 62], trees: 95, boxes: 330, cars: [70, 300], things: 1, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 1500, people: 46, faces: 25, traffic: 26, lamps: 5, fence: 2, autos: 7, fineCars: 1, fx: 260, kinds: 4, leaves: 1.5, pics: [7, 160], env: 256, text: 1, rain: 7000, birds: 46, sky: [2048, 768], reeds: 1, detail: 512, grain: [150, 8], post: { ao: [3, 5], rays: 14, ssr: 26, bloom: 6, blur: 7, sharp: .16 }
   },
   laptop: {
     name: 'Laptop', note: 'For computers without a graphics card', pixels: 2.1e6, msaa: true, aniso: 4, fine: 2, photos: 9, photoSize: 2048, masks: 4, maskSize: 1024, near: [45, 2048], wide: [170, 2048],
-    grass: [14000, 15], meadow: [9000, 46], trees: 72, boxes: 220, cars: [44, 250], things: .85, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 420, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: [6, 128], env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], reeds: .8, detail: 512, post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
+    grass: [14000, 15], meadow: [9000, 46], trees: 72, boxes: 220, cars: [44, 250], things: .85, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 420, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: [6, 128], env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], reeds: .8, detail: 512, grain: [150, 4], post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
   },
   phone: {
     name: 'Phone Pro', note: 'For recent phones and tablets with plenty of memory', pixels: 1.4e6, msaa: true, aniso: 4, fine: 1, photos: 4, photoSize: 2048, masks: 4, maskSize: 1024, near: [36, 1536], wide: [130, 1024],
-    grass: [5400, 12], meadow: [3800, 32], trees: 46, boxes: 140, cars: [30, 170], things: .6, view: 9000, sharp: 80, under: 110, blocks: 150, coarse: 270, people: 18, faces: 14, traffic: 12, lamps: 2, fence: 1, autos: 4, fineCars: .5, fx: 90, kinds: 3, leaves: 1, pics: [5, 96], env: 128, text: .5, rain: 2200, birds: 22, sky: [1024, 384], reeds: .5, detail: 256, post: { bloom: 5 }
+    grass: [5400, 12], meadow: [3800, 32], trees: 46, boxes: 140, cars: [30, 170], things: .6, view: 9000, sharp: 80, under: 110, blocks: 150, coarse: 270, people: 18, faces: 14, traffic: 12, lamps: 2, fence: 1, autos: 4, fineCars: .5, fx: 90, kinds: 3, leaves: 1, pics: [5, 96], env: 128, text: .5, rain: 2200, birds: 22, sky: [1024, 384], reeds: .5, detail: 256, grain: [70, 1], post: { bloom: 5 }
   },
   fallback: {
     name: 'Fallback', note: 'Runs almost everywhere, with a shorter view', pixels: .8e6, msaa: false, aniso: 2, fine: 1, photos: 4, photoSize: 1024, masks: 4, maskSize: 512, near: null, wide: [85, 1024],
-    grass: null, meadow: null, trees: 22, boxes: 64, cars: [15, 100], things: .36, view: 900, sharp: 40, under: 50, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1, fence: 0, autos: 3, fineCars: .5, fx: 40, kinds: 3, leaves: .8, pics: [5, 80], env: 128, text: .5, rain: 900, birds: 12, sky: [1024, 320], reeds: .3, detail: 256, post: null
+    grass: null, meadow: null, trees: 22, boxes: 64, cars: [15, 100], things: .36, view: 900, sharp: 40, under: 50, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1, fence: 0, autos: 3, fineCars: .5, fx: 40, kinds: 3, leaves: .8, pics: [5, 80], env: 128, text: .5, rain: 900, birds: 12, sky: [1024, 320], reeds: .3, detail: 256, grain: [60, 1], post: null
   }
 };
 
@@ -41,19 +42,22 @@ export async function choose(url = new URLSearchParams(location.search).get('q')
   return { key: automatic().key, why: 'auto' };
 }
 export function pick(key) { store.set('safe', null); store.set('auto', null); store.set('mode', key); }      // key null: automatic
-export function learn(list) {                                // results of stats.js: from now on the automatic choice is the best mode that held 57 fps
-  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, good = list.filter(m => !m.failed && mean(m.rows.map(r => r.fps)) >= 57).map(m => m.key);
-  store.set('best', probe(c => c && { key: Object.keys(MODES).find(k => good.includes(k)) || 'fallback', gpu: chip(c) })); store.set('auto', null);
+// results of stats.js: from now on the automatic choice is the best mode that held 57 fps. The benchmark always draws the full resolution. While playing, the Governor below
+// lowers it when needed, down to a third of the pixels, so 40 fps in the test are enough for Phone Pro: smooth and a little softer is better than Fallback, where the view ends after 900 m
+const HOLD = { high: 57, laptop: 57, phone: 40 };
+export function learn(list) {
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, good = list.filter(m => !m.failed && mean(m.rows.map(r => r.fps)) >= (HOLD[m.key] || 0)).map(m => m.key);
+  store.set('best', probe(c => c && { v: 2, key: Object.keys(MODES).find(k => good.includes(k)) || 'fallback', gpu: chip(c) })); store.set('auto', null);
 }
 export function probe(f) { const c = document.createElement('canvas').getContext('webgl2'); try { return f(c); } finally { c?.getExtension('WEBGL_lose_context')?.loseContext(); } }      // asks a small drawing area something and gives it back at once
 
 export function automatic() {                                // { key, gpu, rate }, remembered for a month so that the choice does not flip
   const c = document.createElement('canvas'), gl = c.getContext('webgl2', { powerPreference: 'high-performance' }); if (!gl) return { key: 'fallback' };
-  const gpu = chip(gl), old = store.get('auto'); let out = old && old.v === 2 && old.gpu === gpu && Date.now() - old.t < 30 * 864e5 && MODES[old.key] ? old : null;
+  const gpu = chip(gl), old = store.get('auto'); let out = old && old.v === 3 && old.gpu === gpu && Date.now() - old.t < 30 * 864e5 && MODES[old.key] ? old : null;
   if (!out) {
     const { maxTouchPoints: mt, deviceMemory: mem = 8, userAgent: ua } = navigator, mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/.test(ua) || /Macintosh/.test(ua) && mt > 1;
-    const weak = /swiftshader|llvmpipe|software|basic render/i.test(gpu) || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 || mem < (mobile ? 6 : 4), rate = weak || !mobile ? null : speed(gl), best = store.get('best');
-    out = { v: 2, key: best?.gpu === gpu && MODES[best.key] ? best.key : weak || rate !== null && rate < 400 ? 'fallback' : mobile ? 'phone' : 'laptop', gpu, rate, t: Date.now() }; store.set('auto', out);
+    const weak = /swiftshader|llvmpipe|software|basic render/i.test(gpu) || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 || mem < (mobile ? 6 : 4), rate = weak || !mobile ? null : speed(gl), b = store.get('best'), best = b && (b.v === 2 || b.key !== 'fallback') ? b : null;      // Fallback from before version 2 was too strict
+    out = { v: 3, key: best?.gpu === gpu && MODES[best.key] ? best.key : weak || rate !== null && rate < 400 ? 'fallback' : mobile ? 'phone' : 'laptop', gpu, rate, t: Date.now() }; store.set('auto', out);
   }
   gl.getExtension('WEBGL_lose_context')?.loseContext(); return out;
 }
@@ -92,7 +96,7 @@ export class Governor {
   }
   judge(m, s) {
     if (this.hold > 0) { this.hold -= s; return; }
-    if (m <= 19) {                                         // smooth: try the next better level now and then
+    if (m <= 18) {                                         // smooth, at 60 Hz fewer than one picture in eight is late: try the next better level now and then
       this.from = null; this.slow = 0; if ((this.good += s) > 4 && this.trial) this.trial = false;
       if (this.level && this.good > this.wait) { this.good = 0; this.trial = true; this.set(this.level - 1); } return;
     }

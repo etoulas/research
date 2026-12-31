@@ -63,7 +63,7 @@ async function boot() {
   await progress('Loading map data', .05); const engine = Physics.load().then(R => ({ R }), e => ({ e })), world = new World(r, q), w = await world.open(), ter = world.ter;
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
   const noise = world.pool.run('noise3', {}), { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
-  await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); makeDetail(r, q.detail, q.aniso); const sky = new Sky(scene, r, q, await noise), post = game.post = q.post ? new Post(r, scene, cam, q, sky) : null; scene.add(ter.grp, rails, markings(w, ter), world.lake.grp, world.town.grp);
+  await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); makeDetail(r, q.detail, q.grain[1]); const sky = new Sky(scene, r, q, await noise), post = game.post = q.post ? new Post(r, scene, cam, q, sky) : null; scene.add(ter.grp, rails, markings(w, ter), world.lake.grp, world.town.grp);
   await progress('Hanging the shop signs', .45); moveSigns(w); lakeSigns(w, ter); const harbour = new Harbour(world.lake, q, phys); scene.add(harbour.grp); const shops = labels(w, ter, q.aniso, q.text), trees = new Trees(w, ter, r, q, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? new Lawn(ter, U.noise, q.grass, q.meadow) : null;
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn.grp);
   const fx = game.fx = new Fx(q.fx); scene.add(fx.grp); const traffic = new Traffic(w, ter, q.traffic, q.autos), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter), hero = game.hero = new Actor(people.folk); scene.add(traffic.grp, people.grp, trains.grp, hero.mesh);
@@ -105,7 +105,7 @@ async function boot() {
   };
   const pace = game.pace = new Governor(s => { scale = s.scale ?? 1; size(); lawn?.thin(s.lawn ?? 1); trees.R = q.trees * (s.trees ?? 1); sky.half = !!s.half; view.dirty = true; }, () => settings.slow());
   let last = 0; if (Q.has('test')) weather.auto = weather.run = false;
-  const stats = game.stats = new Stats(game, usage);
+  const stats = game.stats = new Stats(game, usage); game.tick = (now, fixed) => tick(now, fixed);
   const tick = (now, fixed) => {
     const t0 = performance.now(), raw = now - last, dt = fixed ?? Math.min(.05, raw / 1000 || .016); last = now; if (!photo.on) U.time.value += dt; r.info.reset(); sky.update(dt); if (game.playing && !fixed) pace.frame(raw);
     if (photo.on) photo.update(dt); else { weather.update(dt); advance(dt); } if (photo.on) ; else if (game.playing) { mode.update(dt); play.update(dt); } else if (game.first) { const a = U.time.value * .02 + 2.2; cam.position.set(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); cam.lookAt(p.pos.x, p.pos.y + 6, p.pos.z); }
