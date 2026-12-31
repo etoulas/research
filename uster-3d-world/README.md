@@ -136,9 +136,9 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 197 | 193 | 172 | 89 |
-| Triangles, at most | 1 826 000 | 1 080 000 | 735 000 | 295 000 |
-| Textures and shapes in graphics memory | 335 MB | 197 MB | 124 MB | 68 MB |
+| Draw calls, at most | 220 | 206 | 172 | 89 |
+| Triangles, at most | 1 853 000 | 1 091 000 | 736 000 | 295 000 |
+| Textures and shapes in graphics memory | 338 MB | 199 MB | 124 MB | 68 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 25 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above town, wood, harbour and lake (calculated memory, without the screen buffers), in a window more than twice as wide as high.
@@ -153,7 +153,7 @@ Highest values at the 25 places of the map and at six points in front of and ins
 - **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
 - **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
 - **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them. Grass thins out with distance instead of ending at a line, and it has the colour of the meadow it stands on.
-- **Small things** (Laptop and High): chimneys, solar panels that shine in the sun, gutters, traffic signs, give-way triangles, painted parking bays, kerbs, shrubs and flower beds. Signs fall over when a car hits them, chimneys and kerbs are solid (`js/details.js`, `js/signs.js`). Phone Pro and Fallback leave them out. `?extras=0.5` in the address switches them on there as a trial, also for *Test all modes*.
+- **Small things** (Laptop and High): chimneys, solar panels that shine in the sun, gutters, traffic signs, give-way triangles, painted parking bays, kerbs, shrubs and flower beds. Signs fall over when a car hits them, chimneys and kerbs are solid (`js/details.js`, `js/signs.js`). Phone Pro and Fallback leave them out. `?extras=0.5` in the address switches them on there as a trial, also for *Test all modes*. In Phone Pro that is about 20 more draw calls and 1 MB.
 - **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street. Near ones are models. Far ones are cards with photographs that the page takes of these models from many sides while loading, with the same light and the same shadows. Every tree changes at its own distance and little by little, so no edge runs over the wood when you fly.
 - **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
 - **Sound and music** are calculated while playing: engine by speed and gear, rain, thunder, steps, bells, birds and four radio stations.
@@ -175,7 +175,7 @@ Below each mode, one line says how long a picture takes at the station at night 
 ## How it works
 
 - The map is cut into 63 pieces of 512 m. A background thread unpacks the shapes of all of them; sharp photos are only kept for the 9 nearest pieces (4 on phones), ground surfaces for the 4 nearest (9 in High).
-- When the start button appears, 14 MB of map are loaded in Fallback and 18 MB in Laptop, about 2 MB more than with the small map. 65 MB if you visit everything, instead of 34. The physics engine adds 1,7 MB.
+- When the start button appears, 14 MB of map are loaded in Fallback and 19 MB in Laptop (0,7 MB of it the small things), about 2 MB more than with the small map. 65 MB if you visit everything, instead of 34. The physics engine adds 1,7 MB.
 - Cars, furniture, balconies, trees and people are drawn from shared buffers (`js/pool.js`) that are refilled with whatever is near and in view. All distant trees are one draw call and one more per shadow map, each with only the trees that matter there (`js/distant.js`).
 - Two shadow maps: a sharp one around the player for every frame, and a wide one for everything that stands still, redrawn only after a few metres or when the sun moves.
 - Lamp lights exist only at night. Their shaders are built in advance, and each one is drawn once with a single triangle while loading or right after, so that a phone does not have to finish it in the middle of the game.
