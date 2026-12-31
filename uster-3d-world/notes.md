@@ -531,4 +531,6 @@ What went wrong on the way:
 - 45 panels lay 10 to 20 cm inside the roof, 4 stuck out over an edge. Now each one is set on the roof that the game draws.
 - Parking bays were painted on a steep bank at the hospital. Bays on slopes of more than about 12 % are left out.
 - Half of the islands were dropped at first because a traffic lane touches them. Now only the touched part stays flat.
+- The old check for landings picked a place in the lake, where the helicopter hovers on purpose. The version before fails there too; whether that place is picked depends on the order in which the map pieces arrive. The check leaves out the lake now.
+- The first flower beds looked like rows of tiny fir trees. Their leaves are narrower and lean in all directions now.
 - Three faults were in my new checks, not in the game: the car did not rise on the kerb (at 40 km/h the springs swallow a small island, so I measure the wheels now), it "got stuck" on trees and a low garden wall behind the island, and the same test counted wheels in the air.
