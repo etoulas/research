@@ -524,7 +524,7 @@ Chimneys, solar panels, gutters, traffic signs, lines, parking bays, kerbs, cabi
 - Mapillary knows the kind and place of signs well, but which way they face only roughly. It decides which street a sign belongs to, the side of the road decides the rest. Compared with ten street images: the kind was right in all, the direction within 9 degrees in eight. The other two were a no-parking sign, which stands along the street, and the back one of a pair at a crossing.
 
 **What it costs**
-- Time per picture, drawn in software at the seven places, before and after: Laptop 7 585 and 7 602 ms (0,2 % more), High 11 754 and 11 873 ms (1,0 % more), Phone Pro 5 267 and 5 296 ms (0,6 % more, but it draws the same as before, so that is the error of the measurement).
+- Time per picture, drawn in software at the seven places, before and after: Laptop 7 596 and 7 624 ms (0,4 % more), High 11 683 and 11 782 ms (0,8 % more), Phone Pro 5 267 and 5 296 ms (0,6 % more, but it draws the same as before, so that is the error of the measurement).
 - Laptop was 1 MB over its limit at first (201 of 200 MB). The kerb stones alone took 1,8 MB. They share their corners now, and islands far away leave the graphics memory.
 
 What went wrong on the way:
@@ -534,3 +534,5 @@ What went wrong on the way:
 - The old check for landings picked a place in the lake, where the helicopter hovers on purpose. The version before fails there too; whether that place is picked depends on the order in which the map pieces arrive. The check leaves out the lake now.
 - The first flower beds looked like rows of tiny fir trees. Their leaves are narrower and lean in all directions now.
 - Three faults were in my new checks, not in the game: the car did not rise on the kerb (at 40 km/h the springs swallow a small island, so I measure the wheels now), it "got stuck" on trees and a low garden wall behind the island, and the same test counted wheels in the air.
+
+All 59 check groups passed in one complete run on the final code, 16 minutes. Not tested: real devices.
