@@ -1,4 +1,4 @@
-// The four device modes. Distances in metres, texture sizes in pixels. aniso, fine: samples per lookup for photos and for the ground's fine grain.
+// The four device modes. Distances in metres, texture sizes in pixels. load: how far the houses and trees of the map are there; beyond that only ground, photo and lake. aniso, fine: samples per lookup for photos and for the ground's fine grain.
 // autos, fineCars: kinds of cars and how finely they are built. fx: how many clouds of dust and smoke at once.
 // kinds, leaves, pics: kinds of trees, leaves on them, pictures for the distance (n x n directions, pixels of each).
 // grass, meadow: tufts of grass close by and farther away, how many and how far they reach.
@@ -9,19 +9,19 @@
 export const MODES = {
   high: {
     name: 'High', note: 'For a computer with a graphics card', pixels: 5e6, msaa: true, aniso: 8, fine: 4, photos: 9, photoSize: 2048, masks: 9, maskSize: 1024, near: [60, 4096], wide: [240, 4096],
-    grass: [42000, 20], meadow: [24000, 62], trees: 95, boxes: 330, cars: [70, 300], things: 1, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 1e9, people: 46, faces: 25, traffic: 26, lamps: 5, fence: 2, autos: 7, fineCars: 1, fx: 260, kinds: 4, leaves: 1.5, pics: [7, 160], env: 256, text: 1, rain: 7000, birds: 46, sky: [2048, 768], detail: 512, post: { ao: [3, 5], rays: 14, ssr: 26, bloom: 6, blur: 7, sharp: .16 }
+    grass: [42000, 20], meadow: [24000, 62], trees: 95, boxes: 330, cars: [70, 300], things: 1, view: 9000, load: 2600, sharp: 110, under: 190, blocks: 190, coarse: 900, people: 46, faces: 25, traffic: 26, lamps: 5, fence: 2, autos: 7, fineCars: 1, fx: 260, kinds: 4, leaves: 1.5, pics: [7, 160], env: 256, text: 1, rain: 7000, birds: 46, sky: [2048, 768], detail: 512, post: { ao: [3, 5], rays: 14, ssr: 26, bloom: 6, blur: 7, sharp: .16 }
   },
   laptop: {
     name: 'Laptop', note: 'For computers without a graphics card', pixels: 2.1e6, msaa: true, aniso: 4, fine: 2, photos: 9, photoSize: 2048, masks: 4, maskSize: 1024, near: [45, 2048], wide: [170, 2048],
-    grass: [14000, 15], meadow: [9000, 46], trees: 72, boxes: 220, cars: [44, 250], things: .85, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 500, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: [6, 128], env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], detail: 512, post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
+    grass: [14000, 15], meadow: [9000, 46], trees: 72, boxes: 220, cars: [44, 250], things: .85, view: 9000, load: 1400, sharp: 110, under: 190, blocks: 190, coarse: 500, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: [6, 128], env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], detail: 512, post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
   },
   phone: {
     name: 'Phone Pro', note: 'For recent phones and tablets with plenty of memory', pixels: 1.4e6, msaa: true, aniso: 4, fine: 1, photos: 4, photoSize: 2048, masks: 4, maskSize: 1024, near: [36, 1536], wide: [130, 1024],
-    grass: [5400, 12], meadow: [3800, 32], trees: 46, boxes: 140, cars: [30, 170], things: .6, view: 9000, sharp: 80, under: 110, blocks: 150, coarse: 350, people: 18, faces: 14, traffic: 12, lamps: 2, fence: 1, autos: 4, fineCars: .5, fx: 90, kinds: 3, leaves: 1, pics: [5, 96], env: 128, text: .5, rain: 2200, birds: 22, sky: [1024, 384], detail: 256, post: { bloom: 5 }
+    grass: [5400, 12], meadow: [3800, 32], trees: 46, boxes: 140, cars: [30, 170], things: .6, view: 9000, load: 1150, sharp: 80, under: 110, blocks: 150, coarse: 350, people: 18, faces: 14, traffic: 12, lamps: 2, fence: 1, autos: 4, fineCars: .5, fx: 90, kinds: 3, leaves: 1, pics: [5, 96], env: 128, text: .5, rain: 2200, birds: 22, sky: [1024, 384], detail: 256, post: { bloom: 5 }
   },
   fallback: {
     name: 'Fallback', note: 'Runs almost everywhere, with a shorter view', pixels: .8e6, msaa: false, aniso: 2, fine: 1, photos: 4, photoSize: 1024, masks: 4, maskSize: 512, near: null, wide: [85, 1024],
-    grass: null, meadow: null, trees: 22, boxes: 64, cars: [15, 100], things: .36, view: 900, sharp: 40, under: 50, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1, fence: 0, autos: 3, fineCars: .5, fx: 40, kinds: 3, leaves: .8, pics: [5, 80], env: 128, text: .5, rain: 900, birds: 12, sky: [1024, 320], detail: 256, post: null
+    grass: null, meadow: null, trees: 22, boxes: 64, cars: [15, 100], things: .36, view: 900, load: 800, sharp: 40, under: 50, blocks: 90, coarse: 180, people: 8, faces: 8, traffic: 6, lamps: 1, fence: 0, autos: 3, fineCars: .5, fx: 40, kinds: 3, leaves: .8, pics: [5, 80], env: 128, text: .5, rain: 900, birds: 12, sky: [1024, 320], detail: 256, post: null
   }
 };
 

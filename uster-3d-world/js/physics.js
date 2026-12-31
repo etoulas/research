@@ -39,7 +39,7 @@ export class Physics {
   }
   fix(desc, is = 'fixed') { return this.world.createCollider(desc.setCollisionGroups(IS[is]).setFriction(.8)); }
   add(c, d) {                                                // one map piece: houses and garden walls as one shape, everything small in a list by place
-    this.fix(this.R.ColliderDesc.trimesh(d.solid.v, d.solid.i).setTranslation(c.cx, 0, c.cz)); const { hard: h, trees: t } = d;
+    if (d.solid.i.length) this.fix(this.R.ColliderDesc.trimesh(d.solid.v, d.solid.i).setTranslation(c.cx, 0, c.cz)); const { hard: h, trees: t } = d;
     for (let i = 0; i < h.length; i += 7) this.small(0, h[i], h[i + 1], h[i + 2], h[i + 3], h[i + 4], h[i + 5], h[i + 6]);
     for (let i = 0; i < t.length; i += 4) { const x = t[i] / 100, z = t[i + 1] / 100, s = t[i + 2] / 100, [r, l] = [[.22, 6], [.22, 12], [.1, 2.6]][t[i + 3]]; this.small(1, x, this.ter.h(x, z) + l * s / 2 - .2, z, 0, r * s, l * s / 2, 0); }
   }

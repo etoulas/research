@@ -10,6 +10,7 @@ export const SPOTS = [
   ['Station square', 42, 54, -10, 5], ['Platforms', 47, 23, -60, -62], ['Old station', 102, 54, 81, 18], ['Illuster', -62, 72, -120, 92], ['Stadthaus', 96, 318, 95, 250],
   ['Stadtpark', -190, 330, -150, 362], ['Reformed church', -130, 585, -74, 555], ['Uster castle', 48, 632, 7, 593], ['St. Andreas', 350, 170, 399, 128], ['Hospital', 400, -335, 470, -290],
   ['Hegetsbergstrasse', 1150, 46, 1000, -110], ['Oberuster', 985, 604, 1040, 650], ['Hallenbad Buchholz', 560, -985, 611, -1023], ['Winikon', 200, -1290, 150, -1200],
+  ['Herracher', 1325, 1140, 1360, 1230], ['Nossikon', 720, 1140, 689, 1089], ['Niederuster', -1150, 712, -1050, 690], ['Seeweg', -1800, 735, -2030, 860], ['Harbour', -2045, 880, -2085, 940], ['Strandbad', -1978, 1052, -2030, 1100],
   ['Hospital helipad', 474, -307, 467, -311, { heli: 0, y: 28.9 }], ['Stadthaus helicopter', 111, 272, 105, 265, { heli: 1 }], ['Kiosk', 28.8, 40.8, 35.4, 32.6], ['Station underpass', 15.3, -12.5, 17, 12, { y: -3.88 }]];
 
 export function mark(c, x, y, r) {                            // where a helicopter stands
@@ -17,7 +18,7 @@ export function mark(c, x, y, r) {                            // where a helicop
 }
 export class TownMap {
   constructor(game, onPick) {                                                  // onPick(x, z) or onPick(spot)
-    const { w, limits: { x0, x1, z0, z1 } } = game; this.game = game; this.k = .8;                                      // pixels per metre
+    const { w, limits: { x0, x1, z0, z1 } } = game; this.game = game; this.k = .65;                                      // pixels per metre
     this.canvas = document.createElement('canvas'); this.canvas.width = w.W * this.k; this.canvas.height = w.H * this.k; this.c = this.canvas.getContext('2d'); this.streets();
     this.view = { x: x0 - 20, z: z0 - 20, s: Math.max(x1 - x0, z1 - z0) + 40 };                                          // square cut-out shown on the big map
     this.toggle = panel(game, $('#map'), [$('#mapb'), $('#mapx')], () => this.draw()); let late = 0; $('#big').onclick = e => { const q = this.at(e); if (!q) return; if (game.quiet) { this.toggle(); onPick(...q); return; } clearTimeout(late); if (e.detail > 1) { this.toggle(); onPick(...q); return; } late = setTimeout(() => { const { play } = game, w = play.way; play.way = w && Math.hypot(w[0] - q[0], w[1] - q[1]) < 25 ? null : q; game.sound.sting('map'); this.draw(); }, 240); };
@@ -25,9 +26,11 @@ export class TownMap {
   }
   streets() {
     const { c, k, canvas, game: { w } } = this; c.fillStyle = '#3f5a3a'; c.fillRect(0, 0, canvas.width, canvas.height); c.setTransform(k, 0, 0, k, -w.x0 * k, -w.z0 * k); c.lineCap = c.lineJoin = 'round';
+    { const v = w.lake.v; c.fillStyle = '#5f93b8'; c.beginPath(); for (let i = 0; i < w.lake.i.length; i += 3) { for (const m of [0, 1, 2]) { const k = w.lake.i[i + m] * 2; m ? c.lineTo(v[k] / 10, v[k + 1] / 10) : c.moveTo(v[k] / 10, v[k + 1] / 10); } c.closePath(); } c.fill(); c.strokeStyle = '#5f93b8'; c.lineWidth = 1.5; c.stroke(); }
     const line = (P, W, col) => { c.strokeStyle = col; c.lineWidth = W; c.beginPath(); for (const q of P) c.lineTo(q[0], q[1]); c.stroke(); };
     for (const [cls, , wd, p] of w.roads) if (MINOR.test(cls)) line(pairs(p), 1.5, '#9aa58e'); else line(pairs(p), wd + 3, '#2a3234');
     for (const [cls, , wd, p] of w.roads) if (!MINOR.test(cls)) line(pairs(p), wd, /second|tert/.test(cls) ? '#f6e3a1' : '#e8e8e2');
+    for (const [p] of w.piers) line(pairs(p), 1.5, '#8b7a63');
     for (const q of w.rails) line(triples(q), 2.4, '#1b1f22');
   }
   buildings(list) {

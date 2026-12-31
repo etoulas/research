@@ -1,7 +1,7 @@
 """Aerial photo and ground masks for every chunk.
 usage: build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR OUT_DIR KTX_DIR [photo|masks]      KTX_DIR: a folder with node_modules/ktx2-encoder
 
-c_I_J.ktx2   2048 px photo of the 512 m chunk;  over.ktx2: the whole map at 0,83 m per pixel;  far.ktx2: 16 x 16 km for the horizon (from fetch_horizon.py)
+c_I_J.ktx2   2048 px photo of the 512 m chunk;  over.ktx2: the whole map at 1,33 m per pixel;  far.ktx2: 16 x 16 km for the horizon (from fetch_horizon.py)
 c_I_J_a.webp distance to road, pavement, water;  c_I_J_b.webp: rail bed, building, other paved ground
              1024 px, of which 4 on each side lie outside the chunk; value 128 = edge, 32 steps per metre, positive inside"""
 import sys, os, subprocess
@@ -46,6 +46,6 @@ if __name__ == "__main__":
         with ProcessPoolExecutor(4) as ex: s = list(ex.map(masks, jobs)); print("masks", sum(s), "kB, largest", max(s))
     if "photo" in what:
         img = F.cached(CACHE, "img", lambda: swiss.raster(SWISS, "img", .25, 3)); n = CHUNK * 4
-        jobs = [("over", cv2.resize(img, (3072, 3072), interpolation=cv2.INTER_AREA), 128), ("far", np.load(f"{CACHE}/horizon.npy"), 128)] + [(f"c_{i}_{j}", img[j * n:j * n + n, i * n:i * n + n], 128) for i in range(NI) for j in range(NJ)]
+        jobs = [("over", cv2.resize(img, ((X1 - X0) * 3 // 4, (Z1 - Z0) * 3 // 4), interpolation=cv2.INTER_AREA), 128), ("far", np.load(f"{CACHE}/horizon.npy"), 128)] + [(f"c_{i}_{j}", img[j * n:j * n + n, i * n:i * n + n], 128) for i in range(NI) for j in range(NJ)]
         with ThreadPoolExecutor(4) as ex:
             for r in ex.map(lambda a: encode(*a), jobs): print(*r, "kB", flush=True)

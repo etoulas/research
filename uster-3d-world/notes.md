@@ -361,3 +361,36 @@ Measured, 1280 x 720 or smaller, Laptop:
 | Graphics memory (same order) | 308, 191, 119, 65 MB | 330, 196, 122, 65 MB |
 
 New check group *trees*: flies through the wood at 250 km/h and looks for trees that are missing for a moment, compares picture and model of each kind in three directions of light, and makes sure that the trees left out are not missed. A fir is still the weakest of the four: against the light its picture has 21 % less area than its model.
+
+# Phase 9: the rest of Uster and the lake (30. and 31.12.2026)
+
+Wish: the missing parts of Uster, in particular Herracher along Sulzbacherstrasse, Nossikon, Niederuster with the whole west, and the Greifensee, reached by Seeweg, with harbour, restaurant and Strandbad.
+
+## What was done
+- The frame in `tools/frame.py` grew from 2,56 x 2,56 to 4,61 x 3,58 km, from 25 to 63 pieces. Buildings 4 116 to 6 408, trees 19 094 to 41 941, bridges 27 to 41. The villages outside the connected town (Wermatswil, Sulzbach, Riedikon, Nänikon, Freudwil) are not in it. They would double the area again, mostly with fields.
+- Lake (`js/lake.js`): outline from the cadastral survey, beyond the map from OpenStreetMap, level from the laser terrain. The depth is not in any source I use. The bed falls to 1,35 m, so nobody drowns and no swimming was needed. Seven piers can be walked to their end.
+- Six new places on the map: Herracher, Nossikon, Niederuster, Seeweg, Harbour, Strandbad.
+
+## Load
+- With all 63 pieces in memory every mode was over its limits. Now each mode has a distance for houses and trees (`load` in `js/quality.js`), and the houses of pieces far behind leave the graphics memory.
+- That was not enough. Three things that nobody saw in the small town grew with the large one: meshes of the coarse ground were kept for ever (13 MB after a tour), far trees were drawn from above to the end of the map, and the far ground took one draw call per piece. Now unused ground is thrown away, trees end with the houses, and four far pieces are one mesh. Not in Fallback: there the larger meshes cost more triangles than they saved calls.
+- Laptop is at 199 of 200 MB after a tour of all places. The next thing that needs memory has to give some back.
+- Download before the start button, old and new measured the same way: 15,7 and 16,9 MB (Laptop), 11,9 and 13,6 MB (Phone Pro). The 7 MB in the README before were too low.
+
+## Learned
+- No file over 2 MB in this repository: the terrain is in two files now.
+- `build_levels.py` changes `world.json` (road heights on bridges). After `build_world.py` it always has to run again.
+- `trimesh` and `embreex` were missing in the list of Python packages.
+- Encoding the photos of all pieces takes about 6 minutes, buildings and terrain 75 seconds, bridges 36.
+- Coarse far ground poked through the water, so the bed is 6 m lower there. The first waves were too strong and showed a pattern from the air.
+- Pieces that are only lake have no houses, and an empty shape stops the physics engine.
+- Hohle Gasse: its bridge is 4,4 m wide and the line of the street in the map lies 0,7 m beside the middle, so cars scraped along the railing. On narrow bridges traffic follows the surveyed deck now.
+
+## Checks
+- New group *lake*: Seeweg on foot and by car, the buildings, boats, all piers, wading in and out, car and helicopter over water.
+- Changed because the map changed, not to make them pass: the flight to the edge starts in the new middle and lasts longer, landings and the driving test look for places on land (the flattest open place in town was the lake), a post under a low roof is not walked at from the top of that roof, 6 narrow buildings without facade instead of 5, the narrow bridge is driven in the middle, the footbridge of the lake police ends at a closed boat house, and ground lying 6 m lower under the lake is allowed. The check that left-out trees are not missed looks at trees that are left out because they are hidden, not at those beyond the new distance.
+- Crowns over the street were over their limit of 1 % (1,08 %). Trees right at a kerb may now be a little narrower (42 instead of 46 %), and it is 0,74 %.
+- **Still failing:** *bridges*, "no step more than 20 cm below the surveyed deck": 29 cm at Seestrasse (-1727, 235). The ground of the survey has a hollow 1 m wide there, and the end of the deck follows it.
+- *twice* and the time per step in *traffic* failed only while three browsers ran at once. Alone both pass.
+- `check_precision.py`: all targets met.
+- Nothing of this was tried on a real device.

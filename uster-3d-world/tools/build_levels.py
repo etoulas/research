@@ -23,7 +23,7 @@ def unpack(path):
     b = gzip.decompress(open(path, "rb").read()); n = int.from_bytes(b[:4], "little"); H = json.loads(b[4:4 + n])
     for k, (t, o, l) in H["sec"].items(): H[k] = np.frombuffer(b, dtype="<" + t, count=l, offset=4 + n + o)
     return H
-T = unpack(f"{OUT}/terrain.bin"); NX, NZ = T["nx"], T["nz"]; GRID = T["h"].reshape(NZ, NX).astype(np.int64).cumsum(0).cumsum(1) / 100; OLD = GRID.copy()
+GRID, _ = F.terrain(OUT); NZ, NX = GRID.shape; OLD = GRID.copy()
 raw = pickle.load(open(f"{CACHE}/dtm.pkl", "rb")); base = float(ndi.gaussian_filter(raw[-Z0 * 2 - 200:-Z0 * 2 + 200, -X0 * 2 - 200:-X0 * 2 + 200], 1.6)[200, 200]); raw = raw - base; top = pickle.load(open(f"{CACHE}/dsm.pkl", "rb")) - base
 laser = lambda A, x, z: ndi.map_coordinates(A, [np.atleast_1d(z - Z0) * 2. - .5, np.atleast_1d(x - X0) * 2. - .5], order=1, mode="nearest")
 def ground(x, z, A=None):                                     # the same triangles as in the browser
@@ -461,7 +461,7 @@ def house(x, z, r):                                         # is there a house w
     return homes[k].distance(Point(x, z)) < r
 for g in sorted(BR, key=lambda g: -g.area):
     c = g.centroid
-    if g.area < 12 or not F.inside(c.x, c.y, 4) or any(math.dist(c.coords[0], s) < 6 for s in PLAN.SKIP) or any(r.intersects(g) for r in rails): continue
+    if g.area < 12 or not F.inside(c.x, c.y, 4) or any(math.dist(c.coords[0], s) < 6 for s in PLAN.SKIP) or any(r.intersects(g) for r in rails) or g.buffer(-.3, join_style="mitre").is_empty: continue      # the last: planks and pipes narrower than 60 cm
     bent = next((v for k, v in PLAN.BENT.items() if math.dist(c.coords[0], k) < 8), None); g = max(F.polys(g.buffer(-.3, join_style="mitre").buffer(.3, join_style="mitre")), key=lambda q: q.area)
     med = lambda A, x, z, n, w: float(np.median(laser(A, x + n[0] * np.linspace(-w, w, 7), z + n[1] * np.linspace(-w, w, 7))))
     if bent:
@@ -612,6 +612,16 @@ print("bus stops moved to the side", moved, "without room", dropped)
 print("trees taken out", sum(len(v.get("trees", [])) for v in extra.values()), "props taken out", [v["props"] for v in extra.values() if "props" in v])
 ids = {n: k for k, n in enumerate(W["names"])}; G = W["graph"]; G["e"] = [e for e in G["e"] if len(e) < 6]; nodes = {}
 for a, b, _, _, p in G["e"]: nodes[tuple(p[:2])] = a; nodes[tuple(p[-2:])] = b
+for d in bridges:                                             # a narrow bridge leaves no room for the inaccuracy of the map: traffic takes the middle of the surveyed deck
+    P = np.array(d["l"][0]).reshape(-1, 3)[:, :2] / 100; mid = LineString(P)
+    if len(d["l"]) > 1 or d["n"] not in ids or Polygon(np.array(d["p"], dtype=float).reshape(-1, 2) / 100).area / mid.length > 5.2: continue
+    for e in G["e"]:
+        q = np.array(e[4]).reshape(-1, 2) / 10; l = LineString(q); o = l.distance(mid.interpolate(.5, normalized=True))
+        if e[3] != ids[d["n"]] or not .3 < o < 3: continue
+        u0, u1 = (P[0] - P[1]) / math.dist(P[0], P[1]), (P[-1] - P[-2]) / math.dist(P[-1], P[-2]); M = np.r_[[P[0] + u0 * 4], P[[0, -1]], [P[-1] + u1 * 4]]; t = [l.project(Point(v)) for v in M]
+        if t[0] > t[-1]: M, t = M[::-1], t[::-1]
+        if t[0] < 9 or t[-1] > l.length - 9: continue
+        at_ = [l.project(Point(v)) for v in q]; new = [v for v, k in zip(q, at_) if k < t[0] - 8] + list(M) + [v for v, k in zip(q, at_) if k > t[-1] + 8]; e[4] = [int(round(v * 10)) for p in new for v in p]; print("traffic moved to the middle of the bridge", d["n"], f"{o:.1f} m")
 way = [p for r in W["roads"] if r[1] == ids["Dammstrasse"] for p in [np.array(r[3]).reshape(-1, 2)]]; one = min(way, key=lambda p: math.dist(p[-1] / 10, (-219.8, -234.2))); two = min(way, key=lambda p: math.dist(p[0] / 10, (-243.9, -198.9)))
 line = np.r_[one[:-1], [(-2184, -2345), (-2217, -2300), (-2405, -2034), (-2440, -1986)], two[1:]]; G["e"].append([nodes[tuple(int(v) for v in one[0])], nodes[tuple(int(v) for v in two[-1])], 6.1, ids["Dammstrasse"], [int(v) for v in line.ravel()], 1])
 json.dump(W, open(f"{OUT}/world.json", "w"), separators=(",", ":"), ensure_ascii=False)

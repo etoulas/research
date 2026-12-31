@@ -18,16 +18,20 @@ def unpack(f):
 cover = F.survey(SURV, "cover"); rng = np.random.default_rng(1); world = json.load(open(f"{DATA}/world.json"))
 
 # heights: the triangles the browser draws against the 0,5 m laser terrain
-h, a = unpack("terrain.bin"); H = np.cumsum(np.cumsum(a["h"].reshape(h["nz"], h["nx"]).astype(np.int64), 0), 1) / 100
+H, CELL_ = F.terrain(DATA); h = dict(nx=H.shape[1], nz=H.shape[0], cell=CELL_)
 def ground(x, z):
     fx, fz = (x - X0) / h["cell"], (z - Z0) / h["cell"]; i, j = np.minimum(fx.astype(int), h["nx"] - 2), np.minimum(fz.astype(int), h["nz"] - 2); u, v = fx - i, fz - j; p, q, r, s = H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]
     return np.where(u + v <= 1, p + (q - p) * u + (r - p) * v, s + (r - s) * (1 - u) + (q - s) * (1 - v))
 raw = F.cached(CACHE, "dtm", lambda: swiss.raster(SWISS, "dtm", .5)); raw = raw - world["origin"]["h"]
 paint = lambda gs: F.paint(gs, X0, Z0, W2, H2, .5) > 0
 road = paint([g for g, p in cover if p["artzh"] in F.ROAD]); house = ndi.binary_dilation(paint([g for g, p in cover if p["art"] == "Gebäude"]), iterations=4); rail = paint([g for g, p in cover if p["artzh"] == "Bahn"])
+LK = world["lake"]; LV = np.array(LK["v"]).reshape(-1, 2) / 10; lake = paint([shapely.Polygon(LV[LK["i"][k:k + 3]]) for k in range(0, len(LK["i"]), 3)]); near_lake = ndi.binary_dilation(lake, iterations=14)      # what the page draws as water, put together from its triangles
 def err(m):
     j, i = np.nonzero(m); k = rng.choice(len(j), min(400000, len(j)), replace=False); x, z = i[k] / 2 + X0 + .25, j[k] / 2 + Z0 + .25; d = ground(x, z) - raw[j[k], i[k]]; return d - np.median(d)
-e = np.abs(err(road & ~house)); line("terrain on roads, 50/95/99 %", pct(e), np.percentile(e, 95) < .10); e = np.abs(err(~house & ~rail)); line("terrain everywhere outside buildings", pct(e))
+e = np.abs(err(road & ~house)); line("terrain on roads, 50/95/99 %", pct(e), np.percentile(e, 95) < .10); e = np.abs(err(~house & ~rail & ~near_lake)); line("terrain everywhere outside buildings and the lake", pct(e))
+s_ = raw[lake] + np.median(ground(*np.array([(x_, z_) for x_, z_ in zip(np.nonzero(road)[1][::997] / 2 + X0 + .25, np.nonzero(road)[0][::997] / 2 + Z0 + .25)]).T) - raw[road][::997]); line(f"lake surface against the laser terrain on {lake.sum() / 4e6:.2f} km2", f"{np.nanmedian(LK['y'] / 100 - s_):+.3f}; 95 % within {np.nanpercentile(np.abs(LK['y'] / 100 - s_), 95):.3f}", abs(np.nanmedian(LK["y"] / 100 - s_)) < .05)
+sv = paint([g for g, p in cover if p["artzh"] == "See, Weiher" and g.area > 1e6]); line("lake outline against the survey, area that differs", f"{100 * (sv ^ lake).sum() / sv.sum():.2f}", (sv ^ lake).sum() < .005 * sv.sum(), "%")
+G_ = ground(*(q[lake] for q in np.meshgrid(np.arange(W2) / 2 + X0 + .25, np.arange(H2) / 2 + Z0 + .25))); line("ground of the lake below its surface everywhere, share", f"{100 * (G_ < LK['y'] / 100).mean():.2f}", (G_ < LK["y"] / 100).mean() > .995, "%")
 
 # road edges: the masks must be zero on surveyed outlines
 def mask(x, z):

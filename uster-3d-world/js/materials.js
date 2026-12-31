@@ -124,6 +124,22 @@ float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.
   });
 }
 
+export function lakeMaterial(mirror) {                     // the Greifensee: one flat sheet for the whole lake, waves only in the shading, calmer with distance. Near the shore the bottom shines through
+  const m = new THREE.MeshStandardMaterial({ roughness: .06, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  return patch(m, 'lake', G, 'varying vec3 vW;\n', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;', LOOKUP + 'varying vec3 vW;vec3 gN;float gR;\n#define N_(k,v) textureGrad(tNoise,p*k+v,px_*k,py_*k)\n', {
+    color_fragment: `
+    vec2 p=vW.xz,px_=dFdx(p),py_=dFdy(p);float dc=distance(vW,cameraPosition),l=layersAt(p).y,A=4.;if(l<250.){vec2 ga=px_*(.9922/uChunk),gb=py_*(.9922/uChunk);A=(textureGrad(tMa,vec3(maskUv(p),l),ga,gb).b*255.-128.)/32.;}
+    float t=uTime,big=N_(.0043,vec2(t*.0012,0.)).g,big2=N_(.0131,vec2(0.,-t*.002)).b;const mat2 r1=mat2(.829,.559,-.559,.829),r2=mat2(.375,-.927,.927,.375);      // turned against each other, so that nothing repeats in rows
+    vec2 q1=r1*p,q2=r2*p,a1=r1*px_,b1=r1*py_,a2=r2*px_,b2=r2*py_;float close=1.-smoothstep(30.,140.,dc),mid=1.-smoothstep(60.,420.,dc);
+    vec2 wv=(textureGrad(tNoise,q1*.043+vec2(t*.011,t*.007),a1*.043,b1*.043).gb-textureGrad(tNoise,q2*.071+vec2(-t*.010,t*.005),a2*.071,b2*.071).bg)*mid+(N_(.27,vec2(t*.05,-t*.03)).gb-.5)*.7*close+(textureGrad(tNoise,q1*.61+vec2(-t*.07,t*.05),a1*.61,b1*.61).gb-.5)*.45*close*close;
+    float shore=smoothstep(3.6,.2,A),ruffle=mix(.45,1.,smoothstep(.3,.7,big*.6+big2*.4));gN=vec3(wv.x,0.,wv.y)*.085*ruffle*(1.-.4*shore);
+    gR=mix(.06,.05+.17*ruffle,smoothstep(40.,500.,dc));diffuseColor.rgb=mix(vec3(.012,.030,.030),vec3(.070,.072,.046),shore)*(.85+.3*big);`,
+    roughnessmap_fragment: 'roughnessFactor=gR;',
+    normal_fragment_maps: 'normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);',
+    opaque_fragment: mirror ? 'float fr_=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),5.);gl_FragColor.a=1.-clamp(.035+.95*fr_,0.,.92);' : ''
+  });
+}
+
 export function facadeMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .9 });
   return patch(m, 'facade', DET, `attribute vec4 aF,aS;varying vec4 vF;varying vec4 vS;varying float vK;varying vec3 vW,vWN;\n`,

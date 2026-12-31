@@ -103,6 +103,7 @@ export class Helis {
   fly(o, h) {                                                // speeds towards o.wish, tilts accordingly, keeps away from the end of the map
     const { limits: l } = this.game, B = o.body, w = o.wish, v = o.v, gap = d => d > 24 ? Math.sqrt(2 * FEEL.edge * (d - 24)) : (d - 24) / 2, idle = o.on && w.y <= 0 && upright(o.q) > .85; o.since += h; o.stun = Math.max(0, o.stun - h); o.flee = Math.max(0, o.flee - h);
     let x = clamp(w.x, -gap(o.x - l.x0), gap(l.x1 - o.x)), z = clamp(w.z, -gap(o.z - l.z0), gap(l.z1 - o.z)), y = Math.min(w.y, (FEEL.ceiling - o.y) * .8), ax = 0, ay = 0, az = 0;
+    const { lake } = this.game.ter; if (lake.over(o.x, o.z) && lake.pier(o.x, o.z) === undefined) y = Math.max(y, (lake.y + 2.2 - o.y) * 1.8);      // it can't swim
     if (y < 0) y = Math.max(y, -1.5 - Math.max(0, o.below) * .7);       // softly down
     o.caught = !idle && !o.stun && o.spin === 1 && (o.down > .4 || Math.abs(y - v.y) > (Math.abs(v.y) < .6 ? 2 : 7)) ? o.caught + h : 0; if (o.caught > .8) { this.open(o); o.flee = 1; o.loose = 1.2; o.caught = 0; }      // leans on something or hangs below a roof: out to the open side, and until then only the cabin is solid
     if (o.loose > 0 && (o.loose -= h) <= 0 && !this.phys.fits(this.disc, { x: o.x, y: o.y + TOP - .3, z: o.z }, SOLID, o.body)) o.loose = .2; this.whole(o, o.loose <= 0); if (o.flee && !idle) { x = o.away.x; z = o.away.z; if (o.away.y) y = o.away.y < 0 ? o.away.y : Math.max(y, o.away.y); }
@@ -120,12 +121,13 @@ export class Helis {
   shun(o) { if (o.goal) o.no.push(o.goal); o.goal = null; o.think = 2; }                                  // something is in the way there: look for another place
   land(o, h) {                                               // empty: to the nearest free flat place, down, engine off
     if (!o.tries) o.no = []; if (!o.goal && (o.think = (o.think || 0) - h) <= 0) { o.think = 3; o.tries++; o.goal = this.spot(o); } const g = o.goal, dx = g ? g.x - o.x : 0, dz = g ? g.z - o.z : 0, d = Math.hypot(dx, dz), s = d > .3 ? Math.min(12, d * .6) / d : 0; Object.assign(o.wish, { x: dx * s, z: dz * s, y: !g && o.tries < 5 ? 5 : d > 2 ? 0 : -FEEL.sink, a: o.a });      // nothing found: climb a little and look again
+    if (!g && this.game.ter.lake.over(o.x, o.z)) { o.tries = Math.min(o.tries, 1); o.wish.x = 16; o.wish.y = o.y < this.game.ter.lake.y + 25 ? 4 : 0; }      // out on the lake: towards the town
     if (g && !o.on) { g.wait = Math.hypot(o.v.x, o.v.y, o.v.z) < .5 ? (g.wait || 0) + h : 0; if (g.wait > 2) this.shun(o); }
     o.rest = o.on ? o.rest + h : 0; if (o.rest > .6 && o.tries < 5 && upright(o.q) < .95) { o.rest = 0; this.shun(o); return; } if (o.rest > .6 && (g || o.tries > 4)) { o.auto = false; o.goal = null; o.rest = 0; }
   }
   spot(o) {
     const { phys, game: { ter, limits: l, props, trains } } = this, { x: X, y: H, z: Z } = o, free = (x, z, ground) => {
-      if (x < l.x0 + 26 || x > l.x1 - 26 || z < l.z0 + 26 || z > l.z1 - 26 || o.no.some(q => Math.hypot(q.x - x, q.z - z) < 5)) return false; const y = this.floor(x, z, H + 1, o.body); if (y > H + .2 || (ground && y > ter.at(x, z, y) + .4)) return false;
+      if (x < l.x0 + 26 || x > l.x1 - 26 || z < l.z0 + 26 || z > l.z1 - 26 || o.no.some(q => Math.hypot(q.x - x, q.z - z) < 5)) return false; const y = this.floor(x, z, H + 1, o.body); if (y > H + .2 || (ground && y > ter.at(x, z, y) + .4) || ter.lake.over(x, z)) return false;
       for (const [r, dy, up] of [[1.8, .3, .3], [ROTOR - .5, 1.2, .8], [TAIL + .4, 1.2, 1]]) for (let a = 0; a < 6.2; a += .785) { const e = this.floor(x + Math.cos(a) * r, z + Math.sin(a) * r, H + 1, o.body) - y; if (e > up || (e < -dy && r < 3)) return false; }
       if (phys.tall(x, z, TAIL + .4, y + .25) || props.parked.some(c => Math.abs(c.x - x) < 7 && Math.abs(c.z - z) < 7) || this.list.some(q => q !== o && Math.hypot(q.x - x, q.z - z) < 14) || trains.near(x, z, 6)) return false;
       return Math.hypot(x - X, z - Z) < 1 || phys.free(this.ball, { x: X, y: H + 1.6, z: Z }, { x, y: H + 1.6, z }, seek('ground', 'fixed'), o.body) === 1;

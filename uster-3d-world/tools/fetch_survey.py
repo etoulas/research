@@ -2,7 +2,7 @@
 usage: fetch_survey.py OUTDIR      writes cover.json, objects_f.json, objects_l.json, doors.json, register.json"""
 import sys, os, io, csv, json, time, zipfile, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
-OUT = sys.argv[1]; E0, N0 = 2696659.18, 1245227.60; X0, X1, Z0, Z1 = -1124, 1636, -1636, 1124; STEP = 460
+OUT = sys.argv[1]; E0, N0 = 2696659.18, 1245227.60; X0, X1, Z0, Z1 = -2660, 2148, -1636, 2148; STEP = 460
 WFS = "https://maps.zh.ch/wfs/OGDZHWFS?"
 LAYERS = dict(cover="ogd-0401_arv_basis_avzh_bodenbedeckung_f", objects_f="ogd-0402_arv_basis_avzh_einzelobjekte_f", objects_l="ogd-0402_arv_basis_avzh_einzelobjekte_l", doors="ogd-0406_arv_basis_avzh_gebaeudeeingang_p")
 def page(t, box, start):

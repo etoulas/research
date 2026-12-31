@@ -37,6 +37,7 @@ export class Drive {
     p.st += (THREE.MathUtils.clamp(side, -1, 1) * FEEL.steer / (1 + Math.abs(v) * FEEL.calm) - p.st) * Math.min(1, h * FEEL.quick);
     let push = 0, stop = FEEL.roll; if (gas > 0) { if (v < -.5) stop = FEEL.brake; else push = kind.pull * (1 - (Math.max(0, v) / kind.top) ** 1.5) * gas; } else if (gas < 0) { if (v > .5) stop = FEEL.brake * -gas; else push = FEEL.back * (1 + v / FEEL.reverse) * gas; } else if (Math.abs(v) < .4) stop = 4; if (push || Math.abs(side) > .1) B.wakeUp();
     for (let i = 0; i < 4; i++) { const rear = i > 1; V.setWheelSteering(i, rear ? 0 : -p.st); V.setWheelEngineForce(i, push * MASS / 4); V.setWheelBrake(i, push ? 0 : (hand && rear ? 12 : stop) * MASS / 4 * h); V.setWheelFrictionSlip(i, hand && rear ? FEEL.slide : rear && push > 4 && Math.abs(p.st) > .2 ? grip * .86 : grip); }
+    const { lake } = this.game.ter, deep = lake.y - p.car.y; if (deep > .15 && lake.over(p.car.x, p.car.z)) { const l = B.linvel(), k = -Math.min(1.6, deep * 2.2) * MASS * h; B.applyImpulse({ x: l.x * k, y: 0, z: l.z * k }, true); }      // the lake slows it down to walking pace, but it always gets out again
     this.load += ((push > 0 ? gas : 0) - this.load) * Math.min(1, h * 8); this.push = push; this.hand = hand; const X = p.car.X; X[0] = (X[0] + v * h / .32) % 6.2832; X[1] = -p.st; X[2] = (U.night.value > .25 || CLOUD[7] > .35 ? 1 : 0) + (gas < 0 && v > .5 || hand ? 2 : 0) + (gas < 0 && v <= .5 ? 16 : 0);
     V.updateVehicle(h, undefined, SOLID, s => s.parent()?.handle !== B.handle); this.tyres(h);
   }

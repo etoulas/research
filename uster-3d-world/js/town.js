@@ -13,6 +13,7 @@ export class Terrain {
     this.plats = w.platforms.map(([p, h, roof], i) => ({ p, h: h / 100, roof, open: levels.slabs.get(i) }));
     this.grp = new THREE.Group(); this.mat = groundMaterial(!!q.post); this.index = new Map(); this.blocks = new Map(); this.coarse = []; this.last = null;
     for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) { this.coarse.push({ m: [], x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk }); }
+    this.wide = []; if (q.view > 5000) for (let j = 0; j + 1 < w.nj; j += 2) for (let i = 0; i + 1 < w.ni; i += 2) { const k = j * w.ni + i; this.wide.push({ m: null, c: [k, k + 1, k + w.ni, k + w.ni + 1].map(n => this.coarse[n]) }); }      // far away four pieces are drawn as one
     // no grass over an opening: such a cell gets 3 mm more at its corner, which the shader of the grass notices
     for (const k of levels.gone) for (let i = 0; i < 4; i++) { const x = w.x0 + (k % levels.n * 2 + i % 2) * this.c, z = w.z0 + (Math.floor(k / levels.n) * 2 + (i >> 1)) * this.c; for (let s = 0; s < 25; s++) { const X = x + .05 + s % 5 * .47, Z = z + .05 + (s / 5 | 0) * .47, h = this.h(X, Z); if (!levels.pit(X, Z, h, .15) && Math.abs(this.at(X, Z) - h) < .15) continue; this.d[Math.round((z - w.z0) / this.c) * this.nx + Math.round((x - w.x0) / this.c)] += .003; break; } }
     this.soft = this.calm(); this.hill = this.hills(); this.grp.add(...this.hill, pass.mesh);      // the Fallback mode shows them only from the air
@@ -25,7 +26,7 @@ export class Terrain {
   // The height of the ground for something at height y, for example the floor of an underpass below a street. Without y the highest one, with -99 the lowest
   at(x, z, y = 1e9) { const L = this.levels; if (!L.any(x, z)) return this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.c ? L.pick(y, g) : g; }
   slab(x, z) { for (const p of this.plats) if (inPoly(p.p, x * 10, z * 10) && (!p.open || p.open.some(([o, ...h]) => inPoly(o, x, z) && !h.some(q => inPoly(q, x, z))))) return p.y + p.h; }      // station platforms
-  walk(x, z, y = 1e9) { const L = this.levels, s = this.slab(x, z); if (!L.any(x, z)) return s ?? this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.pick(y, s === undefined ? g : null, s); }
+  walk(x, z, y = 1e9) { const L = this.levels, s = this.slab(x, z) ?? this.lake?.pier(x, z); if (!L.any(x, z)) return s ?? this.h(x, z); const g = L.list(x, z) ? this.h(x, z) : null; return L.pick(y, s === undefined ? g : null, s); }
   calm() {                                                // heights without the unrest of the laser scan, only for the shading: streets look even although every bump is still there to feel
     const { nx, nz, d } = this; let a = Float32Array.from(d), b = new Float32Array(a.length); for (const s of [1, 2]) { for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) { const l = Math.min(i, s), k = Math.min(nx - 1 - i, s); b[o] = a[o] * .5 + (a[o - l] + a[o + k]) * .25; } for (let j = 0, o = 0; j < nz; j++) { const u = Math.min(j, s) * nx, v = Math.min(nz - 1 - j, s) * nx; for (let i = 0; i < nx; i++, o++) a[o] = b[o] * .5 + (b[o - u] + b[o + v]) * .25; } } return a;
   }
@@ -41,7 +42,7 @@ export class Terrain {
     let lo = 1e9, hi = -1e9; const at = (i, j) => Math.round(d[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)] * 100) / 100;      // whole centimetres, without the mark for the grass
     const { soft } = this, even = (i, j) => soft[THREE.MathUtils.clamp(j, 0, nz - 1) * nx + THREE.MathUtils.clamp(i, 0, nx - 1)];
     for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
-      const a = I + i * step, b = J + j * step, y = at(a, b), gx = even(a - 1, b) - even(a + 1, b), gz = even(a, b - 1) - even(a, b + 1), l = Math.hypot(gx, 2 * c, gz); lo = Math.min(lo, y); hi = Math.max(hi, y);
+      const a = I + i * step, b = J + j * step, y = at(a, b) - (step > 2 && at(a, b) < w.lake.y / 100 - 1.2 ? 6 : 0), gx = even(a - 1, b) - even(a + 1, b), gz = even(a, b - 1) - even(a, b + 1), l = Math.hypot(gx, 2 * c, gz); lo = Math.min(lo, y); hi = Math.max(hi, y);
       pos[o * 3] = x0 + i * c * step; pos[o * 3 + 1] = y - sink; pos[o * 3 + 2] = z0 + j * c * step; nor[o * 4] = gx / l * 127; nor[o * 4 + 1] = 2 * c / l * 127; nor[o * 4 + 2] = gz / l * 127;
     }
     rim.forEach((v, k) => { const o = n * n + k; pos[o * 3] = pos[v * 3]; pos[o * 3 + 1] = pos[v * 3 + 1] - 1.5 * step; pos[o * 3 + 2] = pos[v * 3 + 2]; nor.copyWithin(o * 4, v * 4, v * 4 + 4); });
@@ -60,9 +61,11 @@ export class Terrain {
   update(p, force, h = 0, view = this.q.view) {           // h: height of the camera above the ground, view: how far the map is drawn
     if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < 10 && Math.abs(h - this.last.h) < 5 + h * .05 && Math.abs(view - this.last.view) < view * .2) return; this.last = { x: p.x, z: p.z, h, view }; for (const m of this.hill) m.visible = this.q.view > 5000 || h > 30;
     const S = this.w.chunk, dist = (x, z, s) => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(z - p.z, 0, p.z - z - s), h); for (const b of this.blocks.values()) b.m.visible = false; const open = this.under(p, h, view), N = (this.w.x1 - this.w.x0) / BLOCK;
+    const lod = c => { const d = dist(c.x, c.z, S); return d > view ? 2 : d < this.q.blocks ? -1 : d < this.q.coarse ? 0 : 1; }, done = new Set();
+    for (const o of this.wide) { const on = o.c.every(c => lod(c) === 1); if (on) { o.m ||= this.patch(o.c[0].x, o.c[0].z, 2 * S, 8, .5); for (const c of o.c) done.add(c); } if (o.m) o.m.visible = on; }
     for (const c of this.coarse) {
-      const d = dist(c.x, c.z, S), lod = d < this.q.blocks ? -1 : d < this.q.coarse ? 0 : 1; for (const m of c.m) if (m) m.visible = false; if (d > view) continue;
-      if (lod >= 0) { (c.m[lod] ||= this.patch(c.x, c.z, S, lod ? 8 : 4, lod ? .5 : .22)).visible = true; continue; }
+      const l = lod(c); for (const m of c.m) if (m) m.visible = false; if (l > 1 || done.has(c)) continue;
+      if (l >= 0) { if (!c.m[l]) { this.made = (this.made || 0) + 1; c.m[l] = this.patch(c.x, c.z, S, l ? 8 : 4, l ? .5 : .22); } c.m[l].visible = true; continue; }
       for (let Z = c.z; Z < c.z + S; Z += 2 * BLOCK) for (let X = c.x; X < c.x + S; X += 2 * BLOCK) {      // four coarse blocks become one
         let four = [[X, Z], [X + BLOCK, Z], [X, Z + BLOCK], [X + BLOCK, Z + BLOCK]].map(([x, z]) => {
           const n = (z - this.w.z0) / BLOCK * N + (x - this.w.x0) / BLOCK, D = dist(x, z, BLOCK), L = this.levels.blocks.get(n); return [x, z, BLOCK, D < this.q.sharp ? 1 : D < this.q.blocks || L ? 2 : 4, L ? L.lids.reduce((s, [i]) => s | 1 << i & ~open, 0) : 0];
@@ -70,7 +73,8 @@ export class Terrain {
         for (const a of four) { const k = a.join('|'); let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = { m: this.patch(a[0], a[1], a[2], a[3], [0, 0, .05, 0, .22][a[3]], a[4]) }); b.m.visible = true; b.t = performance.now(); }
       }
     }
-    if (this.blocks.size > 160) for (const [k, b] of [...this.blocks].sort((a, b) => a[1].t - b[1].t).slice(0, this.blocks.size - 110)) if (!b.m.visible) { this.grp.remove(b.m); b.m.geometry.dispose(); this.blocks.delete(k); }
+    if (this.made > 24) { this.made = 0; for (const c of this.coarse) c.m.forEach((m, l) => { if (m && !m.visible) { this.grp.remove(m); m.geometry.dispose(); delete c.m[l]; } }); }      // made anew when you come back
+    if (this.blocks.size > 110) for (const [k, b] of [...this.blocks].sort((a, b) => a[1].t - b[1].t).slice(0, this.blocks.size - 80)) if (!b.m.visible) { this.grp.remove(b.m); b.m.geometry.dispose(); this.blocks.delete(k); }
   }
   farH(x, z) { const N = this.farN, S = 2 * this.farHalf / (N - 1), fx = THREE.MathUtils.clamp((x + this.farHalf) / S, 0, N - 1.001), fz = THREE.MathUtils.clamp((z + this.farHalf) / S, 0, N - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, d = this.far, a = d[j * N + i], b = d[j * N + i + 1], e = d[(j + 1) * N + i], f = d[(j + 1) * N + i + 1]; return u + v <= 1 ? a + (b - a) * u + (e - a) * v : f + (e - f) * (1 - u) + (b - f) * (1 - v); }
   hills() {                                               // 100 m grid (Fallback: 200 m) around the map, joined to its edge by a strip that blends the heights

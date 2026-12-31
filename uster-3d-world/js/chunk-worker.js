@@ -131,10 +131,10 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
 }
 
 async function levels({ url }) { const d = await unpack(url); return [d, Object.values(d).filter(v => ArrayBuffer.isView(v)).map(v => v.buffer).filter((b, i, a) => a.indexOf(b) === i)]; }
-async function terrain({ url }) {
-  const D = await unpack(url), { nx, nz } = D, s = new Int32Array(nx * nz), h = new Float32Array(nx * nz), d = D.h;
-  for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) { s[o] = d[o] + (i ? s[o - 1] : 0) + (j ? s[o - nx] : 0) - (i && j ? s[o - nx - 1] : 0); h[o] = s[o] / 100; }
-  const far = Float32Array.from(D.far.length ? D.far : [], v => v / 10); return [{ nx, nz, cell: D.cell, h, far }, [h.buffer, far.buffer]];
+async function terrain({ urls }) {                          // the north and the south half, each stored as differences to its neighbours
+  const parts = await Promise.all(urls.map(unpack)), [D] = parts, { nx } = D, nz = parts.reduce((a, q) => a + q.nz, 0), h = new Float32Array(nx * nz); let at = 0;
+  for (const { h: d, nz: n } of parts) { const s = new Int32Array(nx * n); for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < nx; i++, o++) { s[o] = d[o] + (i ? s[o - 1] : 0) + (j ? s[o - nx] : 0) - (i && j ? s[o - nx - 1] : 0); h[at + o] = s[o] / 100; } at += nx * n; }
+  const far = Float32Array.from(D.far, v => v / 10); return [{ nx, nz, cell: D.cell, h, far }, [h.buffer, far.buffer]];
 }
 
 // Two pictures with three distances each become one four-channel and one two-channel texture, with all smaller sizes.

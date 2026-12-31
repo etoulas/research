@@ -7,7 +7,7 @@ from shapely.ops import unary_union
 import mapbox_earcut as earcut
 csv.field_size_limit(10**9)
 from frame import E0, N0, X0, X1, Z0, Z1, inside
-KM = [(e, n) for e in (2695, 2696, 2697, 2698) for n in (1244, 1245, 1246)]
+KM = [(e, n) for e in range(int(E0 + X0) // 1000, int(E0 + X1) // 1000 + 1) for n in range(int(N0 - Z1) // 1000, int(N0 - Z0) // 1000 + 1)]; SHEETS = ("31", "32", "33", "34")
 
 def raster(d, kind, res, bands=1):
     """mosaic over the whole map, row 0 = north"""
@@ -42,7 +42,7 @@ def tris(wkt):
 def buildings(d, base_h):
     U = collections.defaultdict(lambda: dict(roof=[], wall=[], art="", name=None, egid=None))
     for l in ("Roof", "Wall"):
-        for s in ("32", "34"):
+        for s in SHEETS:
             for i, r in enumerate(csv.DictReader(open(f"{d}/csv/{l}{s}.csv", encoding="utf-8-sig"))):
                 if r["OBJEKTART"] == "Unterirdisches Gebaeude" or not r["SHAPE"] or "EMPTY" in r["SHAPE"]: continue
                 u = U[r["GEBAEUDEEINHEIT"] or r["UUID"]]; u["art"] = r["OBJEKTART"]; u["name"] = r["NAME_KOMPLETT"] or u["name"]; u["egid"] = r["EGID"] or u["egid"]

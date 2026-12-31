@@ -85,12 +85,12 @@ export class Trees {                                      // near ones as models
     const R = q.trees; this.kerbs = new Nearest(); for (const [c, , wd, p] of w.roads) if (!/foot|path|steps|cycle|bridle/.test(c)) this.kerbs.line(p, .1, wd / 2); this.ter = ter; this.R = R; this.birch = q.kinds > 3; this.grp = new THREE.Group(); this.count = 0; const shapes = [0, 1, 2, 3].slice(0, q.kinds).map(k => ({ geo: treeGeo(k, q.leaves), map: leafTex(k), bark: [0x7d6e5e, 0x6b4f3c, 0x75685a, 0xd8d4c8][k], k }));
     this.near = shapes.map(({ geo, map, bark, k }) => new Pool([{ to: R, parts: [
       { geo: geo.leaf, mat: leafy(new THREE.MeshStandardMaterial({ map, alphaTest: .4, alphaToCoverage: q.msaa, side: THREE.DoubleSide, vertexColors: true, roughness: k === 1 ? .95 : .7, envMapIntensity: .75, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }), k), cast: true, tint: true }, { geo: geo.trunk, mat: barky(new THREE.MeshStandardMaterial({ color: bark, roughness: .95 }), k), cast: true }] }], { keep: 1e9, ends: own }));      // their shadows in the wide map come from the pictures
-    this.far = new Cards(photograph(renderer, shapes, q.pics), total, q.near ? [false, true] : [true], q.msaa, !!q.post?.ao); this.sharp = !!q.near; this.v = { x: 1e9, y: 0, z: 0, h: 0, slack: 2.2, sees: () => true }; this.grp.add(this.far.grp, ...this.near.map(p => p.grp));
+    this.far = new Cards(photograph(renderer, shapes, q.pics), total, q.near ? [false, true] : [true], q.msaa, !!q.post?.ao); this.sharp = !!q.near; this.out = q.load + 200; this.v = { x: 1e9, y: 0, z: 0, h: 0, slack: 2.2, sees: () => true }; this.grp.add(this.far.grp, ...this.near.map(p => p.grp));
   }
   get at() { return this.far.at; }                           // place and scale of every tree
   get kind() { return this.far.kind; }                       // tint, then kind and width in one number
   // How wide a crown may be, 1 is as grown: it ends at the kerb and in front of a wall. Only high above the street it reaches a little over it
-  room(x, z, s, k, walls) { const r = SIZE[k][0] / 2 * s; return THREE.MathUtils.clamp(Math.min(this.kerbs.at(x, z, r) + (BASE[k] * s > 4.3 ? 1.1 : -.1), walls.at(x, z, r) + .3) / r, .46, 1); }
+  room(x, z, s, k, walls) { const r = SIZE[k][0] / 2 * s; return THREE.MathUtils.clamp(Math.min(this.kerbs.at(x, z, r) + (BASE[k] * s > 4.3 ? 1.1 : -.1), walls.at(x, z, r) + .3) / r, .42, 1); }
   // The survey saw the crowns from above and the streets are drawn as wide as their class, so some trunks would stand on the street. They move to the verge,
   // behind the people on the pavement or, where there is no room, right next to the kerb
   verge(x, z, walls, houses) {
@@ -109,7 +109,7 @@ export class Trees {                                      // near ones as models
     this.count += n; this.near.forEach((p, k) => p.add(Float32Array.from(M[k]), Float32Array.from(C[k])));
   }
   update(view, refill, cam, sky, height) {               // the models are chosen anew every 2 m, or they would not be there yet when their picture starts to go
-    const { x, y, z } = cam.position, v = this.v; lookFrom(cam, sky, this.R, this.sharp, height, this.shift); if (refill) this.far.look(view, cam.far); if (!refill && Math.hypot(x - v.x, y - v.y, z - v.z) < 2) return;
+    const { x, y, z } = cam.position, v = this.v; lookFrom(cam, sky, this.R, this.sharp, height, this.shift); if (refill) this.far.look(view, Math.min(cam.far, this.out)); if (!refill && Math.hypot(x - v.x, y - v.y, z - v.z) < 2) return;
     Object.assign(v, { x, y, z, h: Math.max(0, y - this.ter.h(x, z)) }); for (const p of this.near) { p.levels[0].to = this.R; p.fill(v); }
   }
 }

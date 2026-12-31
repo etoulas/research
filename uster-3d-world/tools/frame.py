@@ -7,7 +7,7 @@ from shapely.geometry import shape, Polygon
 from shapely.affinity import affine_transform
 
 E0, N0 = 2696659.18, 1245227.60
-X0, X1, Z0, Z1 = -1024, 1536, -1536, 1024          # map edges; everything else is derived from these
+X0, X1, Z0, Z1 = -2560, 2048, -1536, 2048          # map edges; everything else is derived from these
 CHUNK = 512                                         # metres; the map is NI x NJ chunks
 NI, NJ = (X1 - X0) // CHUNK, (Z1 - Z0) // CHUNK
 EDGE = 94                                           # players are kept this far inside
@@ -60,3 +60,12 @@ def distance(m, res):
     if not m.any(): return np.full(m.shape, -99., np.float32)
     u = m.astype(np.uint8); f = lambda a: cv2.distanceTransform(a, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
     return np.where(m, f(u) - .5, .5 - f(1 - u)).astype(np.float32) * res if not m.all() else np.full(m.shape, 99., np.float32)
+
+def terrain(d):
+    """the published height grid in metres (row 0 = north) and its cell size"""
+    import gzip
+    out = []
+    for k in (0, 1):
+        b = gzip.decompress(open(f"{d}/terrain_{k}.bin", "rb").read()); n = int.from_bytes(b[:4], "little"); h = json.loads(b[4:4 + n]); t, o, l = h["sec"]["h"]
+        out.append(np.frombuffer(b, "<" + t, l, 4 + n + o).reshape(h["nz"], h["nx"]).astype(np.int64).cumsum(0).cumsum(1) / 100)
+    return np.concatenate(out), h["cell"]

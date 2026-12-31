@@ -31,7 +31,8 @@ export class Walk {
   }
   go(h) {
     const { p, input, sound } = this.game, { c, vel, k } = this, a = input.axes, fwd = a.fwd - input.stick.y, side = a.side + input.stick.x, sp = (input.run ? FEEL.run * this.game.shop.faster : FEEL.walk) / Math.max(1, Math.hypot(fwd, side)), S = Math.sin(p.yaw), C = Math.cos(p.yaw);
-    vel.lerp(this.want.set((C * side - S * fwd) * sp, 0, (-C * fwd - S * side) * sp), Math.min(1, h * (p.ground ? 11 : 2.5)));
+    const deep = this.game.ter.lake.y - (c.y - MID), wade = deep > .3 && this.game.ter.lake.over(c.x, c.z) ? Math.max(.42, 1.1 - deep * .55) : 1;      // water holds you back
+    vel.lerp(this.want.set((C * side - S * fwd) * sp * wade, 0, (-C * fwd - S * side) * sp * wade), Math.min(1, h * (p.ground ? 11 : 2.5)));
     const was = p.ground, b = was && p.vy <= 0 ? this.below() : null, r = this.drift; if (was) { if (b) { const v = b.velocityAtPoint({ x: c.x, y: c.y - MID, z: c.z }); r.set(v.x, v.y, v.z); p.yaw += b.angvel().y * h; } else if (p.vy <= 0) r.set(0, 0, 0); } else r.y = 0;      // what you stand on takes you along, also during a jump
     if (b?.isKinematic()) return this.aboard(h, r);
     p.vy -= 9.81 * h; const y0 = c.y; if (was && p.vy <= 0) k.enableSnapToGround(FEEL.step); else k.disableSnapToGround();

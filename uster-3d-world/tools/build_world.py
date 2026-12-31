@@ -1,4 +1,4 @@
-"""Terrain, buildings, trees, furniture and the street network, written as world.json, terrain.bin and one c_I_J.bin per chunk.
+"""Terrain, buildings, trees, furniture and the street network, written as world.json, terrain_0.bin, terrain_1.bin and one c_I_J.bin per chunk.
 usage: build_world.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR OUT_DIR"""
 import sys, os, json, math, random, gzip, urllib.request, collections
 from concurrent.futures import ThreadPoolExecutor
@@ -39,6 +39,14 @@ dtm_raw = dtm_raw - base; dsm = dsm - base
 units = cached("units", lambda: swiss.buildings(SWISS, base))
 cover = F.survey(SURV, "cover"); objects = F.survey(SURV, "objects_f"); register = json.load(open(f"{SURV}/register.json"))
 of = lambda kinds: [g for g, p in cover if p["artzh"] in kinds]
+
+# ------------------------------------------------------------------ the lake: outline from the survey, beyond the map from OpenStreetMap
+def read_lake():
+    g = shapely.union_all([g for g, p in cover if p["artzh"] == "See, Weiher" and g.area > 1e6]); far_ = [x["g"] for x in rows("water") if x["n"] == "Greifensee" and "Polygon" in x["g"].geom_type]
+    g = max(polys(shapely.union_all([g.intersection(F.box(-30)).simplify(.15), *[q.difference(F.box(-29)).simplify(4) for q in far_]]).buffer(.05)), key=lambda q: q.area)
+    m = F.paint([g.buffer(-20)], X0, Z0, W2, H2, .5); return g, float(np.nanmedian(dtm_raw[m]))
+LAKE, LEVEL = read_lake(); BED = 1.35                           # the depth is not surveyed: the ground falls gently to 1,35 m below the surface, so you wade but never sink
+print("lake", round(LAKE.area / 1e6, 2), "km2, level", round(LEVEL + base, 2), "m above sea,", round(LEVEL, 2), "m above the station")
 
 # ------------------------------------------------------------------ buildings the 3D survey does not have
 def add_missing():
@@ -106,6 +114,8 @@ def denoise(D):
     fine, soft = ndi.gaussian_filter(D, .6), ndi.gaussian_filter(D, 4); w = np.clip((.12 - ndi.maximum_filter(np.abs(ndi.gaussian_filter(D, 1) - soft), 3)) / .06, 0, 1)
     w = ndi.gaussian_filter(w * w * (3 - 2 * w), 1); return fine * (1 - w) + soft * w
 near = sample(denoise(dtm.astype(np.float32)), *np.meshgrid(np.arange(NX) * CELL + X0, np.arange(NZ) * CELL + Z0)).astype(float)
+in_lake = F.distance(F.paint([LAKE], X0, Z0, W2, H2, .5), .5); d_ = sample(in_lake, *np.meshgrid(np.arange(NX) * CELL + X0, np.arange(NZ) * CELL + Z0))
+near = np.where(d_ > 0, LEVEL - np.clip(.05 + d_ * .09, 0, BED), np.where(d_ > -5, np.maximum(near, LEVEL + .06), near))
 def ground(x, z):
     """same triangle interpolation as the browser"""
     fx = min(max((x - X0) / CELL, 0), NX - 1.001); fz = min(max((z - Z0) / CELL, 0), NZ - 1.001)
@@ -122,7 +132,7 @@ def hills(half, n, z=12):
     with ThreadPoolExecutor(16) as ex: ts = list(ex.map(lambda t: tile(z, *t), [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]))
     w = x1 - x0 + 1; m = ndi.gaussian_filter(np.block([[ts[r * w + c] for c in range(w)] for r in range(y1 - y0 + 1)]), 1.5)
     return ndi.map_coordinates(m, [py - y0 * 256 - .5, px - x0 * 256 - .5], order=1) - base
-FAR = 161; far = hills(8000, FAR)
+FAR = 161; far = hills(8000, FAR); g_ = np.linspace(-8000, 8000, FAR); P_ = shapely.points(*np.meshgrid(g_, g_)); far = np.where(shapely.distance(LAKE, P_) < 100, LEVEL - 30, far)      # far away the water itself draws the shore
 print("terrain", near.shape, round(near.min(), 1), round(near.max(), 1), "station at", round(base, 1), "m")
 
 # ------------------------------------------------------------------ surveyed ground: distance to road, building, rail ...
@@ -369,14 +379,21 @@ def pack(path, meta, arrays):
     head = json.dumps({**meta, "sec": sec}, separators=(",", ":"), ensure_ascii=False).encode(); head += b" " * (-len(head) % 4)
     with open(path, "wb") as f: f.write(gzip.compress(len(head).to_bytes(4, "little") + head + blob, 9, mtime=0))
     assert os.path.getsize(path) < 2e6, path
-h16 = np.round(near * 100).astype(np.int32); d2 = h16.copy(); d2[:, 1:] -= h16[:, :-1]; d2[1:] = d2[1:] - d2[:-1].copy(); assert abs(d2[1:, 1:]).max() < 32767 and abs(d2).max() < 32767
-pack(f"{OUT}/terrain.bin", dict(nx=NX, nz=NZ, cell=CELL, far=dict(n=FAR, half=8000)), dict(h=d2.astype("<i2"), far=np.round(far * 10).astype("<i2")))
+for k, rows_ in enumerate(np.array_split(np.round(near * 100).astype(np.int32), 2)):       # two files, north and south, each below 2 MB
+    d2 = rows_.copy(); d2[:, 1:] -= rows_[:, :-1]; d2[1:] = d2[1:] - d2[:-1].copy(); assert abs(d2).max() < 32767
+    pack(f"{OUT}/terrain_{k}.bin", dict(nx=NX, nz=len(rows_), cell=CELL), dict(h=d2.astype("<i2"), far=np.round(far * 10).astype("<i2") if k == 0 else np.zeros(0, "<i2")))
 def i2(a, what):
     q = np.array(a, dtype=np.int64).ravel(); assert np.abs(q).max(initial=0) < 32767, (what, np.abs(q).max()); return q.astype("<i2")
+lines_ = [x["g"].buffer(.9, cap_style="square") if x["g"].geom_type == "LineString" else x["g"] for x in infra if x["class"] == "pier" and x["g"].geom_type in ("LineString", "Polygon")] + [g for g, p in objects if p["art"] == "Landungssteg"]      # widths of the piers are not in the data
+piers = [q.simplify(.05) for q in polys(shapely.union_all([g for g in lines_ if g.distance(LAKE) < 2 and F.box(4).contains(g)]))]; print("piers", len(piers), [round(p.area) for p in piers])
+pier_ = shapely.union_all(piers).buffer(.5)
+for c in CH.values(): c["posts"] = [q for q in c["posts"] if not pier_.contains(Point(q[0] / 100, q[1] / 100))]      # where the posts of open roofs stand is a guess; none in the way on a pier
 for (i, j), c in CH.items():
     pack(f"{OUT}/c_{i}_{j}.bin", dict(b=c["b"], doors=c["doors"], posts=c["posts"], gw=c["gw"], steps=c["steps"], bridges=c["bridges"], tunnels=c["tunnels"], props=c["props"]),
          dict(walls=np.array(c["walls"], dtype="<i4").ravel(), wt=i2(c["wt"], "wall"), rt=i2(c["rt"], "roof"), ri=np.array(c["ri"], dtype="<u2"), trees=np.array(c["trees"], dtype="<i4").ravel()))
+def lake():
+    r = [np.array(q.coords)[:-1] for q in (LAKE.exterior, *LAKE.interiors)]; v = np.concatenate(r); return dict(y=cm(LEVEL), v=dm(v), i=[int(k) for k in earcut.triangulate_float64(v, np.cumsum([len(q) for q in r]).astype(np.uint32))])
 near_plat = lambda p: int(any(u["fp"].intersects(p) and u["fp"].intersection(p).area > .15 * p.area for u in units if not u["walls"]))
 json.dump(dict(origin=dict(E=E0, N=N0, h=round(base, 1)), x0=X0, x1=X1, z0=Z0, z1=Z1, edge=EDGE, chunk=CHUNK, ni=NI, nj=NJ, names=names, roads=roads, graph=dict(n=len(nodes), e=graph),
-    rails=[rail_profile(r) for r in rails], platforms=[[dm(p.exterior.coords), cm(h), near_plat(p)] for p, h in plat], signs=signs, count=dict(buildings=len(allb), trees=sum(kinds.values()), walls=wall_n)), open(f"{OUT}/world.json", "w"), separators=(",", ":"), ensure_ascii=False)
-s = [os.path.getsize(f"{OUT}/{f}") for f in os.listdir(OUT) if f.startswith("c_") and f.endswith(".bin")]; print("chunks", len(s), "total", sum(s) // 1000, "kB, largest", max(s) // 1000, "kB; terrain", os.path.getsize(f"{OUT}/terrain.bin") // 1000, "kB; world", os.path.getsize(f"{OUT}/world.json") // 1000, "kB")
+    rails=[rail_profile(r) for r in rails], lake=lake(), piers=[[dm(r.coords) for r in (p.exterior, *p.interiors)] for p in piers], platforms=[[dm(p.exterior.coords), cm(h), near_plat(p)] for p, h in plat], signs=signs, count=dict(buildings=len(allb), trees=sum(kinds.values()), walls=wall_n)), open(f"{OUT}/world.json", "w"), separators=(",", ":"), ensure_ascii=False)
+s = [os.path.getsize(f"{OUT}/{f}") for f in os.listdir(OUT) if f.startswith("c_") and f.endswith(".bin")]; print("chunks", len(s), "total", sum(s) // 1000, "kB, largest", max(s) // 1000, "kB; terrain", sum(os.path.getsize(f"{OUT}/terrain_{k}.bin") for k in (0, 1)) // 1000, "kB; world", os.path.getsize(f"{OUT}/world.json") // 1000, "kB")

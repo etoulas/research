@@ -6,6 +6,7 @@ import { Terrain, townMeshes } from './town.js';
 import { OPEN, PLANS } from './interiors.js';
 import { Levels } from './levels.js';
 import { Passages } from './passages.js';
+import { Lake } from './lake.js';
 
 const STEP = 1.2e6;                                          // bytes sent to the graphics chip per frame at most while playing
 
@@ -26,6 +27,7 @@ class Pool {                                              // background threads 
 }
 async function again(fn, n = 4) { for (let i = 1; ; i++) try { return await fn(); } catch (e) { if (i >= n) throw e; await wait(400 * 2 ** i); } }
 
+const Q = new URLSearchParams(location.search), ALL = Q.has('keep') || Q.has('test') && !Q.has('real');      // tools/check.cjs looks at the whole town, except where it measures the load
 export class World {
   constructor(r, q) {                                    // sharp photos for the q.photos nearest pieces, ground masks for the q.masks nearest
     this.r = r; this.q = q; this.sets = [{ key: 'photo', n: q.photos, slots: Array(q.photos).fill(null), ch: 0 }, { key: 'mask', n: q.masks, slots: Array(q.masks).fill(null), ch: 1 }];
@@ -34,10 +36,10 @@ export class World {
   }
   async open() {
     const { q } = this, pic = async (f, max) => { const t = await again(() => this.ktx.loadAsync(url(f))); while (t.mipmaps[0].width > max) t.mipmaps.shift(); const { width, height } = t.mipmaps[0]; t.image = { width, height }; t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.needsUpdate = true; return t; };
-    const [w, ter, lev, over, far] = await Promise.all([again(async () => { const q = await fetch(url('world.json')); if (!q.ok) throw Error('world.json ' + q.status); return q.json(); }), again(() => this.pool.run('terrain', { url: url('terrain.bin') })), again(() => this.pool.run('levels', { url: url('levels.bin') })), pic('over.ktx2', q.photoSize * 1.5), pic('far.ktx2', q.photoSize)]);
+    const [w, ter, lev, over, far] = await Promise.all([again(async () => { const q = await fetch(url('world.json')); if (!q.ok) throw Error('world.json ' + q.status); return q.json(); }), again(() => this.pool.run('terrain', { urls: [url('terrain_0.bin'), url('terrain_1.bin')] })), again(() => this.pool.run('levels', { url: url('levels.bin') })), pic('over.ktx2', q.photoSize * 1.75), pic('far.ktx2', q.photoSize)]);
     this.w = w; w.inside = (x, z, m = 0) => x > w.x0 + m && x < w.x1 - m && z > w.z0 + m && z < w.z1 - m; w.W = w.x1 - w.x0; w.H = w.z1 - w.z0;
     this.c = []; for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) this.c.push({ i, j, x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk, cx: w.x0 + (i + .5) * w.chunk, cz: w.z0 + (j + .5) * w.chunk, geo: 0, photo: 0, mask: 0 });      // 0 missing, 1 on its way, 2 there, 3 failed
-    G.tOver.value = over; G.tFar.value = far; G.uMap.value.set(w.x0, w.z0, w.W, w.H); G.uChunk.value = w.chunk; G.uSoft.value = Math.log2(over.image.width / 291); G.uDetail.value = q.masks > 4 ? 420 : 190; this.arrays(over.format); this.more = lev.chunks; lev.fixi.forEach((i, k) => { ter.h[i] = lev.fixh[k] / 100; }); for (const p of PLANS) apron(w, ter, p.corners, new Set(lev.fixi)); this.ter = new Terrain(w, ter, q, new Levels(lev, w), new Passages(lev, q)); return w;
+    G.tOver.value = over; G.tFar.value = far; G.uMap.value.set(w.x0, w.z0, w.W, w.H); G.uChunk.value = w.chunk; G.uSoft.value = Math.log2(over.image.width * 8.8 / w.W); G.uDetail.value = q.masks > 4 ? 420 : 190; this.arrays(over.format); this.more = lev.chunks; lev.fixi.forEach((i, k) => { ter.h[i] = lev.fixh[k] / 100; }); for (const p of PLANS) apron(w, ter, p.corners, new Set(lev.fixi)); this.ter = new Terrain(w, ter, q, new Levels(lev, w), new Passages(lev, q)); this.lake = this.ter.lake = new Lake(w, this.ter, q); return w;
   }
   arrays(format) {                                        // empty array textures; layers are filled one by one
     const { q } = this, sizes = n => { const m = []; for (; n >= 1; n >>= 1) m.push({ width: n, height: n, data: null }); return m; };
@@ -63,14 +65,20 @@ export class World {
   find(x, z) { const { w } = this, i = THREE.MathUtils.clamp(Math.floor((x - w.x0) / w.chunk), 0, w.ni - 1), j = THREE.MathUtils.clamp(Math.floor((z - w.z0) / w.chunk), 0, w.nj - 1); return this.c[j * w.ni + i]; }
   dist(c, p) { const S = this.w.chunk; return Math.hypot(Math.max(c.x - p.x, 0, p.x - c.x - S), Math.max(c.z - p.z, 0, p.z - c.z - S)) + Math.hypot(c.cx - p.x, c.cz - p.z) * .01; }
   wanted(set) { const d = c => this.dist(c, this.at) - (c[set.key] === 2 ? 60 : 0); return [...this.c].sort((a, b) => d(a) - d(b)).slice(0, set.n); }      // 60 m head start for what is already there
+  due(c) { return ALL || this.dist(c, this.at) < this.q.load; }      // pieces farther away wait until you come closer
   job(p) { this.jobs.add(p); p.finally(() => { this.jobs.delete(p); this.pump(); }); }
   pump() {
     const busy = k => this.c.filter(c => c[k] === 1).length;
-    for (const c of this.c.filter(c => c.geo === 0).sort((a, b) => this.dist(a, this.at) - this.dist(b, this.at)).slice(0, Math.max(0, 3 - busy('geo')))) { c.geo = 1; this.job(this.geometry(c)); }
+    for (const c of this.c.filter(c => c.geo === 0 && this.due(c)).sort((a, b) => this.dist(a, this.at) - this.dist(b, this.at)).slice(0, Math.max(0, 3 - busy('geo')))) { c.geo = 1; this.job(this.geometry(c)); }
+    for (const c of this.c) if (c.off === 1 && this.due(c)) this.job(this.back(c)); this.leave();
     for (const s of this.sets) for (const c of this.wanted(s).filter(c => c[s.key] === 0).slice(0, Math.max(0, 2 - busy(s.key)))) { c[s.key] = 1; this.job(this.texture(c, s)); }
   }
+  // Houses of pieces far behind you leave the graphics memory. Everything else about them stays, so coming back only takes their file again
+  leave() { if (!ALL) for (const c of this.c) if (c.geo === 2 && c.meshes.length && this.dist(c, this.at) > this.q.load + 300) { c.scene = c.meshes[0].parent; for (const m of c.meshes) { m.removeFromParent(); m.geometry.dispose(); } c.meshes = []; c.off = 1; } }
+  async back(c) { c.off = 2; try { const d = await again(() => this.pool.run('geometry', this.piece(c))); c.meshes = townMeshes(d, c.cx, c.cz, this.q.fence); c.scene.add(...c.meshes); c.off = 0; this.cull(); } catch (e) { console.error(e); c.off = 1; await wait(3000); } }
+  piece(c) { return { url: url(`c_${c.i}_${c.j}.bin`), cx: c.cx, cz: c.cz, open: OPEN, more: this.more[c.i + '_' + c.j] }; }
   async geometry(c) {
-    try { const d = await again(() => this.pool.run('geometry', { url: url(`c_${c.i}_${c.j}.bin`), cx: c.cx, cz: c.cz, open: OPEN, more: this.more[c.i + '_' + c.j] })); c.meshes = townMeshes(d, c.cx, c.cz, this.q.fence); this.onchunk(c, d); c.geo = 2; this.cull(); } catch (e) { console.error(e); c.geo = 3; this.failed++; }
+    try { const d = await again(() => this.pool.run('geometry', this.piece(c))); c.meshes = townMeshes(d, c.cx, c.cz, this.q.fence); this.onchunk(c, d); c.geo = 2; this.cull(); } catch (e) { console.error(e); c.geo = 3; this.failed++; }
   }
   async texture(c, s) {
     try {
@@ -91,10 +99,10 @@ export class World {
   point(c, s, l) { this.idx.image.data[(c.j * this.w.ni + c.i) * 2 + s.ch] = l; this.idx.needsUpdate = true; }          // tells the shaders where to look
   update(p) { if (Math.hypot(p.x - this.at.x, p.z - this.at.z) > 12) { this.at = { x: p.x, z: p.z }; this.pump(); this.cull(); } }
   rise(h, view) { if (Math.abs(h - (this.h || 0)) < 8 + h * .05 && Math.abs(view - (this.view || view)) < view * .2) return; this.h = h; this.view = view; this.cull(); }      // seen from h metres up, up to view metres
-  cull() { const { h = 0, view = this.q.view } = this; for (const c of this.c) if (c.geo === 2) { const d = Math.hypot(this.dist(c, this.at), h); for (const m of c.meshes) m.visible = d < (m.name === 'garden' ? this.q.boxes : view); } }
+  cull() { const { h = 0, view = this.q.view } = this; for (const c of this.c) if (c.geo === 2) { const far = this.dist(c, this.at), d = !ALL && far > this.q.load ? 1e9 : Math.hypot(far, h); for (const m of c.meshes) m.visible = d < (m.name === 'garden' ? this.q.boxes : view); } }
   async near(x, z, R = 0, tex = false) {                 // resolves once everything within R metres is there
     this.at = { x, z }; this.pump(); this.cull(); const p = { x, z }; let n = 0;
     while (this.c.some(c => c.geo < 2 && this.dist(c, p) <= R + 4) || (tex && this.sets.some(s => this.wanted(s).some(c => c[s.key] < 2 && this.dist(c, p) <= R + 4)))) { if (!this.jobs.size) { this.pump(); await wait(20); if (n++ > 200) throw Error('map did not load'); } else await Promise.race(this.jobs); this.progress?.(); }
   }
-  async settle() { while (this.c.some(c => c.geo < 2) || this.sets.some(s => this.wanted(s).some(c => c[s.key] < 2))) { this.pump(); if (this.jobs.size) await Promise.race(this.jobs); else await wait(10); } }
+  async settle() { while (this.c.some(c => c.geo < 2 && (c.geo || this.due(c)) || c.off && this.due(c)) || this.sets.some(s => this.wanted(s).some(c => c[s.key] < 2))) { this.pump(); if (this.jobs.size) await Promise.race(this.jobs); else await wait(10); } }
 }
