@@ -83,7 +83,7 @@ export class Stats {
     try {
       for (const [i, leg] of ROUTE.entries()) {
         this.busy = `Benchmark ${MODES[game.choice.key].name}: ${leg[0]}, ${i + 1} of ${ROUTE.length}`; this.draw(); where('at ' + leg[0]); await world.near(leg[1], leg[2], 200, true); game.place(leg[1], leg[2]); game.hour(leg[4]); game.use(this.tour, leg);
-        await this.until(() => this.tour.t > .8); this.clear(); const t = this.tour.t; await this.until(() => this.tour.t > t + LEG); const s = this.sum(), late = 100 * this.dt.filter(v => v > 1500 / hz).length / this.dt.length; game.loop(false); this.tour.still = true; rows.push({ place: leg[0], ...s, late, speed: alone.speed(), alone: alone.time() }); if (i === ROUTE.length - 2) parts = { place: leg[0], ...alone.parts() }; game.loop(true);
+        await this.until(() => this.tour.t > .8); this.clear(); const t = this.tour.t; await this.until(() => this.tour.t > t + LEG); const s = this.sum(), late = 100 * this.dt.filter(v => v > 1300 / hz).length / this.dt.length; game.loop(false); this.tour.still = true; rows.push({ place: leg[0], ...s, late, speed: alone.speed(), alone: alone.time() }); if (i === ROUTE.length - 2) parts = { place: leg[0], ...alone.parts() }; game.loop(true);
       }
     } finally { game.loop(true); alone.free(); wake?.release(); this.busy = false; pace.off = false; pace.calm(); game.place(...at); game.hour(hour); this.clear(); }
     return { key: game.choice.key, rows, parts, size: this.size, hz, mem: this.usage(game).total };
@@ -108,10 +108,10 @@ export function next(row) {                                  // stores a result 
   const t = session.get('test'); if (!t) return; t.done.push({ ...row, first: t.first }); t.at = t.first = null; if (++t.i < t.modes.length) return session.set('test', t); session.set('test', null); learn(t.done); session.set('result', text(t.done));
 }
 function text(list) {
-  const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Grand Tour: Uster City, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(probe(speed))}`, navigator.userAgent];
+  const d = new Date(), two = v => String(v).padStart(2, '0'), a = automatic(), L = [`Grand Tour: Uster City, benchmark, ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`, a.gpu, `Screen ${screen.width} × ${screen.height} at ${num(devicePixelRatio, 2)}, automatic mode ${MODES[a.key].name}, speed test ${num(probe(speed))}${/[?&]extras=/.test(location.search) ? ', with ' + location.search.match(/extras=[\d.]*/)[0] : ''}`, navigator.userAgent];
   for (const m of list) {
     L.push('', MODES[m.key].name + (m.failed ? ': stopped, ' + m.failed : `, ${m.size}, screen ${m.hz} Hz, ${num(m.mem)} MB textures and shapes${m.first ? ', second try after: ' + m.first : ''}`)); if (m.failed) continue; const row = c => c.map((v, i) => i ? String(v).padStart(9) : v.padEnd(15)).join('');
     L.push(row(['', 'fps', 'low 1 %', 'late %', 'CPU ms', 'physics', 'GPU ms', 'alone ms', 'speed', 'calls', '1000 tri']), ...m.rows.map(r => row([r.place, num(r.fps, 1), num(r.low, 1), num(r.late), num(r.cpu, 1), num(r.phy, 1), num(r.gpu, 1), num(r.alone, 1), num(r.speed), num(r.calls), num(r.tris / 1000)])));
     if (m.parts) L.push(`One picture alone at ${m.parts.place}: ${num(m.parts.all, 1)} ms, ${m.parts.less.map(([k, v]) => `${k} ${num(v, 1)}`).join(', ')}`);
-  } L.push('', 'late: pictures that came at least half a turn of the screen too late. alone: one picture without waiting for the screen. speed: like the speed test above, at that moment.'); return L.join('\n');
+  } L.push('', 'late: pictures that came at least a third of a turn of the screen too late. alone: one picture without waiting for the screen. speed: like the speed test above, at that moment.'); return L.join('\n');
 }
