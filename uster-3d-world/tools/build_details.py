@@ -13,7 +13,7 @@ from frame import X0, Z0, CHUNK, NI, NJ, inside
 SRC, SURV, OVER, TOPO, OUT = sys.argv[1:6]
 W = json.load(open(f"{OUT}/world.json")); rnd = random.Random(8610); note = collections.Counter()
 C = {(i, j): F.unpack(f"{OUT}/c_{i}_{j}.bin") for i in range(NI) for j in range(NJ)}; LEV = F.unpack(f"{OUT}/levels.bin")
-rows = {k: collections.defaultdict(list) for k in ("roof", "panel", "edge", "line", "tooth", "bush")}; props = collections.defaultdict(lambda: collections.defaultdict(list)); isles = collections.defaultdict(list)
+rows = {k: collections.defaultdict(list) for k in ("roof", "panel", "edge", "line", "tooth", "bush", "bed")}; props = collections.defaultdict(lambda: collections.defaultdict(list)); isles = collections.defaultdict(list)
 piece = lambda x, z: (min(max(int((x - X0) // CHUNK), 0), NI - 1), min(max(int((z - Z0) // CHUNK), 0), NJ - 1))
 cm = lambda v: int(round(float(v) * 100)); mrad = lambda a: int(round(math.atan2(math.sin(a), math.cos(a)) * 1000))
 put80 = lambda v: int(round(float(v) * 80))
@@ -185,14 +185,27 @@ for _, k, x, z, *_ in seen:                                   # cabinets that on
     if k == "object--junction-box" and inside(x, z, 12) and not any(math.hypot(x - o[0] / 100, z - o[1] / 100) < 6 for q in props.values() for o in q["cabinet"]): settle("cabinet", x, z, .55)
 
 # ---------------------------------------------------------------- gardens: real places, invented plants
-for g in kind("Hausumschwung humusiert"):
+green = kind("Hausumschwung humusiert"); GT = STRtree(green); shrubs = []
+for g in green:
     if g.area < 25: continue
     ring = g.buffer(-.9); room = min(9, int(g.area / 45) + 1); n = 0
     for p in F.polys(ring):
         for s in np.arange(rnd.uniform(1, 5), p.exterior.length, 4.2):
             if n >= room: break
             q = p.exterior.interpolate(s + rnd.uniform(-1.2, 1.2)); r = rnd.uniform(.38, .95)
-            if rnd.random() < .5 and free(q.x, q.y, r + .1): put("bush", q.x, q.y, cm(r), cm(r * rnd.uniform(.8, 1.35)), 0 if r > .55 else rnd.randint(0, 5)); n += 1; note["shrubs"] += 1
+            if rnd.random() < .5 and free(q.x, q.y, r + .1): put("bush", q.x, q.y, cm(r), cm(r * rnd.uniform(.8, 1.35)), 0 if r > .55 else rnd.randint(0, 5)); n += 1; note["shrubs"] += 1; shrubs.append(Point(q.x, q.y).buffer(r))
+ST = STRtree(shrubs)
+for h in houses:                                              # flower beds: two to five metres along a wall that faces a garden
+    if h.area < 40 or rnd.random() < .6: continue
+    p = np.array(h.exterior.coords); L = np.hypot(*np.diff(p, axis=0).T); W_ = [i for i in range(len(L)) if L[i] > 4]; rnd.shuffle(W_); side = 1 if h.exterior.is_ccw else -1; done = 0
+    for i in W_:
+        if done == 2: break
+        d = (p[i + 1] - p[i]) / L[i]; o = np.array([d[1], -d[0]]) * side; n = rnd.randint(2, 5); s0 = rnd.uniform(.8, max(.8, L[i] - n - .8)); c = rnd.randint(0, 5); k = 0
+        for m in range(n):
+            q = p[i] + d * (s0 + m + .5) + o * .78; b = Polygon([q + d * u * .55 + o * v * .42 for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            if s0 + m + 1 > L[i] - .4 or not any(green[t].contains(b) for t in GT.query(b, predicate="intersects")) or not free(q[0], q[1], .42) or len(ST.query(b, predicate="intersects")) or steep(q[0], q[1]): continue
+            put("bed", q[0], q[1], mrad(math.atan2(d[1], d[0])), c if rnd.random() < .7 else rnd.randint(0, 5)); k += 1; note["metres of flower beds"] += 1
+        done += k > 0
 
 # ---------------------------------------------------------------- write
 arrays, first = {}, {}; keys = [(i, j) for j in range(NJ) for i in range(NI)]
