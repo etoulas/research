@@ -18,14 +18,14 @@ function water(tShore, box, mirror, plain) {
 void main(){
   vec2 p=vW.xz;vec3 v=vW-cameraPosition;float dc=length(v);v/=dc;
   float sh=texture2D(tShore,(p-uBox.xy)*uBox.zw).r*255.-128.,blow=.45+.7*uWind,k=mix(.30,1.,smoothstep(-2.,60.,sh))*blow,wet=uCl[1].w;      // sh: metres from the shore, where the water is calmer
-  const mat2 T_=mat2(.8,.6,-.6,.8);vec2 p2=T_*p,p3=T_*p2;float mid=1.-smoothstep(90.,480.,dc),wide=.55+.9*texture2D(tNoise,p2*.0037+uTime*.0006).g;      // turned against each other, or the noise shows its pattern from the air; wide: gusts
+  const mat2 T_=mat2(.8,.6,-.6,.8);vec2 p2=T_*p,p3=T_*p2;float mid=1.-smoothstep(90.,480.,dc),wide=mix(.30,1.45,smoothstep(.34,.66,texture2D(tNoise,p2*.0037+uTime*.0006).g*.6+texture2D(tNoise,p3*.0113-uTime*.0011).b*.4));      // turned against each other, or the noise shows its pattern from the air; wide: calm and ruffled patches, seen best from above
   vec2 s=(W_(.031,vec2(.008,.005))*.10+(texture2D(tNoise,p2*.117+uTime*vec2(-.017,.011)).gb-.5)*.075)*mid;
   #ifndef PLAIN
   s+=((texture2D(tNoise,p3*.43+uTime*vec2(.05,-.035)).gb-.5)*.06+W_(1.7,vec2(-.11,.13))*(.035+.09*wet))*mid;
   #endif
   // swell: three long waves that get smaller than a pixel far away
   float f=1.-smoothstep(60.,320.,dc);if(f>0.){vec2 a=vec2(.81,.59),b=vec2(.36,.93),c=vec2(.98,-.17);s+=f*(a*cos(dot(p,a)*1.05-uTime*1.7+s.x*9.)*.022+b*cos(dot(p,b)*1.63-uTime*2.2+s.y*9.)*.017+c*cos(dot(p,c)*2.4-uTime*2.7)*.012);}
-  s*=k*wide;float rough=smoothstep(15.,700.,dc);vec3 n=normalize(vec3(s.x*1.6,1.,s.y*1.6)),r=reflect(v,n);r.y=abs(r.y)+rough*.075*blow*wide;r=normalize(r);      // from far away many waves share a pixel: on average they mirror the sky a little higher up
+  float rough=smoothstep(15.,700.,dc);s*=k*mix(1.,wide,min(rough*4.,1.));vec3 n=normalize(vec3(s.x*1.6,1.,s.y*1.6)),r=reflect(v,n);r.y=abs(r.y);vec3 r0=r;r.y+=rough*.095*blow*wide;r=normalize(r);      // from far away many waves share a pixel: on average they mirror the sky a little higher up
   float F=.02+.98*pow(1.-clamp(dot(-v,n),0.,1.),5.);F*=1.-.38*rough*blow*wide;
   vec3 c=texture2D(tSky,skyUv(r)).rgb,low=mix(texture2D(tSky,skyUv(normalize(vec3(r.x,.035,r.z)))).rgb,uGrey,uOver*.9),key=uSun.y>-.05?uSun:uMoon;float mu=dot(r,key);
   vec4 cl=vec4(0.);for(int i=0;i<TAPS;i++){float a=float(i)*2.4,b=.035*sqrt(float(i)+.3)*(1.+2.*rough);vec2 q=domeUv(normalize(r+vec3(cos(a)*b,abs(sin(a*1.7))*b*1.6,sin(a)*b)));cl+=mix(texture2D(tCloudA,q),texture2D(tCloudB,q),uMix);}cl/=float(TAPS);cl.xy*=cl.xy;      // small waves blur the clouds
@@ -33,7 +33,10 @@ void main(){
   c=mix(c,uGrey,uOver*mix(.82,.25,smoothstep(0.,.35,r.y))*(1.-smoothstep(.0,.5,r.y)*.5));
   // the far shore and the hills behind it stand in front of the lowest part of the sky
   float e=r.y/max(length(r.xz),.05),az=atan(r.z,r.x);float ridge=.035+.03*texture2D(tNoise,vec2(az*.35,.37)).g;c=mix(c,mix((uAmb*1.5+uSunCol*.10*(1.-uOver))*vec3(.13,.17,.10),low,.30),smoothstep(ridge+.022,ridge-.012,e));
-  float cs=cloudShade(vW),sp=mix(900.,120.,sqrt(rough));if(uSun.y>-.02)c+=uSunCol*pow(max(dot(r,uSun),0.),sp)*sp*.045*cs*(1.-uOver);c+=vec3(.62,.72,.95)*(1.-uDay)*pow(max(dot(r,uMoon),0.),sp*.6)*(1.-uOver)*.55;
+  float cs=cloudShade(vW),sp=mix(5000.,120.,sqrt(rough));if(uSun.y>-.02){c+=uSunCol*pow(max(dot(r,uSun),0.),sp)*min(sp,900.)*.045*cs*(1.-uOver)*(1.-rough*.8);
+    // far away the sun lights up all waves that happen to lean the right way: a long path towards it, brightest where the water is ruffled
+    float se=.05+.13*blow*wide,sa=se*clamp(-v.y,.05,1.),de=r0.y-uSun.y,da=1.-dot(r0.xz,uSun.xz)/max(length(r0.xz)*length(uSun.xz),1e-4);c+=uSunCol*exp(-da/(sa*sa)-de*de/(2.*se*se))*min(.016/(se*sa),7.)*rough*cs*(1.-uOver);}c+=vec3(.62,.72,.95)*(1.-uDay)*pow(max(dot(r,uMoon),0.),sp*.6)*(1.-uOver)*.55;
+  c+=uAmb*vec3(.8,1.,1.05)*(wide-.3)*rough*.035/F;      // foam and small waves scatter some light of the sky, in patches
   gl_FragColor=vec4(min(c,vec3(60.)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

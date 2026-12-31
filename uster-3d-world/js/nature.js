@@ -90,7 +90,7 @@ export class Trees {                                      // near ones as models
   get at() { return this.far.at; }                           // place and scale of every tree
   get kind() { return this.far.kind; }                       // tint, then kind and width in one number
   // How wide a crown may be, 1 is as grown: it ends at the kerb and in front of a wall. Only high above the street it reaches a little over it
-  room(x, z, s, k, walls) { const r = SIZE[k][0] / 2 * s; return THREE.MathUtils.clamp(Math.min(this.kerbs.at(x, z, r) + (BASE[k] * s > 4.3 ? 1.1 : -.1), walls.at(x, z, r) + .3) / r, .46, 1); }
+  room(x, z, s, k, walls) { const r = SIZE[k][0] / 2 * s; return THREE.MathUtils.clamp(Math.min(this.kerbs.at(x, z, r) + (BASE[k] * s > 4.3 ? 1.1 : -.1), walls.at(x, z, r) + .3) / r, .42, 1); }
   // The survey saw the crowns from above and the streets are drawn as wide as their class, so some trunks would stand on the street. They move to the verge,
   // behind the people on the pavement or, where there is no room, right next to the kerb
   verge(x, z, walls, houses) {

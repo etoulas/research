@@ -19,9 +19,10 @@ THREE.ShaderChunk.opaque_fragment = `if(${bad('outgoingLight.r')}||${bad('outgoi
 const DEPTH = `uniform highp sampler2D tD;uniform vec2 uNF;uniform vec4 uP;uniform mat4 uView;
 float lin(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
 float zAt(vec2 u){return lin(texture(tD,u).r);}
+vec2 mid(vec2 u){vec2 s=vec2(textureSize(tD,0));return (floor(u*s+.25)+.5)/s;}
 vec3 eye(vec2 u,float z){return vec3((u*2.-1.)*uP.xy*z,-z);}
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
-`;                                                              // uP: tangents of half the picture; eye: point in front of the camera, uView: turns it into the world
+`;                                                              // uP: tangents of half the picture; eye: point in front of the camera, uView: turns it into the world. mid: middle of the nearest pixel of the full picture. The pixels of half a picture lie exactly between two of them, and rounding took this one in one row and that one in the next, which made dark stripes
 
 export class Post {
   constructor(r, scene, cam, q, sky) {
@@ -30,13 +31,14 @@ export class Post {
     // contact shadows: how much of the sky a point sees between its neighbours
     if (o.ao) {
       this.ao = new Pass(DEPTH + `uniform vec2 uPx;uniform float uFrame;
-        void main(){float z=zAt(v);if(z>240.){o=vec4(1.,z,0.,1.);return;}vec3 p=eye(v,z);
-          float zl=zAt(v-vec2(uPx.x,0.)),zr=zAt(v+vec2(uPx.x,0.)),zd=zAt(v-vec2(0.,uPx.y)),zu=zAt(v+vec2(0.,uPx.y));
-          vec3 dx=abs(zl-z)<abs(zr-z)?p-eye(v-vec2(uPx.x,0.),zl):eye(v+vec2(uPx.x,0.),zr)-p,dy=abs(zd-z)<abs(zu-z)?p-eye(v-vec2(0.,uPx.y),zd):eye(v+vec2(0.,uPx.y),zu)-p;
+        void main(){vec2 c=mid(v);float z=zAt(c);if(z>240.){o=vec4(1.,z,0.,1.);return;}vec3 p=eye(c,z);
+          float zl=zAt(c-vec2(uPx.x,0.)),zr=zAt(c+vec2(uPx.x,0.)),zd=zAt(c-vec2(0.,uPx.y)),zu=zAt(c+vec2(0.,uPx.y));
+          vec3 dx=abs(zl-z)<abs(zr-z)?p-eye(c-vec2(uPx.x,0.),zl):eye(c+vec2(uPx.x,0.),zr)-p,dy=abs(zd-z)<abs(zu-z)?p-eye(c-vec2(0.,uPx.y),zd):eye(c+vec2(0.,uPx.y),zu)-p;
           vec3 n=normalize(cross(dx,dy)),V=normalize(-p);float R=mix(1.5,5.,smoothstep(8.,90.,z)),px=min(R/z/uP.y*.5,.16),nz=ign(gl_FragCoord.xy),n2=ign(gl_FragCoord.yx+7.3),sum=0.;
           for(int s=0;s<SLICES;s++){float a=(float(s)+nz)*3.14159265/float(SLICES);vec2 dir=vec2(cos(a),sin(a));vec3 D=vec3(dir,0.),ax=normalize(cross(D,V)),pn=n-ax*dot(n,ax);float pl=length(pn),sg=sign(dot(D-V*dot(D,V),pn)),gm=sg*acos(clamp(dot(pn,V)/max(pl,1e-4),-1.,1.));vec2 h=vec2(-1.);
             for(int k=0;k<STEPS;k++){float t=(float(k)+n2)/float(STEPS);t=t*t+.004;vec2 q=dir*t*px*vec2(uP.y/uP.x,1.);
-              vec3 A=eye(v+q,zAt(v+q))-p,B=eye(v-q,zAt(v-q))-p;float la=length(A),lb=length(B);h=max(h,vec2(mix(-1.,dot(A,V)/la,clamp(1.6-1.6*la/R,0.,1.)),mix(-1.,dot(B,V)/lb,clamp(1.6-1.6*lb/R,0.,1.))));}
+              vec2 ca=mid(c+q),cb=mid(c-q);vec3 A=eye(ca,zAt(ca))-p,B=eye(cb,zAt(cb))-p;float la=length(A)+1e-5,lb=length(B)+1e-5;
+              h=max(h,vec2(mix(-1.,dot(A,V)/la,clamp(1.6-1.6*la/R,0.,1.)*smoothstep(.02,.08,dot(A,n)/la)),mix(-1.,dot(B,V)/lb,clamp(1.6-1.6*lb/R,0.,1.)*smoothstep(.02,.08,dot(B,n)/lb))));}      // what lies in the plane of the surface itself does not shade it
             vec2 g=acos(clamp(vec2(h.y,h.x),-1.,1.));float h1=-g.x,h2=g.y;h1=gm+max(h1-gm,-1.5707963);h2=gm+min(h2-gm,1.5707963);sum+=pl*.25*(-cos(2.*h1-gm)+cos(gm)+2.*h1*sin(gm)-cos(2.*h2-gm)+cos(gm)+2.*h2*sin(gm));}
           float ao=clamp(sum/float(SLICES),0.,1.);o=vec4(mix(ao,1.,smoothstep(150.,240.,z)),z,0.,1.);}`, { ...c, uPx: { value: new THREE.Vector2() } }, { defines: { SLICES: o.ao[0], STEPS: o.ao[1] } });
     }
@@ -58,7 +60,7 @@ export class Post {
       float l=exp(s/w),key=mix(.115,.37,smoothstep(.02,.5,l)),e=clamp(key/l,.62,mix(3.4,2.1,uDay));e=mix(1.,e,.82);float a=texture(tOld,vec2(.5)).r;if(${bad('e')})e=1.;if(${bad('a')})a=e;o=vec4(mix(a,e,uK),l,0.,1.);}`, { tA: tex(), tOld: tex(), uK: { value: 1 }, uDay: AIR.uDay });
     // reflections: rays that follow the picture itself, where the ground says it is wet
     if (o.ssr) this.ssr = new Pass(OK + DEPTH + SKYUV + `uniform sampler2D tC,tB,tNoise,tSky;uniform mat4 uViewI,uProj;uniform vec2 uPx;uniform float uTime;uniform vec3 uCam,uGrey;uniform float uOver;
-      void main(){float k=1.-texture(tC,v).a;if(k<.02||k>1.){o=vec4(0.);return;}float z=zAt(v);vec3 p=eye(v,z),w=uCam+(uView*vec4(p,0.)).xyz;
+      void main(){float k=1.-texture(tC,v).a;if(k<.02||k>1.){o=vec4(0.);return;}vec2 v0=mid(v);float z=zAt(v0);vec3 p=eye(v0,z),w=uCam+(uView*vec4(p,0.)).xyz;
         vec2 rip=(texture(tNoise,w.xz*.35+uTime*.03).gb-.5+(texture(tNoise,w.xz*1.7-uTime*.05).gb-.5)*.5)*.022;vec3 n=normalize((uViewI*vec4(normalize(vec3(rip.x,1.,rip.y)),0.)).xyz),d=reflect(normalize(p),n);
         float L=min(90.,z*1.5+22.),j=ign(gl_FragCoord.xy),t0=.05+z*.004,t=t0,hit=0.;vec2 q=v;float pr=t0;
         for(int i=0;i<SSR;i++){float f=(float(i)+j)/float(SSR);t=t0+L*f*f;vec3 s=p+d*t;if(s.z>-.1)break;vec4 c=uProj*vec4(s,1.);q=c.xy/c.w*.5+.5;if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)break;float g=-s.z-zAt(q);

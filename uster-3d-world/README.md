@@ -69,8 +69,11 @@ So roofs, volumes, streets and walls match the real town, while **facades are pl
 |---|---|---|---|
 | Terrain height on streets | 0,02 m | | 0,09 m |
 | Terrain height everywhere outside buildings and the lake | 0,02 m | | 0,13 m |
+| Surface of the Greifensee against the laser terrain | 0,04 m | | 0,04 m |
 | Street edges | 0,03 m | 0,07 m | |
 | House walls above ground against the cadastral outline | less than 0,01 m | 0,35 m | 1,5 m |
+
+The water you see differs from the surveyed outline of the lake by 0,12 % of its area. One surveyed building of 236 m² is missing in the game.
 
 Bridges and underpasses are compared one by one with the laser scan. The heights of the bridges were taken from the same scan, so this shows how well they were fitted, not how good the scan is. The middle deviation of the 34 bridges that are not hidden under trees or a house is 1 to 15 cm, that of the jetties in the lake 1 to 13 cm, that of the seven open stairs and ramps at three underpasses 0 to 12 cm. The two underpasses at the station can't be compared because their stairs and ramps are under roofs or trees. There the depth follows from the number of surveyed steps. At *Bahnhofstrasse* the same method was up to 25 cm off before I corrected it with the scan.
 
@@ -125,8 +128,8 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 193 | 185 | 164 | 86 |
-| Triangles, at most | 1 936 000 | 1 159 000 | 783 000 | 344 000 |
+| Draw calls, at most | 193 | 185 | 161 | 85 |
+| Triangles, at most | 1 951 000 | 1 169 000 | 784 000 | 344 000 |
 | Textures and shapes in graphics memory | 335 MB | 197 MB | 124 MB | 68 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
@@ -173,7 +176,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 ## Limits
 
 - **The lake has not been tried by a person.** How swimming feels, how the water sounds and how fast the larger map runs on real devices is open. The limits for drawing and memory are the same as before, and all four modes keep them.
-- The depth of the lake is invented, and so are boats, furniture and signs at the harbour. The villages around, like Riedikon or Greifensee, are only photo and terrain.
+- The depth of the lake is invented, and so are boats, furniture and signs at the harbour. "The rest of Uster" means the connected town: the separate villages Wermatswil, Sulzbach, Riedikon, Nänikon and Freudwil are not on the map, and what lies around it is only photo and terrain.
 - **Not measured on real devices.** The new picture is more work for the graphics card than before. The modes adapt while playing and I kept within fixed limits for drawing, but frame rates in the next to last point below are from the older version. If it stutters, *Settings* has the lighter modes.
 - Nobody has listened to the sounds and the music yet. If something is unpleasant, *Settings* turns it off.
 - The trees of the last version were tested in software only, like everything else. Over dense wood a picture takes about 10 % longer there than before, elsewhere it does not.
@@ -212,12 +215,12 @@ python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpas
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 54 groups: the whole story, the lake, swimming, the new quarters, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 20 minutes
+node tools/check.cjs THREE_DIR                     # 55 groups: the whole story, the lake, swimming, the new quarters, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 20 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```
 
-Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless. The page loads three.js 0.186.1 and Rapier 0.21.0 from jsDelivr.
+Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless, trimesh, embreex. The page loads three.js 0.186.1 and Rapier 0.21.0 from jsDelivr.
 
 ## Next steps
 
