@@ -60,6 +60,10 @@ function cut(T, C) {                                         // a wall triangle 
     L = L.flatMap(P => { const mid = side(side(P, 0, u0, 1), 0, u1, -1); return [side(P, 0, u0, -1), side(P, 0, u1, 1), side(mid, 1, y, 1)]; }).filter(P => P.length > 2); } return L.flatMap(P => P.slice(2).map((q, i) => [P[0], P[i + 1], q]));
 }
 const STONE = rgb(0x9b968b), slim = p => { let A = 0, P = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { A += p[j] * p[i + 1] - p[i] * p[j + 1]; P += Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]); } A = Math.abs(A); return A < 130 * P && P * P / 2 > 14 * A; };      // narrower than 1,3 m and much longer than wide: a retaining wall that the survey lists as a building. A is twice the area
+// The direction of a face goes into the unused fourth number of each corner: on an octahedron, two numbers from 0 to 254. NORMAL in materials.js reads it
+function bend(o) {
+  const { pos: p, nor: n } = o; for (let i = 0; i < p.length; i += 4) { const l = Math.abs(n[i]) + Math.abs(n[i + 1]) + Math.abs(n[i + 2]) || 1; let x = n[i] / l, z = n[i + 2] / l; if (n[i + 1] < 0) [x, z] = [(1 - Math.abs(z)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (z < 0 ? -1 : 1)]; p[i + 3] = Math.round((x + 1) * 127) * 256 + Math.round((z + 1) * 127) - 32768; } delete o.nor;
+}
 async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
   const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
@@ -78,7 +82,7 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
       for (const [u, y] of T.flat()) {
         const c = v * 4, r = u < .6 ? u - p0 : u > W1 ? u + p1 : u; w.pos[c] = Math.round((a[0] + tx * r / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * r / 100 - cz) * SCALE);
         w.nor[c] = Math.round(nx * 127); w.nor[c + 2] = Math.round(nz * 127); w.f[c] = u; w.f[c + 1] = y; w.f[c + 2] = Math.min(W * 100, 32767); w.f[c + 3] = H;
-        w.s[c] = (b.s === 7 ? 3 : b.s) + (shop ? 8 : 0); w.s[c + 1] = S * 255; w.s[c + 2] = Math.min(255, Math.round(fh * 25)); w.s[c + 3] = b.c; v++;
+        w.s[c] = (b.s === 7 ? 3 : b.s === 8 ? 7 : b.s) + (shop ? 8 : 0); w.s[c + 1] = S * 255; w.s[c + 2] = Math.min(255, Math.round(fh * 25)); w.s[c + 3] = b.c; v++;
       }
     }
     if (b.s === 1 && bot < 150 && W > 7 && h > 5.6 && (nz > .35 || S > .72)) {                                    // balconies: not in the survey, plausible for these blocks
@@ -121,18 +125,19 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
   });
   // bridges: concrete edges and underside; railings on them and around the openings of underpasses. People and cars are stopped by a sheet, the bars are only for the eyes
   const concrete = rgb(0x9f9b92), steel = rgb(0x5f6a70), fence = [], posts = new Set(); for (const q of more?.quads || []) { const p = [0, 3, 6, 9].map(k => [q[k] / 100, q[k + 1] / 100, q[k + 2] / 100]); out.quad(...p, concrete); }
+  const timber = rgb(0x7d6c58); for (const q of more?.wood || []) out.quad(...[0, 3, 6, 9].map(k => [q[k] / 100, q[k + 1] / 100, q[k + 2] / 100]), timber); for (const [x, z, y0, y1] of more?.piers || []) out.box([x / 100, 0, z / 100], [1, 0], [0, 1], -.1, .1, y0 / 100, y1 / 100, -.1, .1, timber, true);      // jetties
   for (const [ax, ay, az, bx, by, bz, kind] of more?.rails || []) {
     const a = [ax / 100, ay / 100, az / 100], b = [bx / 100, by / 100, bz / 100], up = (q, y) => [q[0], q[1] + y, q[2]], L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, foot = kind === 1 ? .13 : 0, k = 1 / L;
     if (foot) out.bar(up(a, -.02), up(b, -.02), .12, .3, concrete, k); for (const y of [foot + .28, foot + .62, foot + .98]) out.bar(up(a, y), up(b, y), y > foot + .9 ? .03 : .014, y > foot + .9 ? .05 : .03, steel, k); for (const q of [a, b]) if (!posts.has(q.join())) posts.add(q.join()) && out.box(q, [(b[0] - a[0]) * k, (b[2] - a[2]) * k], [-(b[2] - a[2]) * k, (b[0] - a[0]) * k], -.025, .025, -.1, foot + .98, -.025, .025, steel);
     for (const t of [[a, b, up(b, 1.05 + foot)], [a, up(b, 1.05 + foot), up(a, 1.05 + foot)]]) for (const q of t) fence.push(Math.round((q[0] - cx) * SCALE), Math.round(q[1] * SCALE), Math.round((q[2] - cz) * SCALE), 0);
   }
-  const d = out.done(), bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = more?.trees ? D.trees.filter((v, i) => !more.trees.includes(i >> 2)) : D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos, fence]), hard = Float32Array.from(out.hard);
-  return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, segs: s, solid, hard, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h, o: b.o })), props: D.props }, [w.pos.buffer, w.nor.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, r.nor.buffer, d.pos.buffer, d.nor.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, solid.v.buffer, solid.i.buffer, hard.buffer]];
+  const d = out.done(); for (const o of [w, r, d]) bend(o); const bm = Float32Array.from(out.m), bc = Float32Array.from(out.k), t = more?.trees ? D.trees.filter((v, i) => !more.trees.includes(i >> 2)) : D.trees.slice(), s = segs.slice(0, ns * 5), solid = weld([w.pos, r.pos, d.pos, fence]), hard = Float32Array.from(out.hard);
+  return [{ walls: w, roofs: r, garden: d, boxes: { m: bm, c: bc }, trees: t, reeds: D.reeds.slice(), segs: s, solid, hard, b: B.map(b => ({ p: b.p, s: b.s, f: b.f, g: b.g, h: b.h, o: b.o })), props: D.props }, [w.pos.buffer, w.f.buffer, w.s.buffer, r.pos.buffer, d.pos.buffer, d.col.buffer, bm.buffer, bc.buffer, t.buffer, s.buffer, solid.v.buffer, solid.i.buffer, hard.buffer]];
 }
 
 async function levels({ url }) { const d = await unpack(url); return [d, Object.values(d).filter(v => ArrayBuffer.isView(v)).map(v => v.buffer).filter((b, i, a) => a.indexOf(b) === i)]; }
-async function terrain({ url }) {
-  const D = await unpack(url), { nx, nz } = D, s = new Int32Array(nx * nz), h = new Float32Array(nx * nz), d = D.h;
+async function terrain({ urls }) {
+  const P = await Promise.all(urls.map(unpack)), D = P[0], { nx, nz } = D, s = new Int32Array(nx * nz), h = new Float32Array(nx * nz), d = new Int16Array(nx * nz); P.reduce((o, p) => (d.set(p.h, o), o + p.h.length), 0);
   for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) { s[o] = d[o] + (i ? s[o - 1] : 0) + (j ? s[o - nx] : 0) - (i && j ? s[o - nx - 1] : 0); h[o] = s[o] / 100; }
   const far = Float32Array.from(D.far.length ? D.far : [], v => v / 10); return [{ nx, nz, cell: D.cell, h, far }, [h.buffer, far.buffer]];
 }

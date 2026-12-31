@@ -390,3 +390,49 @@ Feedback after the third round, with a picture taken at night on the station squ
 **Name.** "GTA Uster City" was the idea. GTA is a registered trade mark and this page is public, so the game is called *Grand Tour: Uster City* now. The address stays the same.
 
 New check groups: *parked* (reads the map itself), *strict_day*, *strict_dull* and *strict_night*.
+
+# Phase 9: the rest of the town and the Greifensee (31.12.2026)
+
+- Request: add the missing parts, above all Herracher along Sulzbacherstrasse, Nossikon, Niederuster with the whole west, and the Greifensee, reached by Seeweg, with harbour, restaurant and Strandbad.
+- Decided together: town and lakeside without the villages farther away (4,6 x 3,6 km instead of 2,6 x 2,6 km of data), and on the lake only swimming. Boats are scenery.
+
+**Data**
+- `tools/frame.py` now holds the frame once, and every script asks it which tiles it needs. 63 pieces instead of 25. The old pieces kept their pictures and only got new numbers (`c_0_0` is `c_3_0` now).
+- `build_world.py` used to draw random numbers one after the other. A larger map would have moved every parked car of the old town. Now each number belongs to a place. House colours changed once because of that and stay from now on. Compared with the published map, 4 114 of 4 116 buildings are the same; the other two are open shelters.
+- The terrain is two files, because one would be larger than 2 MB.
+- 22 more bridges and jetties were found by the same rules as before and compared with the laser scan. 34 bridges and all 9 jetties could be compared.
+
+**Lake**
+- Outline and level come from the survey: 28,85 m below the station. The surface is one shape with the real shore on all sides, so the other shore is seen across real water. No open data has the depth. The bed falls with the distance to the shore, which is invented.
+- The surface model shows the water 14 cm above the surveyed level. That offset is taken off when jetties are compared. At the floats of the rowing club the scan shows almost only water, so their height is an estimate.
+- Harbour, rafts, boats, loungers, parasols, buoys and birds are one mesh and one set of moving copies (`js/harbour.js`).
+
+**Fitting it into the four modes**
+- Walls, roofs and garden walls of all pieces are three drawings now instead of up to 75. Directions of faces are packed into a number that was unused.
+- A ray test leaves out walls that nobody can see: 5 633 of 68 131, for example between two halves of a double house.
+- Ground that you have left is given back earlier. That was what grew while moving around, by 3 MB.
+- In Fallback, shadows fade out from 260 to 420 m above the ground. They only covered a patch in the middle of the picture, for 50 000 triangles.
+
+What went wrong on the way:
+- From the air, Fallback showed a dark band between the end of the town and the horizon. The published version has it too. The sky below the horizon has the colour of the haze there now.
+- On *Hohle Gasse* the line for the traffic ran 0,7 m beside the middle of a narrow bridge, and cars fell into the stream. The script moves such lines now.
+- At the end of some road bridges the laser saw the bank of the stream, which left a hollow of up to 27 cm in the road. They are filled.
+- A quay wall north of the Strandbad stood 1,5 m too high, because its height was taken from the trees above it. Walls at the shore are 30 cm high at most.
+- The jetty of the boathouse ended at a wall. It has a doorway now.
+- The Seerestaurant looked like a row of garages, because it got the shutters of a shop front. It has a facade of its own: timber, glass from floor to ceiling, tables and lamps inside.
+- The shadow of the raft lay on the bed, 5 m down, as sharp as on land. Shadows on the bed fade with the depth now.
+- A helicopter that a train had pushed off the track could lean against something for good. After three tries it moves to the nearest free place.
+- A car that came back from the lake sometimes rolled in again. It now needs a flat dry place with room around it.
+
+**Checks**
+- New groups: *lake* (Seeweg to the harbour on foot, every jetty both ways, in and out of the water at 27 places, nobody can stand below the surface, no jump on the map ends in the water), *water* (cars, helicopters, parachute, ten minutes at random around the harbour) and *quarters* (ways to all new places, traffic there, Sulzbacherstrasse to the edge of the map and back).
+- The limits for drawing and memory are measured at the new places and above the lake too.
+- Two older checks got new numbers because the map is larger: 14 road bridges instead of 8, and trees that reach more than 1,3 m over a street may be 1,5 % instead of 1 %. These are tall trees beside country roads, with branches high above the street.
+- `check_precision.py` meets all its targets. Not tested, because it can't be done here: how it feels to swim, how the lake sounds, and the frame rate on real devices.
+
+**Put together with the other changes of 30.12.2026**
+- The larger map was started from the version before the section *Light of other cars, parked cars, name*. Only a test merge at the very end showed that both had changed the same files. Next time I look at the main branch before I start and once more before the last checks.
+- The code of both is merged. The map can't be merged file by file, so it is built again with the parking rules of `tools/parking.py`: 4 352 parked cars instead of 4 707.
+- The larger map showed a gap in these rules. Two cars stood in the way of traffic exactly at the end of a street, where the zone to keep free was cut off straight. The distance to the line cars drive on counts now as well.
+- A helicopter that a train had pushed away stopped leaning at 42°, and the game took that for standing. Its limit was 44°, the one in the check 36°. Both are 35° to 36° now.
+- New group *strict_lake*: harbour, restaurant, beach and swimming with the strict shaders, by day, at sunset, in the rain and at night.

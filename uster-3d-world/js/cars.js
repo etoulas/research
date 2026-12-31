@@ -56,7 +56,14 @@ export class Cars {
   move(c) {                                                   // from now on drawn on its own
     if (c.o) return; c.hide(); c.o = new THREE.Object3D(); if (c.bin) { this.bins.push(c); return; } c.gone = false; c.X = [0, 0, 0, 0]; c.col = new THREE.Color(c.c).toArray(); this.used.push(c);
   }
+  room(x, z, y) {                                             // a flat dry place, wide enough for a car
+    const { ter, solid } = this.game; for (let i = 0; i < 8; i++) for (const r of [1.4, 2.8]) { const u = x + Math.cos(i * .785) * r, v = z + Math.sin(i * .785) * r, h = ter.h(u, v); if (h < y + .25 || Math.abs(h - ter.h(x, z)) > r * .16 || solid.inside(u, v)) return false; } return true;
+  }
+  ashore(c) {                                                 // out of the lake: back to where it was last driven on dry ground
+    const { ter, world, p } = this.game, L = world.lake, [x, z, a = c.a] = c.dry || L.land(c.x, c.z, (x, z) => this.room(x, z, L.y)); if (Math.hypot(x - p.pos.x, z - p.pos.z) < 5) return; if (!c.body) this.spawn(c); this.loosen(c); const y = ground(ter, x, z, a, c.q); c.sunk = 0; Object.assign(c, { x, y: y + .1, z, a }); c.body.setTranslation(c, true); c.body.setRotation(c.q, true); c.body.setLinvel(ZERO, true); c.body.setAngvel(ZERO, true); c.m.set(c, c.q); this.move(c); c.m.show(c.o, 1);
+  }
   after() {                                                   // once per step: where is everything now
+    for (const c of this.used) if (c !== this.game.p.car && c.y < this.game.ter.lake - .5 && this.game.world.lake.over(c.x, c.z)) { if ((c.sunk = (c.sunk || 0) + 1 / 60) > 5) this.ashore(c); } else c.sunk = 0;
     const you = this.game.p.car; for (const c of this.used) if (c !== you && !c.still && c.body) { const v = c.body.linvel(); c.X[0] += (v.x * Math.cos(c.a) + v.z * Math.sin(c.a)) / 60 / .32; }
     for (const c of this.live) {
       if (c.still) continue; const B = c.body, t = B.translation(), q = B.rotation(); c.m.next(t, q); if (B.isSleeping() && c !== this.game.p.car) { c.m.next(t, q); this.hold(c); continue; }

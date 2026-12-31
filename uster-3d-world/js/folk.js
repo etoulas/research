@@ -5,7 +5,7 @@ import { U } from './materials.js';
 import { nearOnly, withShade, shade, pack } from './pool.js';
 
 // what a figure can do; a pose from this list goes into aW.z and aV.x
-export const POSE = { walk: 0, climb: 1, air: 2, sit: 3, hang: 4, glide: 5, talk: 6, phone: 7, wave: 8, land: 9, carry: 10, lean: 11 };
+export const POSE = { walk: 0, climb: 1, air: 2, sit: 3, hang: 4, glide: 5, talk: 6, phone: 7, wave: 8, land: 9, carry: 10, lean: 11, swim: 12 };
 // parts of the shape: 1 to 6 one kind of hair, from 8 on things that can be combined
 export const HAIR = { short: 1, long: 2, bun: 3, cap: 4, beanie: 5, bald: 6 }, WEAR = { backpack: 1, bag: 2, skirt: 4, coat: 8, scarf: 16, hood: 32, parcel: 64 };
 const HIP = .92, KNEE = .50, ANKLE = .085, SHOULDER = 1.405, ELBOW = 1.15, ARM = .180, LEG = .088;
@@ -31,7 +31,11 @@ void poseOf(float m){float ph=aW.x,a=aW.y,s=sin(ph),c=cos(ph),t=uTime+aV.z*7.3,r
   else if(m<8.5){Ar.y=-2.7;Ar.w=.35+.25*sin(t*6.5);Bd.y=.25+.22*sin(t*6.5);}
   else if(m<9.5){Lg=vec4(-1.15,-.95,1.75,1.65);Ar=vec4(-.5,-.2,.9,.9);Bd=vec4(.55,.45,.45,-.36);}
   else if(m<10.5){Ar=vec4(-.42,-.42,1.12,1.12);Bd.xy=vec2(.02);}
-  else{Ar=vec4(.1,-.35,.3,1.5);Bd.z-=.05;Lg=vec4(.05,-.28,.0,.5);}}
+  else if(m<11.5){Ar=vec4(.1,-.35,.3,1.5);Bd.z-=.05;Lg=vec4(.05,-.28,.0,.5);}
+  else{                                                      // treads water; breast stroke; from half the greatest speed on crawl
+    float go=smoothstep(.0,.25,a),cr=smoothstep(.55,.8,a),q=mod(ph,6.2832),k=.5-.5*cos(ph),e=mod(ph+3.1416,6.2832)-3.1416,g=q-3.1416,w=.28*sin(t*2.6);
+    vec4 l=mix(vec4(-.45+w,-.45-w,.85-w,.85+w),vec4(-.75*k,-.75*k,1.35*k,1.35*k),go),r=mix(vec4(-.75,-.75,.45,.45),vec4(-2.95+1.75*k,-2.95+1.75*k,.15+1.1*k,.15+1.1*k),go);vec4 b=mix(vec4(.75+.3*sin(t*2.6),.75+.3*sin(t*2.6),0.,0.),vec4(.12+.75*k,.12+.75*k,-.06,0.),go);
+    Lg=mix(l,vec4(.24*sin(ph*3.),-.24*sin(ph*3.),.18,.18),cr);Ar=mix(r,vec4(g,e,.2+1.2*max(0.,sin(g)),.2+1.2*max(0.,sin(e))),cr);Bd=mix(b,vec4(.12,.12,-.04,0.),cr);}}
 vec3 bend(vec3 p){float L=step(0.,p.x),sd=L*2.-1.,j=aJ.x,f=floor(aJ.z+.5);vec3 hip=vec3(sd*${LEG},${HIP},0.);
   if(f>.5){float bit=f>7.5?step(1.,mod(floor(floor(aD/8.+.01)/exp2(f-8.)+.01),2.)):step(abs(mod(aD,8.)-f),.5);if(bit<.5)return vec3(0.,1.2,0.);}
   float ho=mix(Lg.y,Lg.x,L),kn=mix(Lg.w,Lg.z,L);

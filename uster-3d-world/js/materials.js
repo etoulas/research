@@ -7,8 +7,8 @@ export const U = { night: { value: 0 }, time: { value: 0 }, noise: { value: null
 
 // Where a point of the map finds its photo and ground masks. The nearest map pieces are sharp layers of array textures,
 // tIdx says which layer holds which piece (photo, mask; 255 = not loaded); tOver covers the whole map, tFar the hills around it.
-export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 }, uSoft: { value: 3.4 }, uDetail: { value: 190 } };
-export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk,uSoft,uDetail;
+export const G = { tIdx: { value: null }, tOver: { value: null }, tFar: { value: null }, tPhoto: { value: null }, tMa: { value: null }, tMb: { value: null }, uMap: { value: new THREE.Vector4() }, uChunk: { value: 512 }, uSoft: { value: 3.4 }, uDetail: { value: 190 }, uLake: { value: -1e9 } };      // uLake: height of the lake's surface
+export const LOOKUP = `uniform sampler2D tIdx,tOver,tFar;uniform highp sampler2DArray tPhoto,tMa,tMb;uniform vec4 uMap;uniform float uChunk,uSoft,uDetail,uLake;
 float inMap(vec2 p){vec2 q=(p-uMap.xy)/uMap.zw;return step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
 vec2 layersAt(vec2 p){return inMap(p)<.5?vec2(255.):floor(texelFetch(tIdx,ivec2(clamp((p-uMap.xy)/uChunk,vec2(0.),uMap.zw/uChunk-.01)),0).rg*255.+.5);}
 vec2 chunkUv(vec2 p){return fract((p-uMap.xy)/uChunk);}
@@ -45,10 +45,12 @@ export function makeNoise(aniso = 8) {
   t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return U.noise.value = t;
 }
 
+// direction of a face out of the fourth number of the corners of the town, put there by chunk-worker.js
+const NORMAL = 'float w_=aP.w+32768.;vec2 o_=vec2(floor(w_/256.),mod(w_,256.))/127.-1.;vec3 objectNormal=vec3(o_.x,1.-abs(o_.x)-abs(o_.y),o_.y);if(objectNormal.y<0.)objectNormal.xz=(1.-abs(objectNormal.zx))*vec2(o_.x<0.?-1.:1.,o_.y<0.?-1.:1.);objectNormal=normalize(objectNormal);';
 const patch = (m, key, uniforms, vHead, vMain, fHead, blocks) => {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uNight: U.night, uTime: U.time, tNoise: U.noise }, uniforms);
-    s.vertexShader = vHead + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vMain);
+    s.vertexShader = vHead + (vHead.includes(' aP') ? s.vertexShader.replace('#include <beginnormal_vertex>', NORMAL) : s.vertexShader).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vMain);
     let f = 'uniform float uNight,uTime;uniform sampler2D tNoise;\n' + fHead + '\n' + s.fragmentShader;
     for (const [k, v] of Object.entries(blocks)) f = f.replace(`#include <${k}>`, `#include <${k}>\n${v}`);
     s.fragmentShader = f;
@@ -62,7 +64,8 @@ float box1(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.-smo
 export function groundMaterial(mirror = true) {            // mirror: the picture pipeline reads reflections from the alpha channel; without a pipeline the page would shine through
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   return patch(m, 'ground', { ...G, ...DET }, 'attribute float aD;varying float vD;varying vec3 vW;\n', 'vD=aD;vW=(modelMatrix*vec4(transformed,1.)).xyz;', HASH + LOOKUP + PHOTO + DETAIL + MEADOW + `
-varying vec3 vW;varying float vD;float gR,gA;vec3 gN;
+varying vec3 vW;varying float vD;float gR,gA,gDeep=1.;vec3 gN;
+#define SHADE_K gDeep
 #define N_(k) textureGrad(tNoise,p*k,px_*k,py_*k)
 #define D_(l,k) det(l,p,px_,py_,k)
 float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.9);vec2 c=floor(p);float r=h1(c+float(i)*7.),a=fract(t*1.4+r);vec2 f=fract(p)-.5-(vec2(r,fract(r*17.))-.5)*.5;float d=length(f);s+=sin((d-a*.45)*60.)*smoothstep(.09,0.,abs(d-a*.45))*(1.-a);}return s;}`, {
@@ -115,19 +118,29 @@ float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.
     float wa=smoothstep(-.1,.1,A.b)*(1.-rd);
     if(wa>0.){vec2 wv=textureGrad(tNoise,p*.05+vec2(uTime*.012,uTime*.008),px_*.05,py_*.05).gb-textureGrad(tNoise,p*.07-vec2(uTime*.01,0.),px_*.07,py_*.07).bg+(textureGrad(tNoise,p*.31+vec2(uTime*.05,-uTime*.03),px_*.31,py_*.31).gb-.5)*.4;
     float depth=smoothstep(0.,1.6,A.b);col=mix(col,mix(vec3(.060,.062,.040),vec3(.010,.024,.022),depth),wa);gR=mix(gR,.05,wa);gN=mix(gN,vec3(wv.x,0.,wv.y)*.30,wa);gA=max(gA,wa);}
+    // jetties: boards of 14 cm across the way
+    if(vD>1.5){float an_=(vD-2.)*3.14159265;vec2 al=vec2(cos(an_),sin(an_)),ac_=vec2(-al.y,al.x);float s=dot(p,ac_)/.14,bo=floor(s),fr=fract(s),fw_=clamp(px*7.,.04,.5);vec2 q=vec2(dot(p,al),s*.14),qx=vec2(dot(px_,al),dot(px_,ac_)),qy=vec2(dot(py_,al),dot(py_,ac_));vec4 gr=det(6.,q,qx,qy,.7);
+      col=mix(vec3(.25,.22,.18),vec3(.32,.265,.195),h1(vec2(bo,7.)))*(.72+.45*h1(vec2(bo,3.)))*mix(1.,.45+1.1*gr.a,near)*(.85+.3*nm.g)*mix(.25,1.,smoothstep(0.,fw_,min(fr,1.-fr)));col*=1.-.4*wet;gR=.85-.35*wet;gN=vec3(gr.x*al.x,0.,gr.x*al.y)*.4*near;gA=wet*.2;}
     // contact shade next to buildings
     float ao=mix(.62,1.,smoothstep(0.,2.2,-B.g));ao=mix(ao,.82,smoothstep(.2,2.,B.g));                                  // open ground under a roof
-    float far=1.-smoothstep(8.,70.,dc);diffuseColor.rgb=mix(diffuseColor.rgb,mix(col,col*.16+photo*.84*(1.-.4*wet),(1.-wa)*(1.-far*.8))*ao,det_);gR=mix(1.,gR,det_);gN*=det_;gA*=det_;}`,
+    float far=1.-smoothstep(8.,70.,dc);diffuseColor.rgb=mix(diffuseColor.rgb,mix(col,col*.16+photo*.84*(1.-.4*wet),(1.-wa)*(1.-far*.8))*ao,det_);gR=mix(1.,gR,det_);gN*=det_;gA*=det_;}
+    // the bed of the lake, seen through water that takes away more light with every metre; a wet strip and small waves where it meets the land. gDeep: shadows on the bed are lost in deep water
+    float dl=uLake-vW.y;if(dl>-.35&&vD<.5&&(dl>2.||inMap(p)>.5)){
+      vec4 b1=N_(.06),b2=N_(.37);vec3 bed=mix(vec3(.30,.265,.19),vec3(.17,.16,.115),b1.g)*(.7+.6*b2.b);bed=mix(bed,vec3(.050,.068,.022)*(.5+b2.g),smoothstep(.50,.70,b1.b)*smoothstep(.5,1.5,dl)*.85);
+      float cn=1.-smoothstep(14.,50.,dc);if(cn>0.&&dl<2.5){float c1=textureGrad(tNoise,p*.31+vec2(uTime*.021,uTime*.013),px_*.31,py_*.31).g-textureGrad(tNoise,p*.29-vec2(uTime*.017,uTime*.024)+.4,px_*.29,py_*.29).g;bed*=1.+cn*.42*(pow(1.-min(abs(c1)*2.2,1.),3.)-.25)*smoothstep(.05,.5,dl);}
+      vec3 dv=normalize(vW-cameraPosition);vec3 ex=exp(-vec3(.85,.52,.80)*max(dl,0.)*(1.+1./sqrt(1.-(1.-dv.y*dv.y)*.5653)));vec3 lk=mix(vec3(.017,.036,.024),bed,ex);
+      gDeep=exp(-max(dl-.4,0.)*.7);float un=smoothstep(-.015,.03,dl),foam=smoothstep(.03,0.,abs(dl-.03-.025*sin(uTime*.8+b1.g*17.)))*(.35+.65*b2.g)*(1.-smoothstep(20.,90.,dc));
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.42*smoothstep(-.3,-.03,dl)),lk,un)+foam*vec3(.16,.17,.16);gR=mix(gR,.95,un);gN*=1.-un;gA*=1.-un;}`,
     roughnessmap_fragment: 'roughnessFactor=gR;',
     normal_fragment_maps: 'normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);',
     opaque_fragment: mirror ? 'float fr_=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),5.);gl_FragColor.a=1.-gA*clamp(.035+.95*fr_,0.,.92);' : ''      // how much of a mirror it is, read by post.js
   });
 }
 
-export function facadeMaterial() {
+export function facadeMaterial() {                         // this one and the roofs are for the Town in town.js only: many pieces in one drawing, each with its own batchingMatrix
   const m = new THREE.MeshStandardMaterial({ roughness: .9 });
-  return patch(m, 'facade', DET, `attribute vec4 aF,aS;varying vec4 vF;varying vec4 vS;varying float vK;varying vec3 vW,vWN;\n`,
-    'vF=aF*.01;vS=vec4(mod(aS.x,8.),aS.y/255.,step(7.5,aS.x),aS.w/255.);vK=aS.z*.04;vW=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normalize(normal);', HASH + DETAIL + `
+  return patch(m, 'facade', DET, `attribute vec4 aP,aF,aS;varying vec4 vF;varying vec4 vS;varying float vK;varying vec3 vW,vWN;\n`,
+    'vF=aF*.01;vS=vec4(mod(aS.x,8.),aS.y/255.,step(7.5,aS.x),aS.w/255.);vK=aS.z*.04;vW=(modelMatrix*batchingMatrix*vec4(transformed,1.)).xyz;vWN=objectNormal;', HASH + DETAIL + `
 varying vec4 vF,vS;varying float vK;varying vec3 vW,vWN;float fR,gSun=1.,gGl=0.;vec3 fE;vec2 fN;
 #define SUN_K gSun
 vec3 plaster(float t){
@@ -148,11 +161,12 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     else if(st==4){pw=1.05;ph=4.4;sill=2.2;wall=vec3(.74,.70,.62);}
     else if(st==5){wall=mix(vec3(.30,.20,.12),vec3(.62,.60,.56),step(.45,tone));}
     else if(st==6){pw=.75;ph=1.2;sill=1.5;wall=vec3(.52,.47,.39);}
+    else if(st==7)wall=vec3(.42,.29,.18);      // the restaurant at the lake: timber and glass from floor to ceiling
     if(st<3){float q=clamp((fh-.35)/2.6,.8,1.35);ph*=q;sill*=q;}
-    vec4 dt=st==5?det(6.,tp,dx_,dy_,.5):st==6?det(5.,tp,dx_,dy_,.45):det(st==2||st==3?1.:2.,tp,dx_,dy_,st<2?1.1:.5);fN=dt.xy*near_*(st==6?1.1:st==5?.8:st<2?.34:.2);
-    if(st==5)wall*=mix(1.,.35+1.3*dt.a,near_);else if(st==6)wall*=mix(1.,.30+1.4*dt.a,near_);else if(st==3){wall*=mix(1.,.90+.20*dt.a,near_);fN*=.4;}else wall*=mix(1.,.72+.56*dt.a,near_);
+    vec4 dt=st==5||st==7?det(6.,tp,dx_,dy_,.5):st==6?det(5.,tp,dx_,dy_,.45):det(st==2||st==3?1.:2.,tp,dx_,dy_,st<2?1.1:.5);fN=dt.xy*near_*(st==6?1.1:st==5?.8:st<2?.34:.2);
+    if(st==5||st==7)wall*=mix(1.,.35+1.3*dt.a,near_);else if(st==6)wall*=mix(1.,.30+1.4*dt.a,near_);else if(st==3){wall*=mix(1.,.90+.20*dt.a,near_);fN*=.4;}else wall*=mix(1.,.72+.56*dt.a,near_);
     if(st==3){wall*=.86+.14*smoothstep(-.4,.4,sin(U_*31.4))*step(aa.x,.08)+.07*step(.08,aa.x);if(aa.x<.08)fN.x+=cos(U_*31.4)*.5*(1.-aa.x*12.);}
-    float isShop=shop*step(V_,3.35)*step(st==4?1.:0.,.5);
+    float rest=st==7?1.:0.,isShop=max(shop,rest)*step(V_,3.35)*step(st==4?1.:0.,.5);
     float nb=max(1.,floor((W_-.5)/bay)),bw=W_/nb;
     float bi=floor(U_/bw),fi=floor(V_/fh);float x=U_-(bi+.5)*bw,y=V_-fi*fh;
     float floors=floor((H_+.25)/fh);
@@ -169,15 +183,18 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     if(isShop>.5&&W_>2.2){
       float sn=max(1.,floor(W_/2.9)),sw=W_/sn,sx=fract(U_/sw)*sw;
       float gl=box1(sx,.09,sw-.09,aa.x)*box1(V_,.28,2.72,aa.y);
-      vec3 fr=mix(vec3(.05),vec3(.35),step(.5,seed));col=mix(fr,wall,step(3.32,V_));
+      vec3 fr=rest>.5?vec3(.055,.05,.045):mix(vec3(.05),vec3(.35),step(.5,seed));col=mix(fr,wall,step(3.32,V_));
       // display plinth close to the glass, lit back wall with shelves, floor and ceiling
       float tb=5./rd.z,tc=rd.y>0.?(2.95-V_)/rd.y:V_/max(-rd.y,1e-4);float ts=min(tb,tc);vec3 hp=vec3(U_,V_,0.)+rd*ts;
-      vec3 back=mix(vec3(.42,.36,.29),vec3(.38,.41,.43),step(.5,fract(seed*5.)));float shelf=step(.12,fract(hp.y*1.9))*step(.05,fract(hp.x*.55));
-      float hv=h1(vec2(floor(U_/sw)+3.,seed*31.)),it=h1(vec2(floor(hp.x*3.),floor(hp.y*1.9)+seed*40.));vec3 goods=mix(back*.45,mix(vec3(.44,.36,.30),vec3(.34,.40,.42),h1(vec2(it,3.))),step(.35,it));      // what is in this window: shelves, a plain room with pictures on the wall, a frosted band, or the blind is down
+      vec3 back=rest>.5?vec3(.50,.36,.23):mix(vec3(.42,.36,.29),vec3(.38,.41,.43),step(.5,fract(seed*5.)));float shelf=step(.12,fract(hp.y*1.9))*step(.05,fract(hp.x*.55));
+      float hv=rest>.5?.4:h1(vec2(floor(U_/sw)+3.,seed*31.)),it=h1(vec2(floor(hp.x*3.),floor(hp.y*1.9)+seed*40.));vec3 goods=mix(back*.45,mix(vec3(.44,.36,.30),vec3(.34,.40,.42),h1(vec2(it,3.))),step(.35,it));      // what is in this window: shelves, a plain room with pictures on the wall, a frosted band, or the blind is down
       float pic=box1(fract(hp.x*.42),.25,.75,.004)*box1(hp.y,1.25,2.05,.01)*step(.4,h1(vec2(floor(hp.x*.42),seed*9.)));
       vec3 inside_=tb<tc?(hv<.26?mix(back*.6,mix(back,goods,.6*step(fract(hp.y*1.9),.25+.6*it)),shelf):mix(back,back*vec3(.55,.62,.66),pic)):rd.y>0.?vec3(.5)*(.7+1.6*step(.86,fract(hp.z*.8))):vec3(.25,.24,.225);
       inside_*=mix(.8,.38,clamp(hp.z/5.,0.,1.));float t0=.55/rd.z;vec2 d0=vec2(U_,V_)+rd.xy*t0;float dm=h1(vec2(floor(d0.x*.8),seed*7.));
-      if(d0.y<.35+.75*dm*step(.3,dm)&&fract(d0.x*.8)>.12&&fract(d0.x*.8)<.88)inside_=mix(vec3(.45,.42,.38),vec3(.32,.27,.24),h1(vec2(floor(d0.x*.8),5.)))*.6;
+      if(rest<.5&&d0.y<.35+.75*dm*step(.3,dm)&&fract(d0.x*.8)>.12&&fract(d0.x*.8)<.88)inside_=mix(vec3(.45,.42,.38),vec3(.32,.27,.24),h1(vec2(floor(d0.x*.8),5.)))*.6;
+      if(rest>.5){vec2 q=vec2(U_,V_)+rd.xy/rd.z*1.3;float c=(fract(q.x*.4)-.5)*2.5,night_=uNight;      // tables with chairs behind the glass, lamps above them
+        inside_=mix(inside_*(1.45-.3*night_),vec3(.13,.085,.05),max(box1(abs(c),-.1,.72,.01)*box1(q.y,.70,.77,.008),max(box1(abs(c),-.1,.04,.006)*box1(q.y,.03,.72,.01),box1(abs(c),.86,.91,.006)*box1(q.y,.03,.95,.01)+box1(abs(c),.62,.9,.01)*box1(q.y,.42,.47,.008))));
+        float la=length(vec2(c,(q.y-1.95)*1.5));inside_=mix(inside_,vec3(1.,.82,.55)*(.9+1.2*night_),smoothstep(.17,.14,la));inside_+=vec3(.20,.13,.06)*exp(-la*2.2)*(.5+night_);inside_=mix(inside_,vec3(.05),box1(c,-.006,.006,.004)*step(2.05,q.y));}
       float film=hv>.88?step(.5,V_):hv>.62?box1(V_,.28,1.55,aa.y)*.86:0.;inside_=mix(inside_,hv>.88?vec3(.50,.50,.48)*(.80+.20*step(.18,fract(V_*11.))*step(aa.y,.04)+.1*step(.04,aa.y)):vec3(.52,.55,.56),film);
       col=mix(col,inside_+vec3(.075,.098,.12)*(1.-uNight)*(1.-film),gl);fR=mix(.6,mix(.08,.4,film),gl);inside_=inside_*.9;fE=inside_*gl*mix(vec3(.42),vec3(.90,.80,.66),uNight)*(1.-.55*film);gGl=gl;fN*=1.-gl;gSun=mix(1.,.55,gl);
     }else if(has>.5){
@@ -238,9 +255,10 @@ export function roomMaterial(map) {     // rooms you can enter: the light of lam
   });
 }
 
+export const fenceMaterial = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }), 'fence', {}, 'attribute vec4 aP;\n', '', '', {});
 export function roofMaterial() {        // colour from the aerial photo, fine structure (tile courses, gravel) added up close
   const m = new THREE.MeshStandardMaterial({ roughness: .88, side: THREE.DoubleSide });
-  return patch(m, 'roof', { ...G, ...DET }, `varying vec3 vW,vWN;\n`, 'vW=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normal;', HASH + LOOKUP + PHOTO + DETAIL + `
+  return patch(m, 'roof', { ...G, ...DET }, `attribute vec4 aP;varying vec3 vW,vWN;\n`, 'vW=(modelMatrix*batchingMatrix*vec4(transformed,1.)).xyz;vWN=objectNormal;', HASH + LOOKUP + PHOTO + DETAIL + `
 varying vec3 vW,vWN;vec3 rN;float rR;`, {
     color_fragment: `
     vec3 fn=normalize(vWN);float l=length(fn.xz);vec2 s=l>.02?fn.xz/l:vec2(0.,1.);vec2 q=vec2(dot(vW.xz,vec2(-s.y,s.x)),-dot(vW.xz,s)/max(fn.y,.2));

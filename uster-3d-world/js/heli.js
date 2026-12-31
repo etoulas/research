@@ -58,7 +58,7 @@ export class Helis {
   arrive(c) {                                                // a map piece is there: put the helicopters on it that belong there; at: [x, y, z, heading] from before the page was loaded again
     const S = this.game.w.chunk; for (const o of this.list) { const [x, , z] = o.at || [o.pad.x, 0, o.pad.z]; if (!o.ready && x >= c.x && x < c.x + S && z >= c.z && z < c.z + S) { this.phys.sync(); o.ready = true; o.at ? this.put(o, ...o.at) : this.home(o); } }
   }
-  floor(x, z, y = 200, not) { const r = this.phys.ray(x, y, z, 0, -1, 0, 900, seek('ground', 'fixed'), not); return r ? y - r.t : this.game.ter.h(x, z); }
+  floor(x, z, y = 200, not) { const r = this.phys.ray(x, y, z, 0, -1, 0, 900, seek('ground', 'fixed'), not); return Math.max(r ? y - r.t : this.game.ter.h(x, z), this.game.ter.lake); }
   home(o) { const { x, z, a } = o.pad; this.put(o, x, this.floor(x, z), z, a); }
   put(o, x, y, z, a) {                                        // anywhere, upright; in the air it lands by itself
     if (!o.body) o.body = this.body(); const B = o.body, low = this.floor(x, z, y + 1.5, B), air = y > low + .5; if (!air) y = low + .02; Q.setFromAxisAngle(Y, -a); B.setTranslation({ x, y, z }, true); B.setRotation(Q, true); B.setLinvel({ x: 0, y: 0, z: 0 }, true); B.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -76,7 +76,7 @@ export class Helis {
     const B = o.body, c = B.worldCom(), y = this.floor(c.x, c.z, c.y + .5, B); Q.setFromAxisAngle(Y, -o.a); B.setRotation(Q, true); B.setTranslation({ x: c.x, y: y + .3, z: c.z }, true); B.setLinvel({ x: 0, y: 0, z: 0 }, true); B.setAngvel({ x: 0, y: 0, z: 0 }, true); o.old = null; o.down = 0;
   }
   get places() { return this.list.filter(o => !o.pilot).map(o => o.ready ? [o.x, o.z] : o.at ? [o.at[0], o.at[2]] : [o.pad.x, o.pad.z]); }      // for the maps
-  high(o) { return o.y - this.game.ter.at(o.x, o.z, o.y); }          // above the ground
+  high(o) { return o.y - this.game.ter.top(o.x, o.z, o.y); }          // above the ground or the lake
   get low() { return this.list.filter(o => o.ready && this.high(o) < 4); }      // in the way of cars and people
   pick() { const { p } = this.game; return this.list.filter(o => o.ready && !o.auto && Math.abs(o.y - p.pos.y) < 2.5).map(o => [Math.hypot(o.x - p.pos.x, o.z - p.pos.z), o]).sort((a, b) => a[0] - b[0]).find(([d]) => d < 4)?.[1]; }
 
@@ -85,11 +85,11 @@ export class Helis {
     for (const o of this.list) {
       if (!o.ready) continue; const run = o.pilot || o.auto; o.spin = clamp(o.spin + (run ? h / FEEL.start : -h / FEEL.stop), 0, 1);
       if (o.still) { if (!run && this.game.cars.movers.some(m => m.o !== o && Math.abs(m.y - o.y) < 3 && touching(m, o, m.L + 2 * m.r, m.W + 2 * m.r, ...FOOT))) this.loosen(o); else continue; }
-      const r = this.phys.ray(o.x, o.y + .4, o.z, 0, -1, 0, 900, SOLID, o.body); o.below = r ? r.t - .4 : this.high(o); o.on = o.below < .3 || (Math.abs(o.v.y) < 1 && o.body.skids.some(s => this.stands(s)));
+      const r = this.phys.ray(o.x, o.y + .4, o.z, 0, -1, 0, 900, SOLID, o.body); o.below = Math.min(r ? r.t - .4 : 1e9, this.high(o)); o.on = o.below < .3 || (Math.abs(o.v.y) < 1 && o.body.skids.some(s => this.stands(s)));
       for (const m of this.game.cars.movers) if (m.train && Math.abs(m.y - o.y) < 4 && touching(m, o, m.L + .8, m.W + .4, ...FOOT)) this.shove(o, m);
       if (o.auto && !o.pilot) this.land(o, h); if (run && o.spin > .6) this.fly(o, h); else this.weigh(o, 1, h);
       const v = o.v.length(), up = upright(o.q); o.down = up < (run ? .82 : .5) && v < 4 ? o.down + h : 0; if (o.down > (up < .5 ? .9 : 2)) this.right(o);
-      if (!run) { o.rest = v < .15 ? o.rest + h : 0; if (o.rest > 1) { if (up < .5) this.right(o); else this.hold(o); o.rest = 0; } }
+      if (!run) { o.rest = v < .15 ? o.rest + h : 0; if (o.rest > 1) { if (up < .82 && (o.tip = (o.tip || 0) + 1) < 4) { const q = o.tip > 1 && this.spot(o); if (q) this.put(o, q.x, this.floor(q.x, q.z, o.y + 1, o.body), q.z, o.a); else this.right(o); } else { this.hold(o); o.tip = 0; } o.rest = 0; } }      // leans on something: upright, and if that does not last, on the nearest free place
     }
   }
   open(o) {                                                  // the way out from between walls; when that has failed twice, up above the roofs
@@ -104,6 +104,7 @@ export class Helis {
     const { limits: l } = this.game, B = o.body, w = o.wish, v = o.v, gap = d => d > 24 ? Math.sqrt(2 * FEEL.edge * (d - 24)) : (d - 24) / 2, idle = o.on && w.y <= 0 && upright(o.q) > .85; o.since += h; o.stun = Math.max(0, o.stun - h); o.flee = Math.max(0, o.flee - h);
     let x = clamp(w.x, -gap(o.x - l.x0), gap(l.x1 - o.x)), z = clamp(w.z, -gap(o.z - l.z0), gap(l.z1 - o.z)), y = Math.min(w.y, (FEEL.ceiling - o.y) * .8), ax = 0, ay = 0, az = 0;
     if (y < 0) y = Math.max(y, -1.5 - Math.max(0, o.below) * .7);       // softly down
+    const L = this.game.world.lake; if (L.over(o.x, o.z)) y = Math.max(y, (2.2 - (o.y - L.y)) * 1.6);      // it hovers over the lake, but does not go down on it
     o.caught = !idle && !o.stun && o.spin === 1 && (o.down > .4 || Math.abs(y - v.y) > (Math.abs(v.y) < .6 ? 2 : 7)) ? o.caught + h : 0; if (o.caught > .8) { this.open(o); o.flee = 1; o.loose = 1.2; o.caught = 0; }      // leans on something or hangs below a roof: out to the open side, and until then only the cabin is solid
     if (o.loose > 0 && (o.loose -= h) <= 0 && !this.phys.fits(this.disc, { x: o.x, y: o.y + TOP - .3, z: o.z }, SOLID, o.body)) o.loose = .2; this.whole(o, o.loose <= 0); if (o.flee && !idle) { x = o.away.x; z = o.away.z; if (o.away.y) y = o.away.y < 0 ? o.away.y : Math.max(y, o.away.y); }
     if (!idle && !o.stun) {
@@ -119,13 +120,14 @@ export class Helis {
   weigh(o, k, h) { const B = o.body, v = B.linvel(); if (B.gravityScale() !== k) B.setGravityScale(k, true); (o.old ||= {}).x = v.x; o.old.y = v.y - 9.81 * k * h; o.old.z = v.z; }      // k 0: the rotor carries it. Also notes the speed it should have after this step
   shun(o) { if (o.goal) o.no.push(o.goal); o.goal = null; o.think = 2; }                                  // something is in the way there: look for another place
   land(o, h) {                                               // empty: to the nearest free flat place, down, engine off
-    if (!o.tries) o.no = []; if (!o.goal && (o.think = (o.think || 0) - h) <= 0) { o.think = 3; o.tries++; o.goal = this.spot(o); } const g = o.goal, dx = g ? g.x - o.x : 0, dz = g ? g.z - o.z : 0, d = Math.hypot(dx, dz), s = d > .3 ? Math.min(12, d * .6) / d : 0; Object.assign(o.wish, { x: dx * s, z: dz * s, y: !g && o.tries < 5 ? 5 : d > 2 ? 0 : -FEEL.sink, a: o.a });      // nothing found: climb a little and look again
+    if (!o.tries) o.no = []; if (!o.goal && (o.think = (o.think || 0) - h) <= 0) { o.think = 3; o.tries++; o.goal = this.spot(o); } const L = this.game.world.lake; if (!o.goal && L.over(o.x, o.z)) { const [x, z, d] = L.land(o.x, o.z), k = 14 / Math.max(1, Math.hypot(x - o.x, z - o.z)); o.tries = 1; Object.assign(o.wish, { x: (x - o.x) * k, z: (z - o.z) * k, y: this.high(o) < 14 ? 4 : 0, a: o.a }); if (d < 40) o.think = Math.min(o.think, .5); return; }      // over water with no place in reach: to the shore
+    const g = o.goal, dx = g ? g.x - o.x : 0, dz = g ? g.z - o.z : 0, d = Math.hypot(dx, dz), s = d > .3 ? Math.min(12, d * .6) / d : 0; Object.assign(o.wish, { x: dx * s, z: dz * s, y: !g && o.tries < 5 ? 5 : d > 2 ? 0 : -FEEL.sink, a: o.a });      // nothing found: climb a little and look again
     if (g && !o.on) { g.wait = Math.hypot(o.v.x, o.v.y, o.v.z) < .5 ? (g.wait || 0) + h : 0; if (g.wait > 2) this.shun(o); }
     o.rest = o.on ? o.rest + h : 0; if (o.rest > .6 && o.tries < 5 && upright(o.q) < .95) { o.rest = 0; this.shun(o); return; } if (o.rest > .6 && (g || o.tries > 4)) { o.auto = false; o.goal = null; o.rest = 0; }
   }
   spot(o) {
     const { phys, game: { ter, limits: l, props, trains } } = this, { x: X, y: H, z: Z } = o, free = (x, z, ground) => {
-      if (x < l.x0 + 26 || x > l.x1 - 26 || z < l.z0 + 26 || z > l.z1 - 26 || o.no.some(q => Math.hypot(q.x - x, q.z - z) < 5)) return false; const y = this.floor(x, z, H + 1, o.body); if (y > H + .2 || (ground && y > ter.at(x, z, y) + .4)) return false;
+      if (x < l.x0 + 26 || x > l.x1 - 26 || z < l.z0 + 26 || z > l.z1 - 26 || o.no.some(q => Math.hypot(q.x - x, q.z - z) < 5)) return false; const y = this.floor(x, z, H + 1, o.body); if (y < ter.lake + .3 || y > H + .2 || (ground && y > ter.at(x, z, y) + .4)) return false;
       for (const [r, dy, up] of [[1.8, .3, .3], [ROTOR - .5, 1.2, .8], [TAIL + .4, 1.2, 1]]) for (let a = 0; a < 6.2; a += .785) { const e = this.floor(x + Math.cos(a) * r, z + Math.sin(a) * r, H + 1, o.body) - y; if (e > up || (e < -dy && r < 3)) return false; }
       if (phys.tall(x, z, TAIL + .4, y + .25) || props.parked.some(c => Math.abs(c.x - x) < 7 && Math.abs(c.z - z) < 7) || this.list.some(q => q !== o && Math.hypot(q.x - x, q.z - z) < 14) || trains.near(x, z, 6)) return false;
       return Math.hypot(x - X, z - Z) < 1 || phys.free(this.ball, { x: X, y: H + 1.6, z: Z }, { x, y: H + 1.6, z }, seek('ground', 'fixed'), o.body) === 1;
@@ -133,7 +135,7 @@ export class Helis {
   }
   after() {                                                  // where is it now, and has something hit it
     const { cars, sound, ter } = this.game; for (const o of this.list) {
-      if (!o.ready || o.still) continue; const B = o.body, t = B.translation(), l = B.linvel(), old = o.old; o.m.next(t, B.rotation()); o.x = t.x; o.y = t.y; o.z = t.z; o.q.copy(o.m.q1); o.a = heading(o.q); o.v.set(l.x, l.y, l.z); if (t.y < ter.at(t.x, t.z, t.y) - 2.2) { this.right(o); continue; } if (!old) continue;
+      if (!o.ready || o.still) continue; const B = o.body, t = B.translation(), l = B.linvel(), old = o.old; o.m.next(t, B.rotation()); o.x = t.x; o.y = t.y; o.z = t.z; o.q.copy(o.m.q1); o.a = heading(o.q); o.v.set(l.x, l.y, l.z); if (t.y < ter.at(t.x, t.z, t.y) - 2.2) { this.right(o); continue; } if (!o.pilot && !o.auto && t.y < ter.lake - 1) { this.home(o); continue; } if (!old) continue;
       const dx = l.x - old.x, dz = l.z - old.z, side = Math.hypot(dx, dz), hit = Math.hypot(side, l.y - old.y), k = this.loud(o); if (hit < FEEL.hit) continue; if (side < 2 && hit < 6) { sound.thud(hit / 6 * k); continue; }
       sound.crash(Math.min(1, hit / 14) * k); cars.spark(o.x, o.y + 1.8, o.z, Math.min(28, Math.round(hit * 3)), old.x, old.z); o.stun = FEEL.stun; if (side > 1) { o.flee = .9; o.away.set(dx / side, 0, dz / side).multiplyScalar(FEEL.away); }
     }
@@ -149,7 +151,8 @@ export class Helis {
       if (spin > .7 && o.below < 9 && (o.pilot || o.auto)) this.blow(o, dt);
     } sound.rotor(vol, rate); this.drift(dt);
   }
-  blow(o, dt) {                                              // dust that is pushed outwards below the rotor
+  blow(o, dt) {                                              // dust that is pushed outwards below the rotor, spray over the lake
+    if (this.game.world.lake.over(o.x, o.z)) { if (Math.random() < dt * 40 * (1 - o.below / 9)) { const a = Math.random() * 6.283, r = 3 + Math.random() * 3; this.game.fx.puff('spray', o.x + Math.cos(a) * r, this.game.ter.lake + .1, o.z + Math.sin(a) * r, Math.cos(a) * 7, 1.6 + Math.random(), Math.sin(a) * 7, { r: .3, grow: 1.8, life: .8, a: .2, c: [.85, .9, .93] }); } return; }
     const { p, v, i } = this.d; if ((this.d.k += dt * 34 * (1 - o.below / 9)) < 1) return; this.d.k = 0; const n = this.d.i++ % v.length, a = Math.random() * 6.283, r = 2 + Math.random() * 2; p.set([o.x + Math.cos(a) * r, o.y - o.below + .3, o.z + Math.sin(a) * r], n * 3); const s = 6 + Math.random() * 5; Object.assign(v[n], { x: Math.cos(a) * s, y: .5 + Math.random(), z: Math.sin(a) * s, t: 1.3 }); this.dust.visible = true;
   }
   drift(dt) {
