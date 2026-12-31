@@ -129,7 +129,7 @@ The older abilities are all still there:
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
 | Draw calls, at most | 197 | 193 | 172 | 89 |
-| Triangles, at most | 1 826 000 | 1 069 000 | 735 000 | 295 000 |
+| Triangles, at most | 1 826 000 | 1 080 000 | 735 000 | 295 000 |
 | Textures and shapes in graphics memory | 335 MB | 197 MB | 124 MB | 68 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
