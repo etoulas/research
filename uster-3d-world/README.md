@@ -51,6 +51,12 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 | Shapes and roofs of 6 408 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facade colours, windows, shutters, balconies |
 | Storeys of 4 276 buildings and age group (federal building register) | What the doors and windows look like |
 | Edges of streets, pavements, car parks and water; whether people park along or across the street (OpenStreetMap, aerial photos); 3 617 garden and retaining walls; 3 710 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
+| 3 970 chimneys and other boxes on 2 535 roofs: place, size and height from the raw laser points | Their shape (a box with a lid) and what they are: an air vent or a lift housing looks the same |
+| Solar panels on 635 houses. The federal register says which houses have some and how powerful they are, the summer photo of 2026 shows where they lie | Height above the roof, tilt on flat roofs. On 48 more registered houses the photo does not show them clearly, so there are none |
+| 727 street signs, cabinets, chargers, bottle banks, dog bag dispensers, ticket machines and wooden poles. Of 538 signs 340 are mapped or were seen in street images (OpenStreetMap, Mapillary) | 198 signs follow from a rule: a crossing on a main street has its sign. All were moved to the edge of the road, by up to about 8 m. Signs with place names and advertising are missing |
+| Outlines of 251 paved traffic islands (cadastral survey) | Their kerb is 10 cm high everywhere |
+| Which places are car parks | The painted lines: my own calculation, the same one that places the parked cars |
+| Outlines of the gardens (cadastral survey) | 10 582 shrubs in them |
 | Terrain (2 m grid from the 0,5 m laser survey) and hills with their aerial photo | Cars, pedestrians, trains and their timetable, weather, the story and everyone in it |
 | 41 709 trees with measured position and height (some moved a little, because they stood on or right beside a street) | Tree species (evergreen or not is estimated) |
 | Outlines, ramps, stairs and every step of five underpasses; outlines of 40 bridges (cadastral survey). Deck heights and open stairs from the laser scan | Tiles, lamps, signs, posters, graffiti and puddles in the underpasses; height of the ceilings; thickness and railings of the bridges |
@@ -145,6 +151,7 @@ Highest values at the 25 places of the map and at six points in front of and ins
 - **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
 - **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
 - **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them. Grass thins out with distance instead of ending at a line, and it has the colour of the meadow it stands on.
+- **Small things** (Laptop and High): chimneys, solar panels that shine in the sun, gutters, traffic signs, give-way triangles, painted parking bays, kerbs. Signs fall over when a car hits them, chimneys and kerbs are solid (`js/details.js`, `js/signs.js`). Phone Pro and Fallback leave them out. `?extras=0.5` in the address switches them on there as a trial, also for *Test all modes*.
 - **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street. Near ones are models. Far ones are cards with photographs that the page takes of these models from many sides while loading, with the same light and the same shadows. Every tree changes at its own distance and little by little, so no edge runs over the wood when you fly.
 - **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
 - **Sound and music** are calculated while playing: engine by speed and gear, rain, thunder, steps, bells, birds and four radio stations.
@@ -157,7 +164,7 @@ Open https://etoulas.github.io/research/uster-3d-world/index.html?stats or use *
 
 Three columns help to find out why a device is not smooth:
 
-- **late %:** pictures that came at least half a turn of the screen too late.
+- **late %:** pictures that came at least a third of a turn of the screen too late. (Until 31.12.2026 it was half a turn. That missed every late picture of a phone with a 120 Hz screen: it shows them after 25 instead of 16,7 ms.)
 - **alone ms:** how long one picture takes when nothing waits for the screen. Below 16,7 ms the device could do 60 fps.
 - **speed:** the short test that also picks the mode, repeated at every place. If it falls during the run, the device has slowed itself down, for example because it is warm or saves power.
 
@@ -219,6 +226,8 @@ python tools/build_world.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 python tools/build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data KTX_DIR
 python tools/parking.py data SURVEY_DIR OVERTURE_DIR       # optional: only puts the parked cars of a finished map in order
 python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpasses; the outlines are in tools/levels_plan.py
+python tools/fetch_details.py DETAILS_DIR data            # laser points (2,3 GB), solar plants, signs, summer photos; needs a free Mapillary token in MAPILLARY_TOKEN
+python tools/build_details.py DETAILS_DIR SURVEY_DIR OVERTURE_DIR SWISSTOPO_DIR data      # chimneys, panels, signs, lines, islands; about 2 minutes
 ```
 
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
@@ -229,7 +238,7 @@ python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR 
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```
 
-Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless, trimesh, embreex. The page loads three.js 0.186.1 and Rapier 0.21.0 from jsDelivr.
+Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbox_earcut, opencv-python-headless, trimesh, embreex, laspy with lazrs. The page loads three.js 0.186.1 and Rapier 0.21.0 from jsDelivr.
 
 ## Next steps
 
@@ -239,4 +248,4 @@ Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbo
 
 ## Sources
 
-© swisstopo (swissBUILDINGS3D, swissALTI3D, swissSURFACE3D, SWISSIMAGE). Cadastral survey: © Canton of Zurich and municipalities, open data. Federal Register of Buildings and Dwellings: © Federal Statistical Office. © OpenStreetMap contributors (ODbL). Overture Maps Foundation, places CDLA-Permissive 2.0. Distant terrain: Mapzen terrain tiles on AWS.
+© swisstopo (swissBUILDINGS3D, swissALTI3D, swissSURFACE3D, SWISSIMAGE). Cadastral survey: © Canton of Zurich and municipalities, open data. Federal Register of Buildings and Dwellings: © Federal Statistical Office. © OpenStreetMap contributors (ODbL). Overture Maps Foundation, places CDLA-Permissive 2.0. Positions of some traffic signs: © Mapillary contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), moved to the edge of the road; the same licence applies to these positions in `data/details.bin`. Register of power plants: © Swiss Federal Office of Energy (SFOE). Summer aerial photo 2026, only used to find solar panels: © Canton of Zurich. Distant terrain: Mapzen terrain tiles on AWS.

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeNoise, U } from './materials.js';
 import { World } from './world.js';
 import { markings, Crossings, railway } from './town.js';
+import { Details } from './details.js';
 import { labels } from './labels.js';
 import { Trees, Lawn } from './nature.js';
 import { Props } from './props.js';
@@ -46,7 +47,7 @@ const TOWERS = [[-74, 555], [399, 128]];                       // churches whose
 const progress = (text, k) => { if (choice.why === 'test') where('while loading: ' + text); $('#go').textContent = text; $('#bar i').style.width = k * 100 + '%'; return new Promise(r => setTimeout(r, 0)); };
 
 let choice = await choose(); if (choice.why === 'test' && choice.died) { stopped('the browser gave up'); choice = await choose(); }
-const q = MODES[choice.key]; let r;
+const q = { ...MODES[choice.key] }, more = parseFloat(new URLSearchParams(location.search).get('extras')); let r; if (!q.extras && more > 0) q.extras = Math.min(more, 1);      // ?extras=0.5 tries the small real things in the modes without them
 try { r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: q.msaa && !q.post, powerPreference: 'high-performance' }); } catch (e) { $('#go').textContent = 'This browser cannot show 3D graphics'; throw e; }
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = q.post ? THREE.NoToneMapping : THREE.CustomToneMapping; r.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, .12, q.view * 1.1); cam.rotation.order = 'YXZ'; let scale = 1;
@@ -64,7 +65,7 @@ async function boot() {
   const limits = { x0: w.x0 + w.edge, x1: w.x1 - w.edge, z0: w.z0 + w.edge, z1: w.z1 - w.edge }; Object.assign(game, { world, w, ter, limits });
   const noise = world.pool.run('noise3', {}), { R, e } = await engine; if (!R) { console.error(e); throw Error(typeof WebAssembly === 'object' ? 'the physics engine did not load' : 'this browser has WebAssembly turned off, for example by Lockdown Mode'); }
   await progress('Shaping the terrain', .35); const phys = game.phys = new Physics(R, w, ter, limits), rails = railway(w, ter); phys.meshes(rails.userData.solid); makeNoise(q.fine); makeDetail(r, q.detail, q.grain[1]); const sky = new Sky(scene, r, q, await noise), post = game.post = q.post ? new Post(r, scene, cam, q, sky) : null; scene.add(ter.grp, rails, markings(w, ter), world.lake.grp, world.town.grp);
-  await progress('Hanging the shop signs', .45); moveSigns(w); lakeSigns(w, ter); const harbour = new Harbour(world.lake, q, phys); scene.add(harbour.grp); const shops = labels(w, ter, q.aniso, q.text), trees = new Trees(w, ter, r, q, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? new Lawn(ter, U.noise, q.grass, q.meadow) : null;
+  await progress('Hanging the shop signs', .45); moveSigns(w); lakeSigns(w, ter); const harbour = new Harbour(world.lake, q, phys); scene.add(harbour.grp); const shops = labels(w, ter, q.aniso, q.text), trees = new Trees(w, ter, r, q, w.count.trees), props = new Props(ter, q, (...v) => phys.small(...v)), bars = new Crossings(ter), lawn = q.grass ? new Lawn(ter, U.noise, q.grass, q.meadow) : null, small = game.small = world.small ? new Details(world.small, ter, q, props, phys) : null; if (small) scene.add(small.grp);
   props.place('plate', shops.posts); scene.add(shops.mesh, trees.grp, props.grp, bars.mesh); if (lawn) scene.add(lawn.grp);
   const fx = game.fx = new Fx(q.fx); scene.add(fx.grp); const traffic = new Traffic(w, ter, q.traffic, q.autos), people = new People(traffic.net, ter, q.people, q.faces), trains = new Trains(w, ter), hero = game.hero = new Actor(people.folk); scene.add(traffic.grp, people.grp, trains.grp, hero.mesh);
   const solid = new Outlines(ter, phys), view = new View(ter); Object.assign(game, { sky, trees, props, traffic, people, trains, solid, view }); const rooms = game.rooms = new Interiors(game); const shop = game.shop = new Shop(game), cars = game.cars = new Cars(game), breaks = game.breaks = new Breaks(game); trains.solid(phys); const helis = game.helis = new Helis(game); scene.add(cars.sparks, helis.grp); const lights = game.lights = new Lights(game, q.lamps), weather = game.weather = new Weather(game, q.rain), birds = new Birds(ter, q.birds), music = game.music = new Music(game.sound); scene.add(lights.grp, weather.grp, birds.mesh); if (weather.sky) scene.add(weather.sky);
@@ -92,7 +93,7 @@ async function boot() {
   const input = game.input = new Input(game, { KeyE: act, Space: () => { if (!play.skip() && !photo.on) mode.jump?.(); }, Enter: () => { if (photo.on) photo.take = true; else play.skip(); }, KeyJ: () => { if (play.on && !photo.on) play.taxi(); }, KeyX: () => play.again(false), KeyP: () => photo.toggle(), KeyL: () => { if (photo.on) photo.style(photo.k + 1); }, KeyF: () => { if (photo.on) photo.focus(photo.f + 1); }, Tab: () => { if (!photo.on) game.menu.toggle(); }, KeyM: () => map.toggle(), KeyO: () => settings.toggle(), KeyT: () => hour((sky.hour + 1.5) % 24), KeyR: () => { if (p.car) { music.tune(music.at + 1); hud.say(music.name); } }, KeyC: () => { if (p.car || p.heli || p.chute) p.fp = !p.fp; else p.tp = !p.tp; }, Escape: () => { shop.toggle(false); if (photo.on) photo.escape(); }, ...Object.fromEntries(shop.rows.flatMap((_, i) => ['Digit', 'Numpad'].map(k => [k + (i + 1), () => { if (!photo.on) shop.key(i); else if (i < 5) photo.style(i); }]))) });
 
   const segs = []; world.onchunk = (c, d) => {                              // everything a map piece brings along
-    trees.add(d.trees, d.b); world.lake.reeds.add(d.reeds, ter); if (d.props.zebra) bars.add(d.props.zebra); props.add(d.props, d.boxes); phys.add(c, d); solid.add(d); if (Q.has('test')) segs.push(d.segs); map.buildings(d.b); helis.arrive(c); view.dirty = true;
+    trees.add(d.trees, d.b); world.lake.reeds.add(d.reeds, ter); if (d.props.zebra) bars.add(d.props.zebra); small?.add(c, d); props.add(d.props, d.boxes); phys.add(c, d); solid.add(d); if (Q.has('test')) segs.push(d.segs); map.buildings(d.b); helis.arrive(c); view.dirty = true;
   };
 
   // ---- frame loop
@@ -114,7 +115,7 @@ async function boot() {
       far = sky.reach(high) * 1.1; sky.rise(high); if (Math.abs(cam.far / far - 1) > .04) { cam.far = far; cam.updateProjectionMatrix(); }      // what is seen from above
     const seen = q.view < 5000 && ter.levels.hall(c.x, c.y, c.z) ? 300 : far / 1.1; world.update(mode.ahead?.() || p.pos); world.rise(high, seen); ter.update(p.pos, false, high, seen);      // in an underpass Fallback leaves out the town far away
     const refill = view.update(cam), night = U.night.value;
-    trees.update(view, refill, cam, sky, r.domElement.height); const again = refill || props.stale; props.update(view, refill); if (!photo.on) breaks.update(dt, view, again); traffic.draw(props.cars, view, night, cars.used, props.beams, CLOUD[7], p.car); fx.update(dt); people.gap = p.tp || photo.on ? .95 : p.car || p.heli ? 0 : .4; people.draw(view, phys.a);      // nobody stands in front of the camera
+    trees.update(view, refill, cam, sky, r.domElement.height); const again = refill || props.stale; props.update(view, refill); small?.update(view, refill); if (!photo.on) breaks.update(dt, view, again); traffic.draw(props.cars, view, night, cars.used, props.beams, CLOUD[7], p.car); fx.update(dt); people.gap = p.tp || photo.on ? .95 : p.car || p.heli ? 0 : .4; people.draw(view, phys.a);      // nobody stands in front of the camera
     lawn?.follow(p.pos, high); world.lake.update(cam, scene.fog, post); harbour.update(p.pos, photo.on ? 0 : dt);
     rooms.update(dt); ter.pass.tick(dt); shop.update(); lights.update(dt); sky.follow(p.pos, p.yaw, view.steps, up); trees.far.cast(sky); if (game.playing) { if (!photo.on) birds.update(dt, game); const inside = !!p.car && p.fp; game.sound.scene(dt, { rain: weather.rain, wind: weather.now.wind, day: 1 - night, high, inside, hour: sky.hour, bell: Math.max(0, 1 - Math.min(...TOWERS.map(([x, z]) => Math.hypot(x - c.x, z - c.z))) / 900), lake: Math.max(0, 1 - world.lake.near / 90) }); music.update(!!p.car, inside); } if (game.playing && !photo.on) { hud.update(dt); play.marks.label(); } stats.begin(); if (post) post.render(dt); else r.render(scene, cam); photo.after(); stats.end(raw, t0);
   };
