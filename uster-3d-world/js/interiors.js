@@ -2,6 +2,7 @@
 // with windows, a sliding door and a room behind. What is inside comes from a plan, see interiors/kiosk.js.
 // All sizes in metres in the building's own frame: u along its first wall, v from there into the room, y up from the floor.
 import * as THREE from 'three';
+import { tight } from './town.js';
 import { U, roomMaterial } from './materials.js';
 import { KIOSK } from './interiors/kiosk.js';
 
@@ -33,7 +34,7 @@ export class Shape {                                         // collects triangl
     for (let i = 0; i < n; i++) { this.quad(at(a, i + 1, r0), at(a, i, r0), at(b, i, r1), at(b, i + 1, r1), col, null, dim); this.quad(at(b, i + 1, r1), at(b, i, r1), b, b, col, null, dim); this.quad(at(a, i, r0), at(a, i + 1, r0), a, a, col, null, dim); }
   }
   geometry(light) {
-    const g = new THREE.BufferGeometry(), set = (k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(Float32Array.from(a), n)); set('position', this.p, 3); set('normal', this.n, 3); set('color', this.c, 3); if (light) { set('uv', this.t, 2); set('aL', light(this), 2); } return g;
+    const g = new THREE.BufferGeometry(), set = (k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(Float32Array.from(a), n)); set('position', this.p, 3); set('normal', this.n, 3); set('color', this.c, 3); if (light) { set('uv', this.t, 2); set('aL', light(this), 2); } return tight(g);
   }
 }
 

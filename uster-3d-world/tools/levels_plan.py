@@ -66,4 +66,17 @@ PLACES = [
 # Bridges: every surveyed one of more than 12 m² with more than half a metre of air below that carries a road or a path. Here only what the script can't find out on its own.
 ROADS = {(920, -1060): "Pfäffikerstrasse", (83, -1522): "Hofzelgweg"}                  # motorways pass below
 BENT = {(741, -1144): [[(786.5, -1169.75, None), (759.4, -1180, 25.8), (743, -1148, 26.35), (726.4, -1115.8, 25.8), (699.8, -1129.7, None)], [(726.4, -1115.8, 25.8), (728.4, -1114.4, 25.8), (740.4, -1106.15, None)]]}      # the footbridge over the motorway: main deck with a ramp at both ends, and stairs. None: height of the ground
-SKIP = [(-896, 432), (1498, 547), (1502, 546), (1494, 549), (-681, 485), (-697, 499), (-377, 314), (419, -248), (406, 532)]      # a boardwalk and small crossings on the ground, railway bridges, pipes
+SKIP = [(-896, 432), (1498, 547), (1502, 546), (1494, 549), (-681, 485), (-697, 499), (-377, 314), (419, -248), (406, 532), (-1979, 1123)]      # a boardwalk and small crossings on the ground, railway bridges, pipes
+
+# Jetties in the Greifensee: the middle of each arm over the surveyed outlines, and the height of the boards above the lake, from the surface model (median, whole 5 cm)
+JETTIES = [
+  dict(h=1., lines=[[(-2208.7, -325.8), (-2218.1, -320.15), (-2222.75, -303.1), (-2248.3, -291.1), (-2249.6, -290.4)]]),
+  dict(h=.6, lines=[[(-2067.5, 869.7), (-2077.2, 873.6), (-2085.3, 877.05)], [(-2076.5, 870.2), (-2107.4, 833.5), (-2103.4, 827.5)], [(-2075.2, 875.4), (-2064.6, 917.8), (-2064.7, 960), (-2057.8, 960.9)]]),      # landing stage of the ships, with the rowing boats to the north and the sailing boats to the south
+  dict(h=.6, lines=[[(-2052.64, 867.2), (-2044.75, 886.6), (-2039, 909.3), (-2039, 926.5), (-2041.3, 943.1)], [(-2036.5, 944.55), (-2041, 943.9), (-2048.2, 943.1)], [(-2033.1, 922.25), (-2039, 922.3)], [(-2038.6, 901), (-2040.6, 901.5)]]),
+  dict(h=.6, lines=[[(-1982.4, 1064.6), (-2002.8, 1074.3)]]),                  # Strandbad
+  dict(h=.5, lines=[[(-2063, 846.9), (-2071.5, 847.7)]]),
+  dict(h=.5, lines=[[(-2038.3, 978.4), (-2044.1, 978.6), (-2055.2, 981.2)]]),
+  dict(h=.3, lines=[[(-2033.2, 997), (-2039.2, 997.5), (-2044, 1007.3)]]),       # rowing club, floats
+  dict(h=.7, bridge=True, shore=(-1975.4, 1119.2), lines=[[(-1975.5, 1119.3), (-1982.8, 1126.1)]]),      # from the shore to the boathouse
+  dict(h=.6, lines=[[(-1996.7, 1131.62), (-1989.6, 1136.2), (-1994.7, 1144.3)]]),  # boathouse
+]

@@ -1,11 +1,15 @@
 """Download an Overture Maps extract (includes OpenStreetMap data) around Uster station.
 usage: fetch_overture.py OUTDIR"""
 import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from frame import E0, N0, X0, X1, Z0, Z1
+from pyproj import Transformer
 from concurrent.futures import ThreadPoolExecutor
 import pyarrow.parquet as pq, pyarrow.dataset as ds, pyarrow.compute as pc
 from pyarrow import fs
 REL = "2026-12-16.0"
-BBOX = (8.7025, 47.3402, 8.7403, 47.3659)   # w,s,e,n: the whole map plus about 100 m
+T = Transformer.from_crs(2056, 4326, always_xy=True); c = [T.transform(E0 + x, N0 - z) for x in (X0 - 100, X1 + 100) for z in (Z0 - 100, Z1 + 100)]
+BBOX = (min(p[0] for p in c), min(p[1] for p in c), max(p[0] for p in c), max(p[1] for p in c))   # w,s,e,n: the whole map plus about 100 m
 THEMES = [("buildings","building"),("buildings","building_part"),("transportation","segment"),
           ("base","land_use"),("base","water"),("base","land"),("base","infrastructure"),("base","land_cover"),("places","place"),("addresses","address")]
 out = sys.argv[1]

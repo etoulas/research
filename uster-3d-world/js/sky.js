@@ -26,6 +26,9 @@ const SUN = 9.4;                                             // light of the sun
     #else
     sh=mix(${one(0)},1.,${edge(0, '.42', '.5')});
     #endif
+    #ifdef SHADE_K
+    sh=mix(1.,sh,SHADE_K);
+    #endif
     directLight.color*=sh;}
   #endif
   directLight.color*=cloudShade(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz);
@@ -53,7 +56,7 @@ const sunlight = (y, turb, h0 = .5) => {                      // the same in Jav
   return a.map(v => Math.exp(-v));
 };
 
-const DOME = env => `varying vec3 d;uniform sampler2D tSky,tCloudA,tCloudB,tNoise;uniform vec2 uSize;uniform float uMix,uDay,uTime,uFlash,uOver;uniform vec3 uSun,uSunCol,uHigh,uMoon,uAmb,uGrey;
+const DOME = env => `varying vec3 d;uniform vec4 uFogC;uniform sampler2D tSky,tCloudA,tCloudB,tNoise;uniform vec2 uSize;uniform float uMix,uDay,uTime,uFlash,uOver;uniform vec3 uSun,uSunCol,uHigh,uMoon,uAmb,uGrey;
 ${SKYUV}
 float hg(float m,float g){return (1.-g*g)/(12.5664*pow(1.+g*g-2.*g*m,1.5));}
 float stars(vec3 v){vec2 q=v.xz/(1.+v.y)*190.,i=floor(q),f=fract(q)-.5;vec3 r=fract(vec3(i.xyx)*vec3(.1031,.1030,.0973));r+=dot(r,r.yzx+33.33);r=fract((r.xxy+r.yzz)*r.zyx);float b=step(.93,r.x)*pow(r.y,5.)*3.5+step(.7,r.x)*.12*r.z;return b*smoothstep(.22,.02,length(f-(r.yz-.5)*.5))*(.75+.25*sin(uTime*3.+r.z*40.));}
@@ -68,13 +71,14 @@ void main(){vec3 v=normalize(d);vec3 c=texture2D(tSky,skyUv(v)).rgb;float up=smo
   float haze=1.-exp(-1.1/max(v.y+.025,.012)*.065);vec3 cloud=mix(lit,low,haze);c=mix(cloud,c,mix(cl.z,1.,1.-up));
   c=mix(c,uGrey,uOver*mix(.82,.25,smoothstep(0.,.35,v.y))*(1.-up*smoothstep(.0,.5,v.y)*.5));
   ${env ? `c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,.72);if(v.y<0.){vec3 g=(uSunCol*max(uSun.y,0.)*.32*(1.-uOver)+uAmb*2.6)*vec3(.19,.185,.16);c=mix(low*.7,g,smoothstep(0.,-.14,v.y));}` : ''}
-  gl_FragColor=vec4(c,1.);${env ? '' : '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>'}}`;
+  gl_FragColor=vec4(c,1.);${env ? '' : '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.rgb=mix(uFogC.rgb,gl_FragColor.rgb,max(uFogC.w,smoothstep(-.02,.05,v.y)));'}}`;
 
 export class Sky {
   constructor(scene, renderer, q, noise3) {                 // noise3: 64 x 64 x 64 points of cloud noise, two values each
     this.scene = scene; this.r = renderer; this.envSize = q.env; this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene(); this.weather = { cover: .42, thick: .5, over: 0, haze: .55, fog: 0, wet: 0 }; this.t = 0; this.flash = 0;
+    this.haze = { value: new THREE.Vector4(0, 0, 0, q.post ? 1 : 0) };      // without the picture pipeline the sky below the horizon has the colour of the haze, or a dark band would show there from the air
     const mk = env => new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: !env, toneMapped: !env, uniforms: { ...AIR, tNoise: U.noise, uTime: U.time, uSize: { value: new THREE.Vector2(1 / q.sky[0], 1 / q.sky[1]) } },
+      side: THREE.BackSide, depthWrite: false, depthTest: !env, toneMapped: !env, uniforms: { ...AIR, uFogC: this.haze, tNoise: U.noise, uTime: U.time, uSize: { value: new THREE.Vector2(1 / q.sky[0], 1 / q.sky[1]) } },
       vertexShader: `varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=${env ? 'p' : 'p.xyww'};}`, fragmentShader: DOME(env)
     }));
     this.dome = mk(0); this.dome.frustumCulled = false; this.dome.renderOrder = -1; scene.add(this.dome); this.envScene.add(mk(1));
@@ -130,18 +134,20 @@ export class Sky {
     this.strip = 0; this.maps3 = [b, c, a]; AIR.tCloudA.value = b.texture; AIR.tCloudB.value = c.texture; this.fade = 0;
   }
   update(dt) {                                               // once per picture
+    if (!this.fogged) { const c = this.scene.fog.color.clone().convertLinearToSRGB(); this.haze.value.set(c.r, c.g, c.b, 0); }
     CLOUD[4] = (CLOUD[4] + dt * .011) % 900; CLOUD[5] = (CLOUD[5] + dt * .0045) % 900; this.draw(); this.fade = Math.min(1, (this.fade || 0) + 1 / this.strips); AIR.uMix.value = this.fade;
     this.flash = Math.max(0, this.flash - dt * 3.2); AIR.uFlash.value = this.flash * (.55 + .45 * Math.sin(this.flash * 40)); this.since = (this.since || 0) + dt; if (this.stale && this.since > .25 || this.since > 20) this.ambient();
   }
-  reach(h) { return this.view > 5000 ? this.view : this.view + 2 * h; }      // how far the world is drawn from a height of h metres; the Fallback mode sees farther from above
+  reach(h) { return this.view > 5000 ? this.view : this.view + 1.7 * h; }      // how far the world is drawn from a height of h metres; the Fallback mode sees farther from above
   rise(h) {                                              // h: height of the camera above the ground
     const { fog } = this.scene, over = 1 + this.weather.fog * 8 + this.weather.over; fog.density = this.fogged ? 1e-7 : over * (this.view > 5000 ? .00042 / (1 + h / 1500) : 1.9 / this.reach(h));
     const g = Math.max(0, Math.log2(1 + Math.max(0, h - 25) / 90) * 2); if (Math.abs(g - this.grow) < .7) return; this.grow = Math.round(g); this.steps = -1;      // in steps, or shadow edges would crawl all the time
-    for (const m of this.maps) { const k = 2 ** (this.grow / 2), R = m.R = Math.min(m.base * (m.wide ? 1 + (k - 1) * .6 : k), this.view > 5000 ? 1300 : 240), S = m.l.shadow; Object.assign(S.camera, { left: -R, right: R, top: R, bottom: -R, far: 700 + (R - m.base) * 2 }); S.camera.updateProjectionMatrix(); S.normalBias = (m.wide ? .11 : .05) * Math.sqrt(R / m.base); }
+    for (const m of this.maps) { const k = 2 ** (this.grow / 2), R = m.R = Math.min(m.base * (m.wide ? 1 + (k - 1) * .6 : k), this.view > 5000 ? 1300 : 170), S = m.l.shadow; Object.assign(S.camera, { left: -R, right: R, top: R, bottom: -R, far: 700 + (R - m.base) * 2 }); S.camera.updateProjectionMatrix(); S.normalBias = (m.wide ? .11 : .05) * Math.sqrt(R / m.base); }
   }
   follow(p, yaw, steps, h = 0) {                         // steps: counts up when the set of static things around the player has changed; h: height of the player above the ground
     const d = this.moon ? AIR.uMoon.value.clone() : this.dir.clone().setY(Math.max(this.dir.y, .06)).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d).normalize(), y = d.clone().cross(x), fresh = steps !== this.steps; this.steps = steps; this.n++;
     for (const { l, R, base, wide, at } of this.maps) {
+      if (this.view < 5000 && !(l.shadow.intensity = 1 - smoothstep(h, 260, 420))) { at.x = 1e9; continue; }      // Fallback: from high up the shadows would only cover a patch in the middle
       const c = new THREE.Vector3().copy(p), ahead = wide ? (R - base) * .5 : R * .55; c.y -= h * smoothstep(h, 20, 80); c.x -= Math.sin(yaw) * ahead; c.z -= Math.cos(yaw) * ahead;      // the sharp map looks ahead, from high up both do
       if (wide ? !fresh && c.distanceTo(at) < Math.max(5, R * .05) : this.half && this.n & 1 && !fresh) continue; at.copy(c); l.shadow.needsUpdate = true; const t = 2 * R / l.shadow.mapSize.x;
       const a = Math.round(c.dot(x) / t) * t, b = Math.round(c.dot(y) / t) * t;                                                                          // snap to its pixels so edges do not crawl

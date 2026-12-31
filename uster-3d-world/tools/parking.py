@@ -2,7 +2,7 @@
 usage: parking.py DATA SURVEY OVERTURE      (data of the map, output of fetch_survey.py and of fetch_overture.py)"""
 import sys, os, glob, gzip, json, math, random
 import numpy as np, shapely
-from shapely.geometry import Point, Polygon, LineString
+from shapely.geometry import Point, Polygon, LineString, MultiLineString
 from shapely import STRtree
 from frame import polys
 
@@ -31,8 +31,8 @@ def bays(p, how=None):
 def body(x, z, a, l=4.4, w=1.84):
     c, s = math.cos(a / 1000), math.sin(a / 1000); return Polygon([(x + p * c - q * s, z + p * s + q * c) for p, q in ((l / 2, w / 2), (l / 2, -w / 2), (-l / 2, -w / 2), (-l / 2, w / 2))])
 
-def fill(lots, clear, rnd, inside, share=.55):
-    """cars for [(area, tags or None)]; clear(x, z) says whether there is room to the next house"""
+def fill(lots, clear, chance, inside, share=.55):
+    """cars for [(area, tags or None)]; clear(x, z) says whether there is room to the next house, chance(x, z) gives 0 to 1"""
     out, taken = [], set()
     for g, tags in lots:
         how = way(g, tags) if tags else None
@@ -42,7 +42,7 @@ def fill(lots, clear, rnd, inside, share=.55):
             if p.area < 11 or not inside(p.centroid.x, p.centroid.y, 20): continue
             for x, z, a in bays(p, how):
                 key = (int(x // 2.2), int(z // 2.2))
-                if rnd.random() < share and n < most and p.contains(Point(x, z)) and clear(x, z) and key not in taken: taken.add(key); out.append((x, z, a)); n += 1
+                if chance(x, z) < share and n < most and p.contains(Point(x, z)) and clear(x, z) and key not in taken: taken.add(key); out.append((x, z, a)); n += 1
     return out
 
 def lanes(edges):
@@ -50,19 +50,22 @@ def lanes(edges):
     out = []
     for e in edges:
         if len(e) > 5 and e[5]: continue
-        l = LineString(np.array(e[4]).reshape(-1, 2) / 10); o = min(max(e[2] / 4, 1.08), 1.9); out.append((l, l.buffer(o + 1., cap_style="flat")))
+        P = np.array(e[4]).reshape(-1, 2) / 10; l = LineString(P); o = min(max(e[2] / 4, 1.08), 1.9); D = np.diff(P, axis=0); n = np.hypot(*D.T); K = n > 0
+        N = (D[K] / n[K, None])[:, ::-1] * [-o, o]; way = MultiLineString([(a + s * m, b + s * m) for a, b, m in zip(P[:-1][K], P[1:][K], N) for s in (1, -1)])      # the lines cars drive on, also at the very end of a street
+        out.append((l, l.buffer(o + 1., cap_style="flat"), way))
     return out
 def tidy(cars, roads, walls, never=()):
     """no car on motorbike bays, in another car or in the way of traffic; one that is only a little in the way moves over to the side"""
-    T, R, out, B, seen = STRtree([r[1] for r in roads]), STRtree(walls) if len(walls) else None, [], [], dict(motorbikes=0, garage=0, moved=0, traffic=0, double=0)
+    T, R, out, B, seen = STRtree([shapely.union(r[1], r[2].buffer(.85)) for r in roads]), STRtree(walls) if len(walls) else None, [], [], dict(motorbikes=0, garage=0, moved=0, traffic=0, double=0)
     grid = {}
     def near(x, z): return [B[i] for a in (-1, 0, 1) for b in (-1, 0, 1) for i in grid.get((int(x // 6) + a, int(z // 6) + b), ())]
+    def over(i, b): a = roads[i][1].intersection(b).area; return a if a > .12 else .01 if roads[i][2].distance(b) < .8 else 0
     for x, z, a in cars:
         q = Point(x, z)
         if any(m.contains(q) for m in MOTORBIKES): seen["motorbikes"] += 1; continue
         if any(m.contains(q) for m in never): seen["garage"] += 1; continue
         for k in range(8):                                                     # up to 1,05 m to the side
-            b = body(x, z, a); hit = max((i for i in T.query(b) if roads[i][1].intersection(b).area > .12), key=lambda i: roads[i][1].intersection(b).area, default=None)
+            b = body(x, z, a); hit = max((i for i in T.query(b) if over(i, b)), key=lambda i: over(i, b), default=None)
             if hit is None or k == 7: break
             l = roads[hit][0]; p = l.interpolate(l.project(Point(x, z))); d = math.hypot(x - p.x, z - p.y)
             if d < 1.6: break                                                  # in the middle of the street
@@ -93,7 +96,7 @@ def main(data, surv, over):
     for g, t in more:
         how = way(g, t); most = int(t["capacity"]) if t.get("capacity", "").isdigit() else 10**9
         if how is None or how == ("along" if width(g) < 3.8 else "across"): cars += list(known(g, how))[:most]
-        elif how != "none": cars += fill([(g, t)], clear, rnd, inside)
+        elif how != "none": cars += fill([(g, t)], clear, lambda x, z: rnd.random(), inside)
     print("today", len(old), "kept on surveyed car parks", first, "others", len(cars) - first, "not found again", len(old) - len(got))
     graph = json.load(open(f"{data}/world.json"))["graph"]["e"]; cars = tidy(cars, lanes(graph), H, [g for g, t in osm if t.get("parking") == "multi-storey"])
     for h, _ in heads.values(): h["props"].pop("car", None)

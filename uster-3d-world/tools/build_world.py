@@ -1,6 +1,6 @@
-"""Terrain, buildings, trees, furniture and the street network, written as world.json, terrain.bin and one c_I_J.bin per chunk.
+"""Terrain, buildings, trees, furniture and the street network, written as world.json, terrain_0.bin, terrain_1.bin, lake.bin and one c_I_J.bin per chunk.
 usage: build_world.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR OUT_DIR"""
-import sys, os, json, math, random, gzip, urllib.request, collections
+import sys, os, json, math, hashlib, urllib.request, collections
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, shapely
 from shapely.geometry import Point, LineString, Polygon
@@ -13,10 +13,14 @@ import pyarrow.parquet as pq
 from pyproj import Transformer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swiss, parking, frame as F
-from frame import E0, N0, X0, X1, Z0, Z1, CHUNK, NI, NJ, W2, H2, EDGE, polys, inside
+from levels_plan import JETTIES
+from frame import E0, N0, X0, X1, Z0, Z1, CHUNK, NI, NJ, W2, H2, EDGE, polys, inside, pack
 
 SRC, SURV, SWISS, CACHE, OUT = sys.argv[1:6]
-rnd = random.Random(8610); np.random.seed(8610)
+boards = shapely.MultiLineString([l for j in JETTIES for l in j["lines"]])      # no post of an open boathouse stands on a jetty
+def chance(x, z, what):
+    """a random number that belongs to a place, so that a larger map does not change what is already there"""
+    return int.from_bytes(hashlib.blake2b(f"{x:.1f} {z:.1f} {what}".encode(), digest_size=6).digest(), "little") / 2 ** 48
 FWD = Transformer.from_crs(4326, 2056, always_xy=True); INV = Transformer.from_crs(2056, 4326, always_xy=True)
 cm = lambda v: int(round(v * 100))
 dm = lambda c: [int(round(v * 10)) for p in c for v in p[:2]]
@@ -35,7 +39,7 @@ def sample(A, x, z): return ndi.map_coordinates(A, pix(x, z), order=1, mode="nea
 # ------------------------------------------------------------------ sources
 dtm_raw = cached("dtm", lambda: swiss.raster(SWISS, "dtm", .5)); dsm = cached("dsm", lambda: swiss.raster(SWISS, "dsm", .5))
 base = float(ndi.gaussian_filter(dtm_raw[-Z0 * 2 - 200:-Z0 * 2 + 200, -X0 * 2 - 200:-X0 * 2 + 200], 1.6)[200, 200])        # height of the origin above sea level
-dtm_raw = dtm_raw - base; dsm = dsm - base
+dtm_raw = dtm_raw - base; dsm = dsm - base; LAKE = F.LAKE_H - base; lake, reeds = F.lake(SURV); dsm = np.where(np.isnan(dsm), dtm_raw, dsm)      # out on the lake there are kilometres without a surface model
 units = cached("units", lambda: swiss.buildings(SWISS, base))
 cover = F.survey(SURV, "cover"); objects = F.survey(SURV, "objects_f"); register = json.load(open(f"{SURV}/register.json"))
 of = lambda kinds: [g for g, p in cover if p["artzh"] in kinds]
@@ -123,6 +127,12 @@ def hills(half, n, z=12):
     w = x1 - x0 + 1; m = ndi.gaussian_filter(np.block([[ts[r * w + c] for c in range(w)] for r in range(y1 - y0 + 1)]), 1.5)
     return ndi.map_coordinates(m, [py - y0 * 256 - .5, px - x0 * 256 - .5], order=1) - base
 FAR = 161; far = hills(8000, FAR)
+# the hills are drawn from a coarse grid: every field that touches the lake goes below its surface, and nothing else does
+S_ = 16000 / (FAR - 1); g_ = np.arange(FAR) * S_ - 8000; wet = np.zeros((FAR, FAR), bool); shapely.prepare(lake)
+for j in range(FAR - 1):
+    for i in range(FAR - 1):
+        if lake.intersects(shapely.box(g_[i], g_[j], g_[i + 1], g_[j + 1])): wet[j:j + 2, i:i + 2] = True
+far = np.where(wet, LAKE - .6, np.where(ndi.binary_dilation(wet, iterations=2), np.maximum(far, LAKE + .5), far)); deep = shapely.contains_xy(lake.buffer(-150), *np.meshgrid(g_, g_)); far[deep] = LAKE - 12
 print("terrain", near.shape, round(near.min(), 1), round(near.max(), 1), "station at", round(base, 1), "m")
 
 # ------------------------------------------------------------------ surveyed ground: distance to road, building, rail ...
@@ -130,7 +140,12 @@ RES = .25; MW, MH = int((X1 - X0) / RES), int((Z1 - Z0) / RES)
 road_m = F.paint(of(F.ROAD), X0, Z0, MW, MH, RES)
 def dist(gs): return F.distance(F.paint(gs, X0, Z0, W2, H2, .5), .5)
 footprints = [u["fp"] for u in units if u["walls"]]
-D_ = dict(road=dist(of(F.ROAD)), hard=dist(of(F.ROAD | F.WALK | F.HARD)), water=dist(of(F.WATER)), house=dist(footprints + [g for g, p in cover if p["art"] == "Gebäude"]))
+D_ = dict(road=dist(of(F.ROAD)), hard=dist(of(F.ROAD | F.WALK | F.HARD)), water=dist(F.still(cover)), lake=dist([lake]), reed=dist(polys(reeds)), house=dist(footprints + [g for g, p in cover if p["art"] == "Gebäude"]))
+def bed_of_lake():
+    """nobody has published how deep the lake is: flat at the shore, then steeper, 30 m in the middle. Reeds stand in shallow water"""
+    gx, gz = np.meshgrid(np.arange(NX) * CELL + X0, np.arange(NZ) * CELL + Z0); d = sample(D_["lake"], gx, gz); r = sample(D_["reed"], gx, gz); low = np.interp(d, [0, 3, 20, 60, 200, 600], [.15, .45, 1.4, 5, 16, 30]); low = np.where(r > -2, np.minimum(low, .45), low)
+    return np.where(d > 0, LAKE - low, np.maximum(near, LAKE + .06))
+near = bed_of_lake()
 def at(k, x, z):
     i, j = int((x - X0) * 2), int((z - Z0) * 2); return float(D_[k][j, i]) if 0 <= i < W2 and 0 <= j < H2 else -99.
 OFFS = np.arange(-14, 14.01, .125)
@@ -194,7 +209,7 @@ def rail_profile(l):
     return [int(round(v)) for p, h in zip(P, y) for v in (p.x * 100, p.y * 100, h * 100)]
 
 # ------------------------------------------------------------------ chunks
-CH = {(i, j): dict(b=[], walls=[], wt=[], rt=[], ri=[], posts=[], trees=[], doors=[], gw=[], steps=[], bridges=[], tunnels=[], props=collections.defaultdict(list)) for i in range(NI) for j in range(NJ)}
+CH = {(i, j): dict(b=[], walls=[], wt=[], rt=[], ri=[], posts=[], trees=[], reeds=[], doors=[], gw=[], steps=[], bridges=[], tunnels=[], props=collections.defaultdict(list)) for i in range(NI) for j in range(NJ)}
 def chunk(x, z): return CH[min(max(int((x - X0) // CHUNK), 0), NI - 1), min(max(int((z - Z0) // CHUNK), 0), NJ - 1)]
 
 # ------------------------------------------------------------------ buildings
@@ -204,7 +219,7 @@ SHOP = {"restaurant","food_and_beverage_store","fashion_and_apparel_store","pers
  "books_music_and_video_store","travel_service","arts_crafts_and_hobby_store","gas_station","cafe","second_hand_store","fast_food_restaurant",
  "convenience_store","coffee_shop","hotel","bakery","supermarket","grocery_store","department_store","movie_theater","post_office","library","museum","gym",
  "shopping_mall","discount_store","toy_store","jewelry_store","eyewear_store","ice_cream_shop","dessert_shop","cinema","entertainment_venue","arts_and_entertainment"}
-shops = [p for p in places if p["confidence"] >= .77 and p["basic_category"] in SHOP and p["operating_status"] in (None, "open") and p["n"] and len(p["n"]) <= 34 and inside(p["g"].x, p["g"].y, EDGE)]
+shops = [p for p in places if p["confidence"] >= .77 and p["n"] != "Restaurant 8610" and p["basic_category"] in SHOP and p["operating_status"] in (None, "open") and p["n"] and len(p["n"]) <= 34 and inside(p["g"].x, p["g"].y, EDGE)]
 seen = set(); shops = [p for p in sorted(shops, key=lambda p: -p["confidence"]) if not (p["n"].lower() in seen or seen.add(p["n"].lower()))]
 road_tree_g = [LineString(np.array(r[3]).reshape(-1, 2) / 10) for r in roads if r[0] in DRIVE | {"service", "footway"}]; road_tree = STRtree(road_tree_g)
 def lane_dist(p): return road_tree_g[road_tree.nearest(p)].distance(p)
@@ -231,13 +246,13 @@ def storeys(reg, h, style):
         if n and 2.3 < h / n < 4.7: return h / n, True
     return STOREY[style], False
 
-otree = STRtree([b["g"] for b in B]); allb, wall_lines, wall_ref, wall_n, known = [], [], [], 0, 0
+otree = STRtree([b["g"] for b in B]); allb, wall_lines, wall_ref, wall_all, wall_n, known = [], [], [], [], 0, 0
 for u in units:
     fp = u["fp"]; hit = [(B[i]["g"].buffer(0).intersection(fp).area, B[i]) for i in otree.query(fp) if B[i]["class"] != "roof" or not u["walls"]]
     ov, b = max(hit, key=lambda t: t[0], default=(0, None)); b = b if ov > .25 * min(fp.area, b["g"].area if b else 1) else None
     reg = register.get(u["egid"] or ""); name = u["name"] or (b["n"] if b else None); ps = [ground(*q) for q in shapely.get_coordinates(fp)]
     gr = max(u["bottom"] if u["bottom"] is not None else min(ps), min(ps) - 1.); h = u["eave"] - gr; style = style_of(u, b, reg, h); fh, real = storeys(reg, h, style); known += real
-    t = rnd.random(); period = reg["period"] if reg else 0                                    # older houses lean to warm plaster, newer ones to white and grey
+    t = chance(fp.centroid.x, fp.centroid.y, "tone"); period = reg["period"] if reg else 0                                    # older houses lean to warm plaster, newer ones to white and grey
     tone = (t * .75 if period and period <= 8012 else t if period < 8019 else (.0 + t * .22 if t < .6 else .5 + (t - .6) * .25 if t < .8 else .85 + (t - .8) * .7))
     c = chunk(fp.centroid.x, fp.centroid.y); bi = len(c["b"])
     rec = dict(p=[[cm(v) for q in r.coords[:-1] for v in q] for p in polys(fp.simplify(.3))[:1] for r in [p.exterior, *p.interiors]], g=cm(gr), h=cm(h), s=style, c=int(min(tone, .999) * 255), k=cm(fh), **({"n": name} if name else {}))
@@ -245,7 +260,7 @@ for u in units:
     ox, oz = X0 + (list(CH.values()).index(c) // NJ + .5) * CHUNK, Z0 + (list(CH.values()).index(c) % NJ + .5) * CHUNK
     for q in u["roof"]: c["ri"].append(bi); c["rt"].append([int(round(v * 80)) for p in q for v in (p[0] - ox, p[1], p[2] - oz)])
     for w in u["walls"]:
-        wall_n += 1; c["walls"].append([bi, cm(w["a"][0]), cm(w["a"][1]), cm(w["c"][0]), cm(w["c"][1]), cm(w["top"] - gr), cm(w["bot"] - gr), len(w["tri"])]); wr = c["walls"][-1]
+        wall_n += 1; c["walls"].append([bi, cm(w["a"][0]), cm(w["a"][1]), cm(w["c"][0]), cm(w["c"][1]), cm(w["top"] - gr), cm(w["bot"] - gr), len(w["tri"])]); wr = c["walls"][-1]; wall_all.append((c, len(c["walls"]) - 1, len(c["wt"]), w))
         for q in w["tri"]: c["wt"].append([v for p in q for v in (cm(p[0]), cm(p[1] - gr))])
         if wr[6] < 150: wall_lines.append(LineString([w["a"], w["c"]])); wall_ref.append((len(allb) - 1, wr, w["n"]))
     if style == 7:
@@ -253,7 +268,7 @@ for u in units:
             q = p.buffer(-.35); q = polys(q)[0] if polys(q) else p
             for d in np.arange(0, q.exterior.length, 5.5):
                 z = q.exterior.interpolate(d); y = [t for t in u["roof"] if Polygon(t[:, [0, 2]]).buffer(.05).contains(z)]
-                if y: c["posts"].append([cm(z.x), cm(z.y), cm(ground(z.x, z.y)), cm(float(y[0][:, 1].min()))])
+                if y and boards.distance(z) > 1.1: c["posts"].append([cm(z.x), cm(z.y), cm(ground(z.x, z.y)), cm(float(y[0][:, 1].min()))])
 print("buildings", len(allb), "with registered storeys", known, "styles", sorted(collections.Counter(r["s"] for _, r, _, _ in allb).items()))
 
 # shop signs: on the wall that faces the closest street
@@ -270,7 +285,9 @@ for p in shops:
         score = p["g"].distance(m) + allb[bi][0]["fp"].distance(p["g"]) + lane_dist(o) * .6
         if all(abs(t - v) > 4.2 for v in used[i]) and (best is None or score < best[0]): best = (score, q, n, L, i, t)
     if not best: continue
-    _, q, n, L, i, t = best; used[i].append(t); rec = allb[wall_ref[i][0]][1]; rec["f"] = 1
+    _, q, n, L, i, t = best; used[i].append(t); rec = allb[wall_ref[i][0]][1]
+    if p["n"] == "Seerestaurant im Schilf": rec["s"] = 8                                # a pavilion with glass all around, see facadeMaterial in js/materials.js
+    else: rec["f"] = 1
     signs.append([cm(q.x), cm(q.y), int(n[0] * 1000), int(n[1] * 1000), min(cm(L * .8), 420), p["n"], p["basic_category"], rec["g"]])
 for i, (bi, w, n) in enumerate(wall_ref):                                              # shop fronts: ground floor walls of those buildings along a street
     if allb[bi][1].get("f") and wall_lines[i].length > 2.2 and w[5] > 320 and lane_dist(wall_lines[i].interpolate(.5, normalized=True)) < 16: w[7] += 10000
@@ -299,7 +316,7 @@ for g, p in objects:
         c = np.array(q.exterior.coords)[:-1, :2]; ring = lambda y: [v for (a, b), h in zip(c, y) for v in (cm(a), cm(b), cm(h))]; ch = chunk(*q.representative_point().coords[0])
         if k in ("Mauer", "Lärmschutzwand"):
             n = max(int(q.length / 1.5), 2); s = np.array([q.exterior.interpolate(v, normalized=True).coords[0] for v in np.linspace(0, 1, n, endpoint=False)]); up = sample(ds3, *s.T) - sample(hi3, *s.T); up = up[up < 3.5]
-            h = float(np.clip(np.median(up) if len(up) else .3, .15, 4 if k != "Mauer" else 2.4)); ch["gw"].append([cm(float(sample(lo3, *s.T).min()) - .6), *ring(sample(hi3, *c.T) + h)]); ng += 1
+            h = float(np.clip(np.median(up) if len(up) else .3, .15, 4 if k != "Mauer" else 2.4)); h = min(h, .3) if q.distance(lake) < 1.5 else h; ch["gw"].append([cm(float(sample(lo3, *s.T).min()) - .6), *ring(sample(hi3, *c.T) + h)]); ng += 1
         elif k == "Brücke, Passerelle": ch["bridges"].append(ring(sample(ds3, *c.T)))
         elif k == "Tunnel, Unterführung, Galerie": ch["tunnels"].append(ring(sample(dtm_raw, *c.T)))
 for g, p in F.survey(SURV, "objects_l"):
@@ -317,12 +334,21 @@ img = cached("img", lambda: swiss.raster(SWISS, "img", .25, 3)).reshape(H2, 2, W
 green = ndi.gaussian_filter(img[..., 1] * 2 - img[..., 0] - img[..., 2], 1.5); lum = ndi.gaussian_filter(img.sum(2) / 3, 1.5); grid = collections.defaultdict(list); bed = dist([r.buffer(2.1) for r in rails]); kinds = collections.Counter()
 for j, i in pk[np.argsort(-sm[pk[:, 0], pk[:, 1]])]:
     x, z, h = i / 2 + X0 + .25, j / 2 + Z0 + .25, float(chm[max(j - 2, 0):j + 3, max(i - 2, 0):i + 3].max())
-    if bed[j, i] > -1.2 or at("road", x, z) > .6 or at("water", x, z) > .5 or shapely.contains_xy(no_tree, x, z): continue             # catenary masts, lorries, boats
+    if bed[j, i] > -1.2 or at("road", x, z) > .6 or at("water", x, z) > .5 or at("lake", x, z) > -.5 or shapely.contains_xy(no_tree, x, z): continue             # catenary masts, lorries, boats
     if (chm[max(j - 4, 0):j + 5, max(i - 4, 0):i + 5] > h * .4).mean() < .33: continue                                                 # lamps, signs, wires
     gap = max(1.6, h * .17); k = (int(x // 6), int(z // 6))
     if any(math.hypot(x - a, z - b) < gap for dx in (-1, 0, 1) for dz in (-1, 0, 1) for a, b in grid[(k[0] + dx, k[1] + dz)]): continue
     grid[k].append((x, z)); t, s_ = (2, h / 4.7) if h < 5.2 else (1, h / 14) if green[j, i] > 9 and lum[j, i] < 105 and h > 5 else (0, h / 10.3); kinds[t] += 1; chunk(x, z)["trees"].append([cm(x), cm(z), int(s_ * 100), t])
 print("trees", sum(kinds.values()), dict(kinds))
+# reeds: tufts on a loose grid, in the lake and up to the shore
+n = 0
+for p in polys(reeds.intersection(F.box(4))):
+    a, b, c, d = p.bounds
+    for x in np.arange(math.floor(a), c, 1.05):
+        for z in np.arange(math.floor(b), d, 1.05):
+            q = (x + chance(x, z, "u") - .5, z + chance(x, z, "v") - .5)
+            if p.contains(Point(q)): chunk(*q)["reeds"].append([cm(q[0]), cm(q[1]), int(75 + 50 * chance(x, z, "h"))]); n += 1
+print("reeds", n)
 
 # ------------------------------------------------------------------ street furniture
 def near_dir(p):
@@ -342,7 +368,7 @@ for x in infra:
             prop("zebra", q.x - math.sin(A) * o, q.y + math.cos(A) * o, int(A * 1000), cm(w[0] if w else r[2]))
     if x["class"] in ("hedge", "fence") and g.geom_type == "LineString" and F.box(5).contains(g): c = g.interpolate(.5, normalized=True); chunk(c.x, c.y)["props"][x["class"]].append(dm(g.simplify(.3).coords)); count[x["class"]] += 1
 lots = [g for g, p in cover if p["artzh"] == "Parkplatz"]; ltree = STRtree(lots); osm = [(x["g"], dict(x["source_tags"] or [])) for x in infra if x["class"] == "parking" and x["g"].geom_type == "Polygon" and x["g"].intersects(F.box(60))]
-more = [(g, t) for g, t in osm if sum(lots[i].intersection(g).area for i in ltree.query(g)) < .3 * g.area]; cars = parking.fill([(g, None) for g in lots] + more, lambda x, z: at("house", x, z) < -1.4, rnd, inside)
+more = [(g, t) for g, t in osm if sum(lots[i].intersection(g).area for i in ltree.query(g)) < .3 * g.area]; cars = parking.fill([(g, None) for g in lots] + more, lambda x, z: at("house", x, z) < -1.4, lambda x, z: chance(x, z, "car"), inside)
 for c in parking.tidy(cars, parking.lanes(graph), [g for g, p in cover if "ebäude" in p["artzh"]], [g for g, t in osm if t.get("parking") == "multi-storey"]): prop("car", *c)
 for l, r in drive_lines:
     side = 1
@@ -352,22 +378,43 @@ for l, r in drive_lines:
         if inside(x, z, 20) and at("house", x, z) < -.4 and at("road", x, z) < -.2 and all(abs(x - p) + abs(z - q) > 18 for p, q in lampocc): lampocc.append((x, z)); prop("lamp", x, z, int(math.atan2(-dx * side, dz * side) * 1000))
 print(dict(count))
 
+# ------------------------------------------------------------------ walls nobody can see
+# Where houses touch, and where one part of a house is built against another, the survey has a wall on both sides. Such a wall goes if no ray from its outer side gets into the open: all of them, from level to straight up, end at a roof or at another wall.
+def unseen():
+    import trimesh
+    T = [np.array([[(w["a"][0] + (w["c"][0] - w["a"][0]) * s / w["W"], y if y > w["bot"] + .03 else y - 3, w["a"][1] + (w["c"][1] - w["a"][1]) * s / w["W"]) for s, y in t] for t in w["tri"]]).reshape(-1, 3, 3) for _, _, _, w in wall_all]
+    V = np.concatenate([*T, *[np.asarray(u["roof"]).reshape(-1, 3, 3) for u in units if len(u["roof"])]]); mesh = trimesh.Trimesh(V.reshape(-1, 3), np.arange(len(V) * 3).reshape(-1, 3), process=False); assert "Embree" in type(mesh.ray).__module__ + type(mesh.ray).__name__ or mesh.ray.__module__.endswith("pyembree")
+    n = 40; k = np.arange(n) + .5; y = (k / n) ** 1.3 * .995 + .004; a = k * 2.39996; D0 = np.c_[np.cos(a) * np.sqrt(1 - y * y), y, np.sin(a) * np.sqrt(1 - y * y)]; left = np.ones(len(wall_all), bool)
+    for f, g in ((.5, .5), (.5, .97), (.04, .9), (.96, .9), (.25, .75), (.75, .75), (.5, .15)):      # points on the wall, most of the visible ones are settled by the first
+        w = np.flatnonzero(left); P, N = [], []
+        for i in w:
+            q = wall_all[i][3]; t = np.asarray(q["tri"], float).reshape(-1, 2); s = f * q["W"]; top = max((np.interp(s, *zip(*sorted((tuple(p), tuple(r))))) for tri in np.asarray(q["tri"], float).reshape(-1, 3, 2) for p, r in zip(tri, np.roll(tri, 1, 0)) if min(p[0], r[0]) <= s <= max(p[0], r[0])), default=q["top"]); u_ = (q["c"][0] - q["a"][0]) * f, (q["c"][1] - q["a"][1]) * f
+            P.append((q["a"][0] + u_[0] + q["n"][0] * .04, q["bot"] + (top - q["bot"]) * g, q["a"][1] + u_[1] + q["n"][1] * .04)); N.append((q["n"][0], 0, q["n"][1]))
+        P, N = np.array(P), np.array(N); D = np.repeat(D0[None], len(w), 0); d = (D * N[:, None]).sum(2, keepdims=True); D = np.where(d < 0, D - 2 * d * N[:, None], D)      # only directions away from the wall
+        hit = mesh.ray.intersects_any(np.repeat(P, n, 0), D.reshape(-1, 3)).reshape(-1, n); left[w] = hit.all(1)
+    return left
+gone = unseen(); drop = collections.defaultdict(lambda: ([], []))
+for (c, i, o, w), g in zip(wall_all, gone):
+    if g and c["walls"][i][7] < 10000: drop[id(c)][0].append(i); drop[id(c)][1].extend(range(o, o + len(w["tri"])))
+print("walls", len(wall_all), "unseen and left out", sum(len(a) for a, _ in drop.values()), "with", sum(len(b) for _, b in drop.values()), "of", sum(len(c["wt"]) for c in CH.values()), "triangles")
+for c in CH.values():
+    a, b = map(set, drop[id(c)]); c["walls"] = [w for k, w in enumerate(c["walls"]) if k not in a]; c["wt"] = [t for k, t in enumerate(c["wt"]) if k not in b]
+
 # ------------------------------------------------------------------ write
-def pack(path, meta, arrays):
-    """gzip of: uint32 length of the JSON head, the head (with array offsets), then the arrays, all 4-byte aligned"""
-    sec, blob = {}, b""
-    for k, a in arrays.items(): blob += b"\0" * (-len(blob) % 4); sec[k] = [a.dtype.str[1:], len(blob), a.size]; blob += a.tobytes()
-    head = json.dumps({**meta, "sec": sec}, separators=(",", ":"), ensure_ascii=False).encode(); head += b" " * (-len(head) % 4)
-    with open(path, "wb") as f: f.write(gzip.compress(len(head).to_bytes(4, "little") + head + blob, 9, mtime=0))
-    assert os.path.getsize(path) < 2e6, path
 h16 = np.round(near * 100).astype(np.int32); d2 = h16.copy(); d2[:, 1:] -= h16[:, :-1]; d2[1:] = d2[1:] - d2[:-1].copy(); assert abs(d2[1:, 1:]).max() < 32767 and abs(d2).max() < 32767
-pack(f"{OUT}/terrain.bin", dict(nx=NX, nz=NZ, cell=CELL, far=dict(n=FAR, half=8000)), dict(h=d2.astype("<i2"), far=np.round(far * 10).astype("<i2")))
+for k, rows_ in enumerate(np.array_split(d2.astype("<i2"), F.PARTS)): pack(f"{OUT}/terrain_{k}.bin", dict(nx=NX, nz=NZ, cell=CELL, far=dict(n=FAR, half=8000)), dict(h=rows_, **({} if k else dict(far=np.round(far * 10).astype("<i2")))))
 def i2(a, what):
     q = np.array(a, dtype=np.int64).ravel(); assert np.abs(q).max(initial=0) < 32767, (what, np.abs(q).max()); return q.astype("<i2")
 for (i, j), c in CH.items():
     pack(f"{OUT}/c_{i}_{j}.bin", dict(b=c["b"], doors=c["doors"], posts=c["posts"], gw=c["gw"], steps=c["steps"], bridges=c["bridges"], tunnels=c["tunnels"], props=c["props"]),
-         dict(walls=np.array(c["walls"], dtype="<i4").ravel(), wt=i2(c["wt"], "wall"), rt=i2(c["rt"], "roof"), ri=np.array(c["ri"], dtype="<u2"), trees=np.array(c["trees"], dtype="<i4").ravel()))
+         dict(walls=np.array(c["walls"], dtype="<i4").ravel(), wt=i2(c["wt"], "wall"), rt=i2(c["rt"], "roof"), ri=np.array(c["ri"], dtype="<u2"), trees=np.array(c["trees"], dtype="<i4").ravel(), reeds=np.array(c["reeds"], dtype="<i4").ravel()))
+# the surface of the lake as triangles, 2,5 m larger so that it always ends inside the ground, and how far it is to its shore in steps of 1 m for the shaders: 128 = shore, more is water
+def surface(p):
+    rings = [np.array(q.coords)[:-1, :2] for q in (p.exterior, *p.interiors)]; v = np.concatenate(rings); return v, earcut.triangulate_float64(v, np.cumsum([len(q) for q in rings]).astype(np.uint32))
+lv, li = surface(max(polys(lake.buffer(2.5).simplify(.12)), key=lambda p: p.area)); assert len(lv) < 65536; bx = [math.floor(lake.bounds[0] / 8 - 8) * 8, math.floor(lake.bounds[1] / 8 - 8) * 8]; lw, lh = [math.ceil((lake.bounds[k + 2] - bx[k]) / 8 + 8) for k in (0, 1)]
+sd = F.distance(F.paint([lake], bx[0], bx[1], lw, lh, 8.), 8.); fine = 4; big = F.distance(F.paint([lake], bx[0], bx[1], lw * fine, lh * fine, 2.), 2.).reshape(lh, fine, lw, fine).mean((1, 3)); sd = np.clip(np.round(128 + big), 0, 255).astype("u1")
+pack(f"{OUT}/lake.bin", dict(y=cm(LAKE), x0=bx[0], z0=bx[1], w=lw, h=lh, res=8), dict(v=np.round(lv * 100).astype("<i4"), i=li.astype("<u2"), d=sd)); print("lake", round(lake.area / 1e6, 2), "km2, level", round(LAKE, 2), "corners", len(lv), "lake.bin", os.path.getsize(f"{OUT}/lake.bin") // 1000, "kB")
 near_plat = lambda p: int(any(u["fp"].intersects(p) and u["fp"].intersection(p).area > .15 * p.area for u in units if not u["walls"]))
-json.dump(dict(origin=dict(E=E0, N=N0, h=round(base, 1)), x0=X0, x1=X1, z0=Z0, z1=Z1, edge=EDGE, chunk=CHUNK, ni=NI, nj=NJ, names=names, roads=roads, graph=dict(n=len(nodes), e=graph),
+json.dump(dict(origin=dict(E=E0, N=N0, h=round(base, 1)), x0=X0, x1=X1, z0=Z0, z1=Z1, edge=EDGE, chunk=CHUNK, ni=NI, nj=NJ, terrain=F.PARTS, lake=dict(y=cm(LAKE), p=[dm(q.exterior.coords) for q in polys(lake.intersection(F.box(-200)).simplify(1.5))]), names=names, roads=roads, graph=dict(n=len(nodes), e=graph),
     rails=[rail_profile(r) for r in rails], platforms=[[dm(p.exterior.coords), cm(h), near_plat(p)] for p, h in plat], signs=signs, count=dict(buildings=len(allb), trees=sum(kinds.values()), walls=wall_n)), open(f"{OUT}/world.json", "w"), separators=(",", ":"), ensure_ascii=False)
-s = [os.path.getsize(f"{OUT}/{f}") for f in os.listdir(OUT) if f.startswith("c_") and f.endswith(".bin")]; print("chunks", len(s), "total", sum(s) // 1000, "kB, largest", max(s) // 1000, "kB; terrain", os.path.getsize(f"{OUT}/terrain.bin") // 1000, "kB; world", os.path.getsize(f"{OUT}/world.json") // 1000, "kB")
+s = [os.path.getsize(f"{OUT}/{f}") for f in os.listdir(OUT) if f.startswith("c_") and f.endswith(".bin")]; print("chunks", len(s), "total", sum(s) // 1000, "kB, largest", max(s) // 1000, "kB; terrain", [os.path.getsize(f"{OUT}/terrain_{k}.bin") // 1000 for k in range(F.PARTS)], "kB; world", os.path.getsize(f"{OUT}/world.json") // 1000, "kB")

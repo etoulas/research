@@ -1,8 +1,9 @@
 """Aerial photo and ground masks for every chunk.
-usage: build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR OUT_DIR KTX_DIR [photo|masks]      KTX_DIR: a folder with node_modules/ktx2-encoder
+usage: build_textures.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR OUT_DIR KTX_DIR [photo|masks] [new]      KTX_DIR: a folder with node_modules/ktx2-encoder
 
-c_I_J.ktx2   2048 px photo of the 512 m chunk;  over.ktx2: the whole map at 0,83 m per pixel;  far.ktx2: 16 x 16 km for the horizon (from fetch_horizon.py)
-c_I_J_a.webp distance to road, pavement, water;  c_I_J_b.webp: rail bed, building, other paved ground
+c_I_J.ktx2   2048 px photo of the 512 m chunk;  over.ktx2: the whole map at 1,23 m per pixel;  far.ktx2: 16 x 16 km for the horizon (from fetch_horizon.py)
+             with "new" photos that are there already stay as they are: encoding takes a minute each
+c_I_J_a.webp distance to road, pavement, water (without the lake);  c_I_J_b.webp: rail bed, building, other paved ground
              1024 px, of which 4 on each side lie outside the chunk; value 128 = edge, 32 steps per metre, positive inside"""
 import sys, os, subprocess
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -39,13 +40,13 @@ if __name__ == "__main__":
         cover = F.survey(SURV, "cover"); of = lambda k: [g for g, p in cover if p["artzh"] in k]
         rail = [shapely.transform(shapely.from_wkb(s["geometry"]), local) for s in pq.read_table(f"{SRC}/segment.parquet").to_pylist() if s["subtype"] == "rail" and not any("is_abandoned" in r["values"] for r in s["rail_flags"] or [])]
         units = F.cached(CACHE, "units", None); house = [u["fp"] for u in units if u["walls"]]; plan = [g.buffer(.3) for g, p in cover if p["art"] == "Gebäude"]
-        layers = [of(F.ROAD), of(F.WALK), of(F.WATER), [g.buffer(2.1) for g in rail], house, of(F.HARD) + plan]; T = [STRtree(l) for l in layers]; jobs = []
+        layers = [of(F.ROAD), of(F.WALK), F.still(cover), [g.buffer(2.1) for g in rail], house, of(F.HARD) + plan]; T = [STRtree(l) for l in layers]; jobs = []
         for i in range(NI):
             for j in range(NJ):
                 b = shapely.box(X0 + i * CHUNK - 12, Z0 + j * CHUNK - 12, X0 + (i + 1) * CHUNK + 12, Z0 + (j + 1) * CHUNK + 12); jobs.append((i, j, [[l[k] for k in t.query(b)] for l, t in zip(layers, T)]))
         with ProcessPoolExecutor(4) as ex: s = list(ex.map(masks, jobs)); print("masks", sum(s), "kB, largest", max(s))
     if "photo" in what:
         img = F.cached(CACHE, "img", lambda: swiss.raster(SWISS, "img", .25, 3)); n = CHUNK * 4
-        jobs = [("over", cv2.resize(img, (3072, 3072), interpolation=cv2.INTER_AREA), 128), ("far", np.load(f"{CACHE}/horizon.npy"), 128)] + [(f"c_{i}_{j}", img[j * n:j * n + n, i * n:i * n + n], 128) for i in range(NI) for j in range(NJ)]
+        jobs = [("over", cv2.resize(img, (NI * 416, NJ * 416), interpolation=cv2.INTER_AREA), 128), ("far", np.load(f"{CACHE}/horizon.npy"), 128)] + [(f"c_{i}_{j}", img[j * n:j * n + n, i * n:i * n + n], 128) for i in range(NI) for j in range(NJ) if "new" not in what or not os.path.exists(f"{OUT}/c_{i}_{j}.ktx2")]
         with ThreadPoolExecutor(4) as ex:
             for r in ex.map(lambda a: encode(*a), jobs): print(*r, "kB", flush=True)

@@ -8,7 +8,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import frame as F
-from frame import X0, X1, Z0, Z1, CHUNK, NI, NJ
+from frame import X0, X1, Z0, Z1, CHUNK, NI, NJ, pack, unpack
 import levels_plan as PLAN
 from levels_light import bake
 
@@ -19,11 +19,7 @@ E = 1e-3; snap = lambda x, z: (round(float(x), 3), round(float(z), 3))
 
 # ---------------------------------------------------------------- what is there already
 W = json.load(open(f"{OUT}/world.json"))
-def unpack(path):
-    b = gzip.decompress(open(path, "rb").read()); n = int.from_bytes(b[:4], "little"); H = json.loads(b[4:4 + n])
-    for k, (t, o, l) in H["sec"].items(): H[k] = np.frombuffer(b, dtype="<" + t, count=l, offset=4 + n + o)
-    return H
-T = unpack(f"{OUT}/terrain.bin"); NX, NZ = T["nx"], T["nz"]; GRID = T["h"].reshape(NZ, NX).astype(np.int64).cumsum(0).cumsum(1) / 100; OLD = GRID.copy()
+GRID, T = F.heights(OUT); NX, NZ = T["nx"], T["nz"]; OLD = GRID.copy()
 raw = pickle.load(open(f"{CACHE}/dtm.pkl", "rb")); base = float(ndi.gaussian_filter(raw[-Z0 * 2 - 200:-Z0 * 2 + 200, -X0 * 2 - 200:-X0 * 2 + 200], 1.6)[200, 200]); raw = raw - base; top = pickle.load(open(f"{CACHE}/dsm.pkl", "rb")) - base
 laser = lambda A, x, z: ndi.map_coordinates(A, [np.atleast_1d(z - Z0) * 2. - .5, np.atleast_1d(x - X0) * 2. - .5], order=1, mode="nearest")
 def ground(x, z, A=None):                                     # the same triangles as in the browser
@@ -256,11 +252,11 @@ for P in places:
 ga = {(i, j): [(k, Polygon(np.array(q[1:]).reshape(-1, 3)[:, :2] / 100).buffer(0), q) for k, q in enumerate(chunk(i, j)["gw"])] for i, j in {key(x, z) for P in places for x, z in ((P.all.bounds[0], P.all.bounds[1]), (P.all.bounds[2], P.all.bounds[3]), (P.all.bounds[0], P.all.bounds[3]), (P.all.bounds[2], P.all.bounds[1]))}}
 gwalls = [g for l in ga.values() for _, g, _ in l]; gtops = [np.array(q[1:]).reshape(-1, 3) / 100 for l in ga.values() for _, _, q in l]; gtree = shapely.STRtree(gwalls)
 class Bit:                                                    # drawn ground of one block
-    def __init__(s): s.v = {}; s.p = []; s.n = []; s.i = []; s.lid = {}
-    def add(s, t, n, lid=None):                               # lid: name of the place whose opening it closes
+    def __init__(s): s.v = {}; s.p = []; s.n = []; s.w = []; s.i = []; s.lid = {}
+    def add(s, t, n, lid=None, wood=0):                       # lid: name of the place whose opening it closes; wood: 0 or 1 to 127, the direction of the boards from 0 to 180 degrees
         for q, m in zip(t, n):
-            id_ = tuple(round(float(v), 3) for v in q); i = s.v.get(id_)
-            if i is None: i = s.v[id_] = len(s.p); s.p.append(q); s.n.append(m)
+            id_ = (*[round(float(v), 3) for v in q], wood); i = s.v.get(id_)
+            if i is None: i = s.v[id_] = len(s.p); s.p.append(q); s.n.append(m); s.w.append(wood)
             (s.i if lid is None else s.lid.setdefault(lid, [])).append(i)
 bits = collections.defaultdict(Bit); decks = collections.defaultdict(Bit); holes = collections.defaultdict(set); BN = (X1 - X0) // BLOCK
 block = lambda x, z: int((x - X0) // BLOCK) + int((z - Z0) // BLOCK) * BN
@@ -384,8 +380,8 @@ print("garden walls cut", raised, "house walls cut", cuts, "platforms with openi
 # ---------------------------------------------------------------- 6. bridges
 BR = [q for g, p in objects if p["artzh"].startswith("Brücke") for q in F.polys(g)]; rails = [LineString(np.array(r).reshape(-1, 3)[:, :2] / 100) for r in W["rails"]]; roads = [(LineString(np.array(r[3]).reshape(-1, 2) / 10), r[0], W["names"][r[1]] if r[1] >= 0 else "", r[2]) for r in W["roads"]]
 bridges = []; report = []; DS = Solid(); LIFT = .02
-def deck(g, L, name, thick, keep=None, y=None):
-    """g: outline, L: lines (x, z, height) along the middle, keep: tells whether a railing stands at a point of the edge, y: height at a point if not that of the nearest point of L"""
+def deck(g, L, name, thick, keep=None, y=None, wood=None):
+    """g: outline, L: lines (x, z, height) along the middle, keep: tells whether a railing stands at a point of the edge, y: height at a point if not that of the nearest point of L, wood: direction of the boards at a point"""
     def flat(x, z):
         best = (1e9, 0)
         for P in L:
@@ -409,22 +405,23 @@ def deck(g, L, name, thick, keep=None, y=None):
     net = [g.boundary]
     for P in L:
         l = LineString([p[:2] for p in P])
-        for s in np.arange(0, l.length, 3): p, q = l.interpolate(s), l.interpolate(s + .01); u = np.array([q.x - p.x, q.y - p.y]); u /= np.linalg.norm(u) or 1; net.append(LineString([(p.x - u[1] * 30, p.y + u[0] * 30), (p.x + u[1] * 30, p.y - u[0] * 30)]).intersection(g))
-        if y: net += [l.parallel_offset(o, side).intersection(g) for o in np.arange(0, 20, 2) for side in ("left", "right")]
+        for s in np.arange(0, l.length, 3): p, q = l.interpolate(s), l.interpolate(s + .01); u = np.array([q.x - p.x, q.y - p.y]); u /= np.linalg.norm(u) or 1; W_ = 2.4 if wood else 30; net.append(LineString([(p.x - u[1] * W_, p.y + u[0] * W_), (p.x + u[1] * W_, p.y - u[0] * W_)]).intersection(g))
+        if y and not wood: net += [l.parallel_offset(o, side).intersection(g) for o in np.arange(0, 20, 2) for side in ("left", "right")]
     bump = {(int((x - X0) // 2), int((z - Z0) // 2)) for x in np.arange(g.bounds[0], g.bounds[2], .25) for z in np.arange(g.bounds[1], g.bounds[3], .25) if over(x, z) > 0 and g.contains(Point(x, z))}; net0 = list(net); bump |= {(int((x - X0) // 2), int((z - Z0) // 2)) for x, z, _ in land}
     for i, j in bump: a, b = X0 + i * 2, Z0 + j * 2; net += [l.intersection(g) for l in (LineString([(a, b), (a + 2, b), (a + 2, b + 2), (a, b + 2), (a, b)]), LineString([(a + 2, b), (a, b + 2)]))]      # the same triangles as the ground
-    y = high; fs, below = [[f for f in faces(n) if g.buffer(.001).contains(f.representative_point())] for n in (net, net0)]; c = g.representative_point(); B = decks[block(c.x, c.y)]; X = extra[key(c.x, c.y)]
+    y = high; fs, below = [[f for f in faces(n) if g.buffer(.001).contains(f.representative_point())] for n in (net, net0)]; c = g.representative_point(); B = decks[block(c.x, c.y)]; X = extra[key(c.x, c.y)]; sides = X.setdefault("wood", []) if wood else X["quads"]
     for f in fs:
+        w = wood(f.representative_point()) if wood else 0
         for t in pieces(f):
-            t3 = [(x, y(x, z), z) for x, z in t]; B.add(t3, [up(x, z) for x, z in t]); DS.tri(*t3, (0, 1, 0))
+            t3 = [(x, y(x, z), z) for x, z in t]; B.add(t3, [up(x, z) for x, z in t], wood=w); DS.tri(*t3, (0, 1, 0))
     for f in below:
         for t in pieces(f):
-            lo = [(x, plain(x, z) - thick, z) for x, z in t]; DS.tri(*lo, (0, -1, 0)); nn = np.cross(np.subtract(lo[1], lo[0]), np.subtract(lo[2], lo[0])); lo = lo if nn[1] < 0 else [lo[0], lo[2], lo[1]]; X["quads"].append([cm(v) for q in (*lo, lo[2]) for v in q])
+            lo = [(x, plain(x, z) - thick, z) for x, z in t]; DS.tri(*lo, (0, -1, 0)); nn = np.cross(np.subtract(lo[1], lo[0]), np.subtract(lo[2], lo[0])); lo = lo if nn[1] < 0 else [lo[0], lo[2], lo[1]]; sides.append([cm(v) for q in (*lo, lo[2]) for v in q])
     rs = []
     for (a, b), who in edges(fs).items():
         if len(who) != 1: continue
         n = wall_dir(a, b, fs[who[0]]); ya, yb = y(*a), y(*b); q = [(a[0], ya - thick, a[1]), (b[0], yb - thick, b[1]), (b[0], yb, b[1]), (a[0], ya, a[1])]; nn = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])); q = q if nn[0] * n[0] + nn[2] * n[1] < 0 else [q[1], q[0], q[3], q[2]]; DS.quad(*q, (-n[0], 0, -n[1]))
-        if max(ya - ground(*a), yb - ground(*b)) > .03: X["quads"].append([cm(v) for p in q for v in p])      # none where the deck meets the ground: at dusk it would shine as a bright line
+        if max(ya - ground(*a), yb - ground(*b)) > .03: sides.append([cm(v) for p in q for v in p])      # none where the deck meets the ground: at dusk it would shine as a bright line
     for (a, b), who in edges(below).items():
         if len(who) != 1: continue
         n = wall_dir(a, b, below[who[0]]); ya, yb = y(*a), y(*b); m = Point(np.add(a, b) / 2); near = min((LineString([s[:2], e[:2]]) for P in L for s, e in zip(P, P[1:])), key=lambda l: l.distance(m)); u, w = np.subtract(near.coords[1], near.coords[0]) / near.length, np.subtract(b, a) / math.dist(a, b)
@@ -462,7 +459,9 @@ def house(x, z, r):                                         # is there a house w
 for g in sorted(BR, key=lambda g: -g.area):
     c = g.centroid
     if g.area < 12 or not F.inside(c.x, c.y, 4) or any(math.dist(c.coords[0], s) < 6 for s in PLAN.SKIP) or any(r.intersects(g) for r in rails): continue
-    bent = next((v for k, v in PLAN.BENT.items() if math.dist(c.coords[0], k) < 8), None); g = max(F.polys(g.buffer(-.3, join_style="mitre").buffer(.3, join_style="mitre")), key=lambda q: q.area)
+    core = F.polys(g.buffer(-.3, join_style="mitre").buffer(.3, join_style="mitre"))
+    if not core: print("narrower than 0.6 m, left out", c.wkt); continue
+    bent = next((v for k, v in PLAN.BENT.items() if math.dist(c.coords[0], k) < 8), None); g = max(core, key=lambda q: q.area)
     med = lambda A, x, z, n, w: float(np.median(laser(A, x + n[0] * np.linspace(-w, w, 7), z + n[1] * np.linspace(-w, w, 7))))
     if bent:
         L = [[(x, z, ground(x, z) + LIFT if y is None else y) for x, z, y in l] for l in bent]; ends = [Point(l[k][:2]) for l in L for k in (0, -1) if l[k][:2] != L[1][0][:2]]
@@ -500,6 +499,18 @@ for g in sorted(BR, key=lambda g: -g.area):
         for k in range(len(O)):                                # beside the road the ground may stay lower: as far as the strips next to it
             if e[k] is not None and f[k] is None: near = [f[m] for r in range(1, 6) for m in (k - r, k + r) if 0 <= m < len(O) and f[m] is not None and e[m] is not None]; e[k] = (e[k], near[0] if near else e[k])
         f = [v if v is not None else q[1] if isinstance(q, tuple) else None for v, q in zip(f, e)]; e = [q[0] if isinstance(q, tuple) else q for q in e]; ks = [k for k in range(len(O)) if e[k] is not None]; return O[ks], np.array([e[k] for k in ks]), np.array([f[k] if (f[k] - e[k]) * d > 0 else e[k] for k in ks]), ramp, door
+    if name and name[0].isupper():                            # a street has no hollow right at the end of the deck: the laser saw the bank of the stream there
+        x0_, z0_, x1_, z1_ = g.bounds; raised_ = []
+        for j in range(int((z0_ - 8 - Z0) // 2), int((z1_ + 8 - Z0) // 2) + 1):
+            for i in range(int((x0_ - 8 - X0) // 2), int((x1_ + 8 - X0) // 2) + 1):
+                q = np.array([X0 + i * 2, Z0 + j * 2], float); s, o = (q - C) @ u, (q - C) @ n - mb; w_ = LineString([at(-90, o), at(90, o)]).intersection(g); w_ = [k for k in getattr(w_, "geoms", [w_]) if k.length > 1]
+                if not w_ or not any(r[0].distance(Point(*q)) < r[3] / 2 + .5 for r in roads): continue
+                e = [(np.array(k) - C) @ u for m_ in w_ for k in m_.coords]
+                for end, d in ((min(e), -1), (max(e), 1)):
+                    k = (s - end) * d
+                    if -2.5 < k < 5: a, b = plane(end, o), ground(*at(end + 5 * d, o)); lin = a + (b - a) * max(k, 0) / 5; v = GRID[j, i]; raised_ += [(j, i, lin - .03)] if .15 < lin - v < .6 else []
+        for j, i, v in raised_: GRID[j, i] = round(v, 2)
+        if raised_: print("hollows filled at the bridge", name, len(raised_))
     E0, E1 = reach(t0, -1), reach(t1, 1)
     def height(x, z, C=C, u=u, n=n, mb=mb, at=at, plane=plane, E0=E0, E1=E1):      # the ends fit the ground over their whole width
         s, o = (np.array([x, z]) - C) @ u, (np.array([x, z]) - C) @ n - mb; h = plane(s, o)
@@ -520,6 +531,34 @@ for g in sorted(BR, key=lambda g: -g.area):
     y = deck(grow, L, name, .9 if t1 - t0 > 22 else .5, rim, height); across = lambda s: (lambda q: (min(q), max(q)))([(np.array(p_[:2]) - C) @ n for k in F.polys(grow) for p_ in LineString([C + u * s - n * 60, C + u * s + n * 60]).intersection(k).coords] or [b0, b1]) if LineString([C + u * s - n * 60, C + u * s + n * 60]).intersection(grow).geom_type == "LineString" else (b0, b1)
     over = max((ground(x, z) - y(x, z), abs(a)) for a in np.arange(A, B_, 1) for b_ in np.linspace(*across(min(max(a, t0 + 1.2), t1 - 1.2)), 9)[1:-1] for x, z in [C + u * a + n * b_])
     report.append((name, c, L[0], f"longer by {(E0[1] - E0[2]).min():.1f} to {(E0[1] - E0[2]).max():.1f} and {(E1[2] - E1[1]).min():.1f} to {(E1[2] - E1[1]).max():.1f} m, {ok.mean() * 100:.0f} % measured, {-low:.1f} m above the ground, ground at most {over[0] * 100:.0f} cm above the deck"))
+# jetties in the lake: boards on posts, all at one height, down or up to the shore at their end
+LAKE = W["lake"]["y"] / 100; water = F.lake(SURV)[0]; shapely.prepare(water); piers = 0
+for d in PLAN.JETTIES:
+    g = unary_union([q.buffer(.02) for o, p in objects if p["artzh"] == "Landungssteg" or "bridge" in d and p["artzh"].startswith("Brücke") for q in F.polys(o) if any(q.distance(LineString(l)) < .01 for l in d["lines"])]); g = max(F.polys(g), key=lambda q: q.area).simplify(.04); top_ = LAKE + d["h"]; ends = []; c = np.array(shapely.geometry.polygon.orient(g).exterior.coords)
+    for a, b in zip(c, c[1:]):                                # an end at the shore goes on for 2 m, because the terrain grid only reaches its full height there
+        L_ = math.dist(a, b); n = np.array([b[1] - a[1], a[0] - b[0]]) / (L_ or 1); m = (a + b) / 2
+        if .4 < L_ < 8 and math.dist(m, d.get("shore", m)) < 3 and max(water.exterior.distance(Point(p)) if water.contains(Point(p)) else 0 for p in (a, b)) < 1 and not water.contains(Point(m + n * 1.6)) and not g.contains(Point(m + n * .3)): e = [a + n * 2, b + n * 2]; ends.append((LineString(e), float(np.median([ground(*(e[0] + (e[1] - e[0]) * t)) for t in np.linspace(0, 1, 9)])) + LIFT)); g = g.union(Polygon([a - n * .1, b - n * .1, e[1], e[0]]).buffer(.01, join_style="mitre"))
+    g = max(F.polys(g.buffer(.05, join_style="mitre").buffer(-.05, join_style="mitre").simplify(.03)), key=lambda q: q.area); g = Polygon(g.exterior)
+    def level(x, z, ends=ends, top_=top_):
+        y = top_
+        for l, h in ends: t = max(0, 1 - l.distance(Point(x, z)) / 3); y += (h - y) * t * t * (3 - 2 * t)
+        return y
+    ways = [LineString(q) for l in d["lines"] for q in zip(l, l[1:])]
+    def boards(p, ways=ways): a, b = min(ways, key=lambda w: w.distance(p)).coords; return 1 + round((math.atan2(b[1] - a[1], b[0] - a[0]) + math.pi / 2) % math.pi / math.pi * 126)
+    c = g.centroid; i, j = key(c.x, c.y); D = chunk(i, j)     # where a jetty leads into a boathouse, its wall has a doorway
+    for k, (bi, ax, az, ex, ez, h, bot, nt) in enumerate(D["walls"].reshape(-1, 8)):
+        l = LineString([(ax / 100, az / 100), (ex / 100, ez / 100)]); s = l.intersection(g.buffer(-.05))
+        if s.length > .3 and any(l.crosses(LineString(q)) for q in d["lines"]) and D["b"][bi]["g"] / 100 + bot / 100 < top_ + 2.2: extra[i, j].setdefault("cut", {}).setdefault(k, []).append(sorted(cm(l.project(Point(q))) for q in (s.coords[0], s.coords[-1])) + [cm(top_ + 2.2)]); print("doorway for a jetty at", s.centroid)
+    y = deck(g, [[(*p, level(*p)) for p in l] for l in d["lines"]], "jetty", .2, lambda m: False, level, boards); report.append(("jetty", g.centroid, [(0, 0, h) for _, h in ends] or [(0, 0, top_)], f"{g.area:.0f} m2, {top_ - LAKE:.2f} m above the lake, {len(ends)} ends at the shore"))
+    for l in d["lines"]:                                      # posts in pairs, with a beam between them
+        way = LineString(l)
+        for s in np.arange(.5, way.length, 3.):
+            p, q = way.interpolate(s), way.interpolate(s + .05); u = np.array([q.x - p.x, q.y - p.y]); u = u / np.linalg.norm(u); n = np.array([-u[1], u[0]]); cut_ = LineString([(p.x - n[0] * 3, p.y - n[1] * 3), (p.x + n[0] * 3, p.y + n[1] * 3)]).intersection(g); cut_ = min(getattr(cut_, "geoms", [cut_]), key=lambda t: t.distance(p))
+            if cut_.length < .5: continue
+            for a in cut_.coords[0][:2], cut_.coords[-1][:2]:
+                x, z = np.array(a) + (np.array([p.x, p.y]) - a) / math.dist(a, p.coords[0]) * .14; low = ground(x, z)
+                if low < LAKE - .1: extra[key(x, z)].setdefault("piers", []).append([cm(x), cm(z), cm(low - .4), cm(y(x, z) - .04)]); piers += 1
+print("posts of jetties", piers)
 for name, c, L, e in report: print(f"  {name} ({c.x:.0f}, {c.y:.0f}) {L[0][2]:.2f} to {L[-1][2]:.2f}, middle {L[len(L) // 2][2]:.2f}; {e}")
 
 # ---------------------------------------------------------------- 7. light, traffic, files
@@ -579,7 +618,7 @@ for P in order:
 changed = np.argwhere(np.abs(GRID - OLD) > .004); gv = []; gn = []; gi = []; blocks = []
 for b in sorted(set(bits) | set(decks) | set(holes)):
     row = [b, sorted(holes[b]) if b in holes else []]
-    for B in (bits.get(b) or Bit(), decks.get(b) or Bit()): row += [sum(map(len, gv)), len(B.p), sum(map(len, gi)), len(B.i)]; gv.append(np.array(B.p, float).reshape(-1, 3)); gn.append(np.c_[np.round(np.array(B.n, float).reshape(-1, 3) * 127), np.zeros(len(B.p))]); gi.append(np.array(B.i + [i for l in B.lid.values() for i in l], int))
+    for B in (bits.get(b) or Bit(), decks.get(b) or Bit()): row += [sum(map(len, gv)), len(B.p), sum(map(len, gi)), len(B.i)]; gv.append(np.array(B.p, float).reshape(-1, 3)); gn.append(np.c_[np.round(np.array(B.n, float).reshape(-1, 3) * 127), np.array(B.w, float)]); gi.append(np.array(B.i + [i for l in B.lid.values() for i in l], int))
     row.append([[next(k for k, P in enumerate(order) if P.name == n), len(l)] for n, l in (bits[b].lid if b in bits else {}).items()])      # lids of the openings, place by place
     blocks.append(row)
 no_tree = unary_union([Polygon(np.array(b["p"]).reshape(-1, 2) / 100).buffer(0) for b in bridges] + [g for P in places for g in (P.pits, P.lows)]); no_bin = unary_union([P.pits for P in places]); shapely.prepare(no_tree); shapely.prepare(no_bin)
@@ -614,11 +653,30 @@ ids = {n: k for k, n in enumerate(W["names"])}; G = W["graph"]; G["e"] = [e for 
 for a, b, _, _, p in G["e"]: nodes[tuple(p[:2])] = a; nodes[tuple(p[-2:])] = b
 way = [p for r in W["roads"] if r[1] == ids["Dammstrasse"] for p in [np.array(r[3]).reshape(-1, 2)]]; one = min(way, key=lambda p: math.dist(p[-1] / 10, (-219.8, -234.2))); two = min(way, key=lambda p: math.dist(p[0] / 10, (-243.9, -198.9)))
 line = np.r_[one[:-1], [(-2184, -2345), (-2217, -2300), (-2405, -2034), (-2440, -1986)], two[1:]]; G["e"].append([nodes[tuple(int(v) for v in one[0])], nodes[tuple(int(v) for v in two[-1])], 6.1, ids["Dammstrasse"], [int(v) for v in line.ravel()], 1])
+def middle(l, g):                                             # the line of a street that runs beside the middle of a narrow bridge moves there, fading out over 15 m; None if there is room for both lanes
+    s = [t for t in np.arange(0, l.length, .5) if g.contains(l.interpolate(t))]; off = []
+    if len(s) < 10 or l.interpolate(s[0]).distance(l.interpolate(s[-1])) < 5: return None
+    def across(t): p, q = l.interpolate(max(t - .5, 0)), l.interpolate(min(t + .5, l.length)); u = np.array([q.x - p.x, q.y - p.y]); u /= np.linalg.norm(u); return l.interpolate(t), np.array([-u[1], u[0]])
+    for t in s[4:-4]:
+        p, n = across(t); c = LineString([(p.x - n[0] * 12, p.y - n[1] * 12), (p.x + n[0] * 12, p.y + n[1] * 12)]).intersection(g); c = min([q for q in getattr(c, "geoms", [c]) if q.length], key=lambda q: q.distance(p)); a, b = [np.dot(np.array(q) - (p.x, p.y), n) for q in (c.coords[0], c.coords[-1])]; mid = (a + b) / 2; off.append(math.copysign(min(abs(mid), max(0, 2.3 - min(-a, b))), mid))
+    m = float(np.median(off))
+    if abs(m) < .3: return None
+    out = []
+    for t in sorted({0, l.length, *[l.project(Point(q)) for q in l.coords], *np.arange(1, l.length - .5, 3)}): p, n = across(t); d = max(s[0] - t, t - s[-1], 0); k = max(0, 1 - d / min(15, max(s[0] if t < s[0] else l.length - s[-1], .1))); out += [round((p.x + n[0] * m * k) * 10), round((p.y + n[1] * m * k) * 10)]
+    return m, out
+for e in G["e"]:
+    l = LineString(np.array(e[4]).reshape(-1, 2) / 10)
+    for d in bridges:
+        if d["n"] != "jetty" and (r := middle(l, Polygon(np.array(d["p"][0] if isinstance(d["p"][0], list) else d["p"]).reshape(-1, 2) / 100).buffer(0))): print(f"street moved {r[0]:.1f} m towards the middle of the bridge", d["n"], l.centroid); e[4] = r[1]; l = LineString(np.array(e[4]).reshape(-1, 2) / 10)
+def slim(p):                                                  # as in js/chunk-worker.js: narrow buildings are drawn with the garden walls
+    c = np.array(p, float).reshape(-1, 2); d = np.roll(c, 1, 0); A = abs((d[:, 0] * c[:, 1] - c[:, 0] * d[:, 1]).sum()); P = np.hypot(*(c - d).T).sum(); return A < 130 * P and P * P / 2 > 14 * A
+W["count"]["town"] = [0, 0, 0]                                # corners of walls, roofs and garden walls: js/town.js reserves room for them
+for i in range(NI):
+    for j in range(NJ):
+        D = chunk(i, j); X = extra.get((i, j), {}); thin = [bool(b["p"]) and slim(b["p"][0]) for b in D["b"]]; wl = D["walls"].reshape(-1, 8); nt = wl[:, 7] % 10000; T_ = np.array([thin[b] for b in wl[:, 0]], bool); rings = [r for k, q in enumerate(D["gw"]) for r in (X["gw"][k] if X and k in X["gw"] else [q])]
+        W["count"]["town"] = [int(a + b) for a, b in zip(W["count"]["town"], (nt[~T_].sum() * 3 + sum(120 for _ in X.get("cut", {})), len(D["rt"]) // 3, nt[T_].sum() * 3 + sum((len(r) - 1) // 3 * 9 for r in rings) + 6 * (len(X.get("quads", [])) + len(X.get("wood", []))) + (len(D["rt"]) // 3 if any(thin) else 0) // 20))]
+print("corners of walls, roofs, garden walls", W["count"]["town"])
 json.dump(W, open(f"{OUT}/world.json", "w"), separators=(",", ":"), ensure_ascii=False)
-def pack(path, meta, arrays):                                 # as in build_world.py
-    sec, blob = {}, b""
-    for k, a in arrays.items(): blob += b"\0" * (-len(blob) % 4); sec[k] = [a.dtype.str[1:], len(blob), a.size]; blob += a.tobytes()
-    h = json.dumps({**meta, "sec": sec}, separators=(",", ":"), ensure_ascii=False).encode(); h += b" " * (-len(h) % 4); open(path, "wb").write(gzip.compress(len(h).to_bytes(4, "little") + h + blob, 9, mtime=0)); return len(h) + len(blob)
 cat = lambda l, t: np.concatenate([np.asarray(a).reshape(-1) for a in l]).astype(t) if l else np.zeros(0, t)
 head.update(blocks=blocks, feet=[[cm(v) for q in l for v in q] for P in places for l in P.d.get("feet", [])], chunks={f"{i}_{j}": v for (i, j), v in extra.items()})
 size = pack(f"{OUT}/levels.bin", head, dict(gv=cat(gv, "<f4"), sfv=cat(pool["sfloorv"], "<f4"), swv=cat(pool["swallv"], "<f4"), sdv=cat([np.array(list(DS.v))], "<f4"), fixi=(changed[:, 0] * NX + changed[:, 1]).astype("<i4"), p=cat(pool["p"], "<f4"), i=cat(pool["i"], "<u2"), u=cat(pool["u"], "<i2"), n=cat(pool["n"], "<i1"), c=cat(pool["c"], "<u1"), l=cat(pool["l"], "<u1"),

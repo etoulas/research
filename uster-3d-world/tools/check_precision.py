@@ -18,16 +18,16 @@ def unpack(f):
 cover = F.survey(SURV, "cover"); rng = np.random.default_rng(1); world = json.load(open(f"{DATA}/world.json"))
 
 # heights: the triangles the browser draws against the 0,5 m laser terrain
-h, a = unpack("terrain.bin"); H = np.cumsum(np.cumsum(a["h"].reshape(h["nz"], h["nx"]).astype(np.int64), 0), 1) / 100
+H, h = F.heights(DATA)
 def ground(x, z):
     fx, fz = (x - X0) / h["cell"], (z - Z0) / h["cell"]; i, j = np.minimum(fx.astype(int), h["nx"] - 2), np.minimum(fz.astype(int), h["nz"] - 2); u, v = fx - i, fz - j; p, q, r, s = H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]
     return np.where(u + v <= 1, p + (q - p) * u + (r - p) * v, s + (r - s) * (1 - u) + (q - s) * (1 - v))
 raw = F.cached(CACHE, "dtm", lambda: swiss.raster(SWISS, "dtm", .5)); raw = raw - world["origin"]["h"]
 paint = lambda gs: F.paint(gs, X0, Z0, W2, H2, .5) > 0
-road = paint([g for g, p in cover if p["artzh"] in F.ROAD]); house = ndi.binary_dilation(paint([g for g, p in cover if p["art"] == "Gebäude"]), iterations=4); rail = paint([g for g, p in cover if p["artzh"] == "Bahn"])
+road = paint([g for g, p in cover if p["artzh"] in F.ROAD]); house = ndi.binary_dilation(paint([g for g, p in cover if p["art"] == "Gebäude"]), iterations=4); rail = paint([g for g, p in cover if p["artzh"] == "Bahn"]); lake = ndi.binary_dilation(paint(F.polys(F.lake(SURV)[0].intersection(F.box(-20)))), iterations=6)      # the bed of the lake is invented
 def err(m):
     j, i = np.nonzero(m); k = rng.choice(len(j), min(400000, len(j)), replace=False); x, z = i[k] / 2 + X0 + .25, j[k] / 2 + Z0 + .25; d = ground(x, z) - raw[j[k], i[k]]; return d - np.median(d)
-e = np.abs(err(road & ~house)); line("terrain on roads, 50/95/99 %", pct(e), np.percentile(e, 95) < .10); e = np.abs(err(~house & ~rail)); line("terrain everywhere outside buildings", pct(e))
+e = np.abs(err(road & ~house)); line("terrain on roads, 50/95/99 %", pct(e), np.percentile(e, 95) < .10); e = np.abs(err(~house & ~rail & ~lake)); line("terrain everywhere outside buildings and the lake", pct(e))
 
 # road edges: the masks must be zero on surveyed outlines
 def mask(x, z):
@@ -73,9 +73,10 @@ def heights(T, x, z):                                         # highest of these
     return out
 gv, gi = a["gv"].reshape(-1, 3), a["gi"].astype(int); D = np.concatenate([gv[gi[b[8]:b[8] + b[9]] + b[6]] for b in L["blocks"] if b[9]]).reshape(-1, 3, 3)
 grid = lambda g: (lambda X, Z: (X.ravel(), Z.ravel()))(*np.meshgrid(np.arange(math.floor(g.bounds[0] * 2) / 2 + .25, g.bounds[2], .5), np.arange(math.floor(g.bounds[1] * 2) / 2 + .25, g.bounds[3], .5)))
+LAKE = world["lake"]["y"] / 100; WET = float(np.median(scan(*(v.ravel() for v in np.meshgrid(np.arange(-2110, -2090, .5), np.arange(990, 1010, .5)))))) - LAKE; line("surface of the lake in the scan above the surveyed level (taken off for the jetties)", f"{WET:.2f}")
 for d in L["decks"]:
-    g = shapely.Polygon(np.array(d["p"]).reshape(-1, 2) / 100).buffer(0); x, z = grid(g); k = shapely.contains_xy(g.buffer(-.5), x, z); k = k if k.sum() > 12 else shapely.contains_xy(g, x, z); x, z = x[k], z[k]; y = heights(D[(D[:, :, 0].max(1) > g.bounds[0]) & (D[:, :, 0].min(1) < g.bounds[2]) & (D[:, :, 2].max(1) > g.bounds[1]) & (D[:, :, 2].min(1) < g.bounds[3])], x, z); e = y - scan(x, z); e = e[np.isfinite(e)]; m = np.abs(e) < .5
-    line(f"bridge {d['n']} at {g.centroid.x:.0f}, {g.centroid.y:.0f}: deck against laser scan, median and 95 % of {m.sum()} places ({100 * (1 - m.mean()):.0f} % covered)", f"{np.median(e[m]):+.2f} / {np.percentile(np.abs(e[m]), 95):.2f}" if m.sum() > 8 else "nothing to compare, trees or a house above", abs(np.median(e[m])) < .2 if m.sum() > 8 else None, "m" if m.sum() > 8 else "")
+    g = shapely.Polygon(np.array(d["p"]).reshape(-1, 2) / 100).buffer(0); x, z = grid(g); k = shapely.contains_xy(g.buffer(-.5), x, z); k = k if k.sum() > 12 else shapely.contains_xy(g, x, z); x, z = x[k], z[k]; y = heights(D[(D[:, :, 0].max(1) > g.bounds[0]) & (D[:, :, 0].min(1) < g.bounds[2]) & (D[:, :, 2].max(1) > g.bounds[1]) & (D[:, :, 2].min(1) < g.bounds[3])], x, z); s_ = scan(x, z); s_ = np.where(s_ > LAKE + .3, s_ - WET, np.nan) if d["n"] == "jetty" else s_; e = y - s_; e = e[np.isfinite(e)]; m = np.abs(e) < .5
+    line(f"bridge {d['n']} at {g.centroid.x:.0f}, {g.centroid.y:.0f}: deck against laser scan, median and 95 % of {m.sum()} places ({100 * (1 - (m.mean() if len(m) else 0)):.0f} % covered)", f"{np.median(e[m]):+.2f} / {np.percentile(np.abs(e[m]), 95):.2f}" if m.sum() > 8 else ("nothing to compare, trees or a house above" if len(e) else "nothing to compare, the scan shows only water"), abs(np.median(e[m])) < .2 if m.sum() > 8 else None, "m" if m.sum() > 8 else "")
 T = a["sfv"].reshape(-1, 3)[a["sfi"].astype(int)].reshape(-1, 3, 3)
 for p in L["places"]:                                         # on stairs the laser's highest point in a field is compared with the highest point of the floor in the same field
     b = p["box"]; m = (T[:, :, 0].mean(1) > b[0] - 1) & (T[:, :, 0].mean(1) < b[3] + 1) & (T[:, :, 2].mean(1) > b[2] - 1) & (T[:, :, 2].mean(1) < b[5] + 1); O, C = T[m & (a["sfk"] == 0)], T[m & (a["sfk"] == 1)]; name = f"underpass {p['n']}"

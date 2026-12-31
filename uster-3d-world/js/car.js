@@ -18,7 +18,7 @@ export class Drive {
     for (const c of props.parked) if (!c.gone) { const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z); if (d < d0 && Math.abs(c.y - p.pos.y) < 2.5) { d0 = d; best = c; } } return best;
   }
   enter(c) {
-    const { p, cars, phys: { world } } = this.game; cars.spawn(c); cars.move(c); cars.loosen(c); if (upright(c.q) < .5) cars.right(c); const B = c.body, [L, W] = SIZE[c.k]; p.car = c; c.gone = true; p.v = p.st = 0; p.pitch = -.12; p.yaw = -c.a - Math.PI / 2; this.down = 0; this.old = null; this.D = 3; this.kind = AUTOS[c.k]; this.gear = 1; this.skid = 0; this.game.sound.door(false);
+    const { p, cars, phys: { world } } = this.game; cars.spawn(c); cars.move(c); cars.loosen(c); if (upright(c.q) < .5) cars.right(c); const B = c.body, [L, W] = SIZE[c.k]; p.car = c; c.gone = true; p.v = p.st = 0; p.pitch = -.12; p.yaw = -c.a - Math.PI / 2; this.down = this.sunk = 0; this.old = null; this.D = 3; this.kind = AUTOS[c.k]; this.gear = 1; this.skid = 0; this.game.sound.door(false);
     B.enableCcd(true); B.wakeUp(); for (const w of B.wheels) w.setEnabled(false); const V = this.V = world.createVehicleController(B); V.indexUpAxis = 1; V.setIndexForwardAxis = 0;
     for (const x of [1, -1]) for (const z of [1, -1]) V.addWheel({ x: x * L * .31, y: .32 + FEEL.travel - 9.81 / 4 / FEEL.spring, z: z * (W / 2 - .12) }, { x: 0, y: -1, z: 0 }, { x: 0, y: 0, z: 1 }, FEEL.travel, .32);
     for (let i = 0; i < 4; i++) { V.setWheelSuspensionStiffness(i, FEEL.spring); V.setWheelSuspensionCompression(i, 2.8); V.setWheelSuspensionRelaxation(i, 3.4); V.setWheelMaxSuspensionTravel(i, .25); V.setWheelMaxSuspensionForce(i, 3e4); V.setWheelSideFrictionStiffness(i, 1); }
@@ -33,12 +33,17 @@ export class Drive {
   }
 
   step(h) {
-    const { p, input } = this.game, { V, kind } = this, B = p.car.body, grip = kind.grip * (1 - (1 - FEEL.wet) * CLOUD[7]), a = input.axes, sy = input.stick.y, gas = a.fwd - (Math.abs(sy) > .2 ? sy : 0), side = a.side + input.stick.x, hand = input.down('Space'), { v } = p;
+    const wet = this.water(h); if (!this.game.p.car) return; const { p, input } = this.game, { V, kind } = this, B = p.car.body, grip = kind.grip * (1 - (1 - FEEL.wet) * CLOUD[7]), a = input.axes, sy = input.stick.y, gas = wet > .6 ? 0 : a.fwd - (Math.abs(sy) > .2 ? sy : 0), side = a.side + input.stick.x, hand = input.down('Space'), { v } = p;
     p.st += (THREE.MathUtils.clamp(side, -1, 1) * FEEL.steer / (1 + Math.abs(v) * FEEL.calm) - p.st) * Math.min(1, h * FEEL.quick);
     let push = 0, stop = FEEL.roll; if (gas > 0) { if (v < -.5) stop = FEEL.brake; else push = kind.pull * (1 - (Math.max(0, v) / kind.top) ** 1.5) * gas; } else if (gas < 0) { if (v > .5) stop = FEEL.brake * -gas; else push = FEEL.back * (1 + v / FEEL.reverse) * gas; } else if (Math.abs(v) < .4) stop = 4; if (push || Math.abs(side) > .1) B.wakeUp();
     for (let i = 0; i < 4; i++) { const rear = i > 1; V.setWheelSteering(i, rear ? 0 : -p.st); V.setWheelEngineForce(i, push * MASS / 4); V.setWheelBrake(i, push ? 0 : (hand && rear ? 12 : stop) * MASS / 4 * h); V.setWheelFrictionSlip(i, hand && rear ? FEEL.slide : rear && push > 4 && Math.abs(p.st) > .2 ? grip * .86 : grip); }
     this.load += ((push > 0 ? gas : 0) - this.load) * Math.min(1, h * 8); this.push = push; this.hand = hand; const X = p.car.X; X[0] = (X[0] + v * h / .32) % 6.2832; X[1] = -p.st; X[2] = (U.night.value > .25 || CLOUD[7] > .35 ? 1 : 0) + (gas < 0 && v > .5 || hand ? 2 : 0) + (gas < 0 && v <= .5 ? 16 : 0);
     V.updateVehicle(h, undefined, SOLID, s => s.parent()?.handle !== B.handle); this.tyres(h);
+  }
+  water(h) {                                                                   // in the lake: it gets slower, then the engine stops and the driver swims away
+    const { game } = this, { p, fx, ter, sound } = game, c = p.car, B = c.body, wet = game.world.lake.deep(c.x, c.z, c.y); if (wet < -.05) { if (B.linvel().y > -1 && upright(c.q) > .9 && !((this.k || 0) % 20) && ter.h(c.x, c.z) > ter.lake + .35) c.dry = [c.x, c.z, c.a]; return 0; }
+    const l = B.linvel(), v = Math.hypot(l.x, l.z), k = Math.exp(-h * Math.min(2.2, Math.max(0, wet) * 2.4) * (1 + v * .12)); B.setLinvel({ x: l.x * k, y: l.y, z: l.z * k }, true); if (v > 2 && Math.random() < h * 40) for (const w of [-.8, .8]) fx.puff('spray', c.x - Math.sin(c.a) * w + Math.cos(c.a) * 1.6, ter.lake + .1, c.z + Math.cos(c.a) * w + Math.sin(c.a) * 1.6, l.x * .4 - Math.sin(c.a) * w * 3, 1 + v * .22, l.z * .4 + Math.cos(c.a) * w * 3, { r: .15, grow: 1.6, life: .7, a: .3, c: [.85, .9, .93] });
+    if (v > 6 && wet > .1 && !this.sunk) { sound.splash(Math.min(1, v / 16)); this.sunk = .001; } if (wet > .6) { if (this.sunk < .01) { sound.splash(.5); this.sunk = .01; } if ((this.sunk += h) > 1.1) { game.hud.say('The car is under water. It will be back on the shore'); game.use(game.walk, ...this.beside()); p.ground = false; } } return wet;
   }
   tyres(h) {                                                                   // sliding wheels leave marks and smoke, on meadows dust, on wet roads spray
     const { p, fx, ter } = this.game, c = p.car, B = c.body, l = B.linvel(), C = Math.cos(c.a), S = Math.sin(c.a), across = -l.x * S + l.z * C, fast = Math.hypot(l.x, l.z), lock = this.hand && fast > 3 ? .5 : 0, spin = this.push > 5 && Math.abs(p.v) < 5 && this.kind.pull > 6 ? .5 : 0, want = Math.max(0, Math.min(1, (Math.abs(across) - 1.6) / 5 + lock + spin)); this.skid += (want - this.skid) * Math.min(1, h * 10); this.k = (this.k || 0) + 1;
