@@ -536,3 +536,34 @@ What went wrong on the way:
 - Three faults were in my new checks, not in the game: the car did not rise on the kerb (at 40 km/h the springs swallow a small island, so I measure the wheels now), it "got stuck" on trees and a low garden wall behind the island, and the same test counted wheels in the air.
 
 All 59 check groups passed in one complete run on the final code, 16 minutes. Not tested: real devices.
+
+# Phase 12: real facades from street images (1.1.2027)
+
+Wall colour, storeys, windows, shutters, shop fronts and balconies of 372 houses come from Mapillary images now. 27 walls show a photo. 32 direction signs have their real text, 46 poster boards stand at their real places.
+
+**What the images can do, tried before building**
+- 627 walls on 440 houses are at least 85 % in view and sharp. Most of them lie along the main roads, where people with a camera drove by.
+- Mapillary's own camera position is off by up to some metres. A wall cut out with it shows the neighbour, or half a roof. For a colour and a number of windows that is enough when a person looks at it, for a photo on a wall it is not. So every photo was lined up by hand with an upper and a lower level line; the width comes from the survey. The fit is mostly within 16 cm.
+- Further images of the same wall then line up by themselves (SIFT points, 2 to 3 cm). They replace cars, people and poles where they show what is behind.
+- Trees cannot be removed that way: every image shows the same branches, and what is left looks like stains. Hence the rule **photos only without trees**. Trees hide at most 2,6 % of a wall here, and those spots were replaced.
+- I had planned up to 40 photos. 27 are left: the other candidates have trees in front, or the image is blurred or cut off.
+- I had planned about 500 measured houses, 372 are left. The others are too far away, too slanted or too dark to count windows with a good conscience.
+- Reading colours by program failed. The same wall is grey-green behind one windscreen and orange in the evening sun. The colours are my reading, only fine-tuned with the measured ones.
+
+**How a photo becomes a wall** (`tools/photo_facades.py`, one line per wall in `tools/photos.json`)
+- straighten, cut off roof, sky and street, fill what hides the wall, even out the light, 40 pixels per metre. All photos are one compressed picture (0,8 MB).
+- Windows are cut out of the photo and become glass: a reflection, and at night a lit or a dark room, one decision per window. Shop windows keep their photo and shine.
+- Walls are longer or shorter than the photo by some centimetres, and the ground in the game is not always where it is in the photo. So the lowest row of a photo goes on down to the street, and a photo that starts higher up fades into the measured wall colour.
+- Mapillary's blurred faces and number plates stay blurred. Posters with people are blurred or painted over too.
+
+**What it costs**
+- A measured wall needs no extra memory in the shape: two bytes that used to hold random numbers now hold the row of a table. The table has 64 bytes per wall, 300 kB for 4 775 walls.
+- Laptop would have gone over its limit of 200 MB. Shop signs, street names and direction signs have three quarters of the sharpness there now, which frees 5 MB. Kiosk and everything else stayed as they were.
+
+**What went wrong on the way**
+- 46 walls had lost their shop front: the shader only looked at the ground floor of walls that also have windows above. No check had seen that. I found it when I compared 42 random walls with their street image, two of which were blank in the game. A new check looks at such shop fronts at night.
+- 24 walls had the wrong surface, for example ribbed metal on a plastered house. The kind of surface came from the building register, which says what a house is used for, not what it is made of.
+- Mapillary says for some cameras that the picture is upside down, and its direction is then turned by half a turn as well. The first list of walls left these images out.
+- A photo showed the sign of a shop that has closed, right under the sign of the shop that is there today. The photo starts above it now.
+- Filling a gap with a piece of wall from elsewhere repeats every dot in it, which looks like wallpaper. The pieces must be plain, and they are mirrored.
+- My trees check first said 9,5 % for one wall. It had counted a tree behind the house, above the roof edge.
