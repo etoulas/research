@@ -147,9 +147,9 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 220 | 206 | 172 | 89 |
-| Triangles, at most | 1 853 000 | 1 091 000 | 736 000 | 295 000 |
-| Textures and shapes in graphics memory | 338 MB | 199 MB | 124 MB | 68 MB |
+| Draw calls, at most | 222 | 210 | 171 | 90 |
+| Triangles, at most | 1 855 000 | 1 086 000 | 735 000 | 295 000 |
+| Textures and shapes in graphics memory | 344 MB | 199 MB | 125 MB | 68 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 25 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above town, wood, harbour and lake (calculated memory, without the screen buffers), in a window more than twice as wide as high.

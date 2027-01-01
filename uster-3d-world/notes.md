@@ -567,3 +567,27 @@ Wall colour, storeys, windows, shutters, shop fronts and balconies of 372 houses
 - A photo showed the sign of a shop that has closed, right under the sign of the shop that is there today. The photo starts above it now.
 - Filling a gap with a piece of wall from elsewhere repeats every dot in it, which looks like wallpaper. The pieces must be plain, and they are mirrored.
 - My trees check first said 9,5 % for one wall. It had counted a tree behind the house, above the roof edge.
+- At night every pane of a photo window decided for itself whether it is lit, so half a window was bright and the other half dark. Panes with only a bar between them now count as one window.
+- In rain the photo walls got the same dark streaks as the plaster walls, on top of the real ones in the photo. They are weaker on photos and measured walls now.
+
+**Time per picture**, drawn in software at the seven places, two runs each, before and after:
+
+| | Before | Now |
+|---|---|---|
+| Laptop | 7 739 ms | 7 767 ms (+0,4 %) |
+| Phone Pro | 5 398 ms | 5 422 ms (+0,5 %) |
+| High | 11 818 ms | 11 833 ms (+0,1 %) |
+
+Two runs of the same version differ by up to 5 %, so this is no measurable difference.
+
+**Phone Pro with the photos** (`?extras=0.5`): 127 MB instead of 124 MB where I measured it, and the limit is 130.
+
+**Checks that depend on chance**
+- *roofs* failed in the version before as well, at the same three places. The check looked for the height of a roof before the chimneys of pull request 2 had become solid, and then put the person inside one. It asks in the right order now.
+- *climb*, *rail* and *bridges* each failed once in the first run of all groups, and passed on the version before. So I compared both versions with more runs:
+  - *climb* (190 of 200 houses are needed): 190 to 195 before, 191 to 196 now, nine runs each. The one bad run had 189. So the check sits right at its limit.
+  - *rail*: 144 identical cases each, 4 failed before and 4 now, two of them the same. In about 3 % of the cases the helicopter that a train throws off the track ends up tilted or too close to it. An old weakness of the game.
+  - *bridges*: a car was 45 cm too low once, on the deck of *Pfäffikerstrasse*. It did not happen again in four more runs, and I do not know the reason. The next measured house is 530 m away.
+  - I left all three as they are.
+
+All 63 check groups (432 single checks) passed in one complete run on the final code, 17 minutes. Not tested: real devices.
