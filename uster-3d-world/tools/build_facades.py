@@ -1,10 +1,10 @@
 """Facades measured in street images, written as facades.bin (a table for the shader, windows of the photos) and facades.ktx2 (the photos).
-usage: build_facades.py PHOTO_DIR KTX_DIR DATA_DIR [QUALITY]      reads facades.json next to this script; PHOTO_DIR has the finished photos from align_facades.py (40 pixels per metre), KTX_DIR see ktx.mjs
+usage: build_facades.py PHOTO_DIR KTX_DIR DATA_DIR [QUALITY]      reads facades.json next to this script; PHOTO_DIR has the finished photos from photo_facades.py (40 pixels per metre), two more are in tools/photos, KTX_DIR see ktx.mjs
 One line of facades.json is one wall. Everything is in metres, x from the left end of the wall as seen from the street, y from the level of the house:
   w [column, row, wall]   img, by, day: the main image and its photographer   c: colour of the wall   g [colour, height]: another colour at the bottom   s [colour, width]: shutters   f [colour, panes]: frames, 16 more panes stand for thin bars across
   up [x of the first window, distance, number, y of the lowest sill, distance of storeys, storeys, width, height]   no [[storey, window], ...]: windows that are not there   half [storeys moved by half a distance]
   gr [what (1 windows, 2 shop front), x of the first window or left end, distance, number, width, height, sill]   bal [[x0, x1, y, storeys, distance, depth, colour], ...]   st: drawn like this kind of house   o: letters, a shutters also on the ground floor, b stone frames, c downpipe   guess: 1 if only the colours could be read
-  photo {"y": lower edge, "h": height, "panes": [[x0, y0, x1, y1, 1 if it is a shop window], ...], "more": [other images used]}"""
+  photo {"y": lower edge, "h": height, "panes": [[x0, y0, x1, y1, 1 if it is a shop window], ...], "more": [other images used], "sign": name of a shop whose sign is in the photo already}"""
 import sys, os, json, math, subprocess, tempfile, collections; import numpy as np, cv2, shapely
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F, posters
 HERE = os.path.dirname(os.path.abspath(__file__)); PX, WIDE, PAD = 40, 2048, 8
@@ -68,7 +68,7 @@ def main(photos, ktx, out, quality="180"):
     E = [json.loads(s) for s in open(f"{HERE}/facades.json") if s.strip()]; by = collections.defaultdict(list); [by[tuple(e["w"][:2])].append(e) for e in E]; P = []
     for e in E:
         if not e.get("photo"): continue
-        im = cv2.imread(f"{photos}/" + "_".join(map(str, e["w"])) + ".png"); assert im is not None, e["w"]; w, h = (math.ceil(v / 4) * 4 for v in (im.shape[1], im.shape[0])); P.append((h, w, tuple(e["w"]), im))
+        n = "_".join(map(str, e["w"])) + ".png"; im = cv2.imread(f"{photos}/{n}" if os.path.exists(f"{photos}/{n}") else f"{HERE}/photos/{n}"); assert im is not None, n; w, h = (math.ceil(v / 4) * 4 for v in (im.shape[1], im.shape[0])); P.append((h, w, tuple(e["w"]), im))
     P.sort(key=lambda p: (-p[0], p[2])); at = {}; x = y = PAD; high = 0                                            # shelves of falling height
     for h, w, k, im in P:
         if x + w + PAD > WIDE: x = PAD; y += high + 2 * PAD; high = 0
@@ -86,20 +86,22 @@ def main(photos, ktx, out, quality="180"):
     for (i, j), L in sorted(by.items()):
         D = F.unpack(f"{out}/c_{i}_{j}.bin"); q = D["walls"].reshape(-1, 8); ln = np.hypot(q[:, 3] - q[:, 1], q[:, 4] - q[:, 2]) / 100; done, houses, rows, bal = {}, {}, [], []
         for e in L:
-            k = e["w"][2]; pic = at.get((i, j, k)); P = shape(D, k); count["rows in gables"] += 0 if pic else gable(e, ln[k], P); count["windows outside"] += trim(e, ln[k], P); done[k] = row(e, ln[k], q[k, 5] / 100, pic and (*pic, e["photo"]["y"], first.get((i, j, k)))); count["photos"] += bool(pic); count["measured walls"] += 1; b = int(q[k, 0]); old = houses.get(b); houses[b] = e if old is None or ln[old["w"][2]] < ln[k] else old
+            k = e["w"][2]; pic = at.get((i, j, k)); P = shape(D, k); count["rows in gables"] += 0 if pic else gable(e, ln[k], P); count["windows outside"] += trim(e, ln[k], P); see = e
+            if pic and e.get("up"): u = e["up"]; see = {**e, "up": [*u[:5], sum(u[3] + s * u[4] + u[7] < e["photo"]["y"] for s in range(int(u[5]))), *u[6:]]}        # only the windows below the photo are drawn
+            done[k] = row(see, ln[k], q[k, 5] / 100, pic and (*pic, e["photo"]["y"], first.get((i, j, k)))); count["photos"] += bool(pic); count["measured walls"] += 1; b = int(q[k, 0]); old = houses.get(b); houses[b] = e if old is None or ln[old["w"][2]] < ln[k] else old
             for x0, x1, y, n, dy, deep, c in e.get("bal", []):
                 for s in range(int(n)): bal += [k, round((ln[k] - x1) * 100), round((ln[k] - x0) * 100), round((y + s * dy) * 100), round(deep * 100), int(c[1:], 16)]
         for b, e in houses.items():
             for k in np.flatnonzero(q[:, 0] == b):
                 if int(k) not in done: P = shape(D, k); r = rest(e, ln[k], P.bounds[3], q[k, 7] >= 10000, q[k, 6] / 100); count["windows outside, other walls"] += trim(r, ln[k], P); done[int(k)] = row(r, ln[k], q[k, 5] / 100); count["other walls"] += 1
         for k in sorted(done): rows += [k, len(T)]; T.append(done[k])
-        C[f"{i}_{j}"] = dict(rows=rows, bal=bal); count["houses"] += len(houses)
+        C[f"{i}_{j}"] = dict(rows=rows, bal=bal, shown=sorted(e["w"][2] for e in L if e.get("photo") and e["photo"]["y"] <= 2)); count["houses"] += len(houses)
     who = collections.defaultdict(list)
     for e in E:
         for i, n in [(e["img"], e["by"])] + [tuple(m) for m in (e.get("photo") or {}).get("more", [])]:
             if e.get("photo") and i not in who[n]: who[n].append(i)
             else: who[n]
-    size = F.pack(f"{out}/facades.bin", dict(chunks=C, posters=post, credits={n: sorted(v) for n, v in sorted(who.items())}), dict(tab=np.array(T, "u1").reshape(-1), mask=M.reshape(-1))); assert len(T) < 65536
+    size = F.pack(f"{out}/facades.bin", dict(chunks=C, posters=post, own=[e["photo"]["sign"] for e in E if (e.get("photo") or {}).get("sign")], credits={n: sorted(v) for n, v in sorted(who.items())}), dict(tab=np.array(T, "u1").reshape(-1), mask=M.reshape(-1))); assert len(T) < 65536
     with tempfile.TemporaryDirectory() as t:
         open(t + "/a", "wb").write(np.dstack([A[:, :, ::-1], np.full(A.shape[:2], 255, "u1")]).tobytes()); subprocess.run(["node", f"{HERE}/ktx.mjs", ktx, t + "/a", str(WIDE), str(tall), f"{out}/facades.ktx2", quality], check=True)
     assert os.path.getsize(f"{out}/facades.ktx2") < 2e6, "picture too large"; print(dict(count), "photo picture", WIDE, tall, "facades.bin", os.path.getsize(f"{out}/facades.bin") // 1000, "kB, facades.ktx2", os.path.getsize(f"{out}/facades.ktx2") // 1000, "kB"); return A

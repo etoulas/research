@@ -73,7 +73,7 @@ function sort(o) {
   for (const a of ['pos', 'f', 's', 'col']) if (o[a]) { const A = o[a], w = A.length / n, B = new A.constructor(A.length); for (let i = 0; i < n; i++) B.set(A.subarray(order[i] * w, (order[i] + 1) * w), i * w); o[a] = B; }
   o.cuts = Array.from(to, v => v * 3);
 }
-async function geometry({ url, cx, cz, open, more, face }) { // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here; face: walls measured in street images { rows: [wall, row in the table, ...], bal: [wall, from, to, height, depth, colour, ...] in cm }
+async function geometry({ url, cx, cz, open, more, face }) { // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here; face: walls measured in street images { rows: [wall, row in the table, ...], bal: [wall, from, to, height, depth, colour, ...] in cm, shown: walls with a photo down to the ground }
   const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0; const rows = new Map(), known = new Set(), seen = new Map();
   if (face) { for (let i = 0; i < face.rows.length; i += 2) { rows.set(face.rows[i], face.rows[i + 1]); known.add(wl[face.rows[i] * 8]); } for (let i = 0; i < face.bal.length; i += 6) { const k = face.bal[i]; (seen.get(k) || seen.set(k, []).get(k)).push(face.bal.slice(i + 1, i + 6)); } }
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
@@ -119,7 +119,9 @@ async function geometry({ url, cx, cz, open, more, face }) { // open: points in 
   const post = rgb(0x5d6468); for (const [x, z, y0, y1] of D.posts) if (y1 - y0 > 150 && y1 - y0 < 1500) out.box([x / 100, 0, z / 100], [1, 0], [0, 1], -.08, .08, y0 / 100 - .4, y1 / 100, -.08, .08, post, true);
   // surveyed entrances: position is real, the door itself is not
   const LEAF = [0x4a3526, 0x2f3b34, 0x6b2f28, 0x3c4650, 0x7a6a55, 0x22262a].map(rgb), glass = rgb(0x1a2226), stone = rgb(0x9a968e), white = rgb(0xd6d4cd), metal = rgb(0x6c7377);
+  const shown = (face?.shown || []).map(k => wl.subarray(k * 8 + 1, k * 8 + 5)), onPhoto = (x, z) => shown.some(([ax, az, ex, ez]) => { const l = Math.hypot(ex - ax, ez - az), u = ((x - ax) * (ex - ax) + (z - az) * (ez - az)) / l; return u > 0 && u < l && Math.abs((x - ax) * (ez - az) - (z - az) * (ex - ax)) / l < 80; });
   for (const [x, z, nx, nz, y, bi] of D.doors) {
+    if (onPhoto(x, z)) continue;                                                                                                    // the photo shows the real one
     const n = [nx / 1000, nz / 1000], t = [-n[1], n[0]], O = [x / 100, y / 100, z / 100], s = B[bi].s, big = s === 1 || s === 2, L = LEAF[(bi * 7 + (x & 7)) % 6], W = big ? .95 : .52;
     out.box(O, t, n, -W - .1, W + .1, -.6, 2.24, -.05, .06, big ? metal : white); out.box(O, t, n, -W, W, 0, 2.14, 0, .1, big ? glass : L);
     if (big) { for (const u of [-W, -.03, W - .06]) out.box(O, t, n, u, u + .06, 0, 2.14, 0, .14, metal); out.box(O, t, n, -1.3, 1.3, 2.42, 2.52, 0, 1.3, metal, true); }

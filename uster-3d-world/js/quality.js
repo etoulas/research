@@ -16,7 +16,7 @@ export const MODES = {
   },
   laptop: {
     name: 'Laptop', note: 'For computers without a graphics card', pixels: 2.1e6, msaa: true, aniso: 4, fine: 2, photos: 9, photoSize: 2048, masks: 4, maskSize: 1024, near: [45, 2048], wide: [170, 2048],
-    grass: [14000, 15], meadow: [9000, 46], trees: 72, boxes: 220, cars: [44, 250], things: .85, extras: .75, facades: 2048, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 420, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: [6, 128], env: 256, text: 1, rain: 4200, birds: 34, sky: [2048, 576], reeds: .8, detail: 512, grain: [150, 4], post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
+    grass: [14000, 15], meadow: [9000, 46], trees: 72, boxes: 220, cars: [44, 250], things: .85, extras: .75, facades: 2048, view: 9000, sharp: 110, under: 190, blocks: 190, coarse: 420, people: 30, faces: 20, traffic: 20, lamps: 4, fence: 2, autos: 7, fineCars: 1, fx: 180, kinds: 4, leaves: 1.2, pics: [6, 128], env: 256, text: .75, rain: 4200, birds: 34, sky: [2048, 576], reeds: .8, detail: 512, grain: [150, 4], post: { ao: [2, 4], rays: 9, ssr: 16, bloom: 6, blur: 5, sharp: .18 }
   },
   phone: {
     name: 'Phone Pro', note: 'For recent phones and tablets with plenty of memory', pixels: 1.4e6, msaa: true, aniso: 4, fine: 1, photos: 4, photoSize: 2048, masks: 4, maskSize: 1024, near: [36, 1536], wide: [130, 1024],

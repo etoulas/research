@@ -200,12 +200,12 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     // zinc downpipe near one corner
     if(me?(f0.w&4)!=0:(st<2||st==6)&&W_>6.&&H_>4.&&seed<.75){float px_=(U_-W_+.42)/.055;if(abs(px_)<1.){col=vec3(.40,.42,.43)*(.8+.3*n1.g)*(1.-.35*step(.96,fract(V_*.37)));fN=vec2(px_*1.1,0.);fR=.45;}else if(px_>-3.2&&px_<-1.)col*=.8;}
     ivec2 wh=ivec2(0);vec2 q=vec2(0.);if(me&&uPics.x>.5){ivec4 pz=fac(row,15);wh=ivec2(pz.x+pz.y*256,pz.z+pz.w*256);q=vec2(W_-U_,float(wh.y)*.025-V_+float(f9.z)*.05);}
-    if(wh.x>0&&q.y>0.&&q.y<float(wh.y)*.025){ivec4 po=fac(row,14);ivec2 o=ivec2(po.x+po.y*256,po.z+po.w*256);vec2 sz=vec2(2048.,uPics.z);      // a photo of 40 pixels per metre; gaps in it were filled when it was made
+    float pb=float(wh.y)*.025-q.y,foot=step(float(f9.z),40.);if(wh.x>0&&q.y>0.&&pb>-9.*foot){ivec4 po=fac(row,14);ivec2 o=ivec2(po.x+po.y*256,po.z+po.w*256);vec2 sz=vec2(2048.,uPics.z);      // a photo of 40 pixels per metre; gaps in it were filled when it was made. pb: height above its lower edge; where it begins close to the ground (foot), its lowest row goes on down to the street
       vec3 pic=pow(textureGrad(tPic,(vec2(o)+clamp(q*40.,vec2(1.),vec2(wh)-1.))/sz,vec2(-dx_.x,-dx_.y)*40./sz,vec2(-dy_.x,-dy_.y)*40./sz).rgb,vec3(2.2));int id;vec4 pr;ivec4 pf=fac(row,13);float gl=pane_(pf.x+pf.y*256,ivec4(o/4+ivec2(0,int(uPics.y)),wh/4),q,vec2(q.x,V_),id,pr),shopw=step(300.,pr.x);if(shopw>.5)pr.xz-=300.;gl=smoothstep(-aa.x-.008,aa.x+.008,gl);vec2 wn=floor(vec2((W_-(pr.x+pr.z)*.5-(U_-x-bi*bw))/bw+.5,((pr.y+pr.w)*.5-(V_-y-fi*fh))/fh));float lit=step(.52,h1(wn*vec2(3.1,7.7)+seed*13.));
-      pic*=mix(1.,.80+.40*dt.a,near_)*(1.-.28*wet);col=mix(wall,sqrt(pic/1.1),smoothstep(0.,.35,q.y));fR=.9;
+      pic*=mix(1.,.80+.40*dt.a,near_)*(1.-.28*wet);float in_=smoothstep(0.,.35,q.y)*max(foot,smoothstep(0.,.3,pb));col=mix(wall,sqrt(pic/1.1),in_);fR=mix(fR,.9,in_);
       float ty=((rd.y>0.?fh-.15:0.)-y)/(abs(rd.y)<1e-4?1e-4:rd.y),tz=3.4/rd.z,tm=min(tz,max(ty,0.));vec3 room=mix(vec3(.55,.5,.43),vec3(.42,.46,.5),h1(wn+2.))*(tm==tz?.8:rd.y>0.?1.1:.42)*mix(1.,.35,clamp(tm*rd.z/3.4,0.,1.));
       float rim=smoothstep(0.,.16,pr.w-V_)*smoothstep(0.,.1,q.x-pr.x);vec3 glass=mix(room*.34*(.35+.65*rim),col*.85,shopw)+vec3(.075,.098,.125)*(1.-uNight)*(.6+.8*n2.g)*(1.-.6*shopw);fE=gl*uNight*mix(lit*mix(vec3(1.,.66,.34),vec3(.95,.85,.7),h1(wn+5.))*room*2.,col*vec3(.95,.84,.68)*.8,shopw);
-      col=mix(col,glass,gl);fR=mix(fR,.045,gl);gGl=gl*(1.-.4*shopw);gSun=mix(1.,.55,gl);fN*=.6*(1.-gl);if(gl>.5)fN=(vec2(h1(vec2(float(id),seed)),h1(vec2(seed,float(id))))-.5)*.035;
+      col=mix(col,glass,gl);fR=mix(fR,.045,gl);gGl=gl*(1.-.4*shopw);gSun=mix(1.,.55,gl);fN*=mix(1.,.6,in_)*(1.-gl);if(gl>.5)fN=(vec2(h1(vec2(float(id),seed)),h1(vec2(seed,float(id))))-.5)*.035;
     }else if(isShop>.5&&W_>2.2&&(!me||(U_>gu&&U_<gu+nc*gw))){
       float sn=max(1.,floor(W_/2.9)),sw=me?gw:W_/sn,sx=fract((U_-(me?gu:0.))/sw)*sw,lo=me?float(f7.z)*.02:.28;
       float gl=box1(sx,.09,sw-.09,aa.x)*box1(V_,lo,gh-.6,aa.y);

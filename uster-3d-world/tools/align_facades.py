@@ -21,7 +21,7 @@ def finish(im, res, top, y0, y1, panes, c, g=None, soft=1.3):
         if not zone.any(): continue
         m = zone & free; lum = L.sum(2); t = lum[m]; h, e = np.histogram(np.log(t + 1e-3), 60); mid = np.exp(e[h.argmax()] + (e[1] - e[0]) / 2); m &= (lum > mid * .45) & (lum < mid * 1.9); mc = np.median(L[m], 0); ch = L / np.maximum(lum[..., None], 1e-3); m &= np.abs(ch - mc / mc.sum()).max(2) < .035        # the plain wall: the most common brightness, one colour
         for s in (soft * PX, soft * .45 * PX):                # first the slow changes, then the shade close to the eaves
-            w = cv2.GaussianBlur(m.astype("f4"), (0, 0), s, borderType=cv2.BORDER_REFLECT); f = cv2.GaussianBlur(out * m[..., None], (0, 0), s, borderType=cv2.BORDER_REFLECT) / np.maximum(w, 1e-4)[..., None]; ref = np.median(out[m], 0); f = np.where(w[..., None] > .05, f, ref)
+            w = cv2.GaussianBlur(m.astype("f4"), (0, 0), s, borderType=cv2.BORDER_REFLECT); ref = np.median(out[m], 0); f = (cv2.GaussianBlur(out * m[..., None], (0, 0), s, borderType=cv2.BORDER_REFLECT) + ref * .04) / (w[..., None] + .04)
             out = np.where(zone[..., None], out * np.clip(lin(col) / f, .3 * lin(col) / ref, 3. * lin(col) / ref), out)
         out[zone] *= lin(col) / np.median(out[m], 0)
     return np.clip(np.clip(out, 0, 1) ** (1 / 2.2) * 255 + .5, 0, 255).astype("u1")

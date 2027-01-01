@@ -42,7 +42,7 @@ export class World {
   }
   facades(f, pics) {                                       // walls measured in street images: a table for the shader, and under it where the windows are in the photos
     const N = 512, top = Math.ceil(f.tab.length / 64 / 16), rows = top + (pics ? f.mask.length / 2 / N : 0), d = new Uint8Array(N * rows * 2); d.set(f.tab); if (pics) d.set(f.mask, top * N * 2);
-    const t = new THREE.DataTexture(d, N, rows, THREE.RGIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RG8UI'; t.unpackAlignment = 1; t.needsUpdate = true; FAC.tFac.value = t; FAC.tPic.value = pics; FAC.uPics.value.set(pics ? 1 : 0, top, (rows - top) * 4); (f.posters || []).forEach((p, i) => FAC.uPost.value[i].set(...p)); this.face = { chunks: f.chunks, credits: f.credits };
+    const t = new THREE.DataTexture(d, N, rows, THREE.RGIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RG8UI'; t.unpackAlignment = 1; t.needsUpdate = true; FAC.tFac.value = t; FAC.tPic.value = pics; FAC.uPics.value.set(pics ? 1 : 0, top, (rows - top) * 4); (f.posters || []).forEach((p, i) => FAC.uPost.value[i].set(...p)); if (!pics) for (const c of Object.values(f.chunks)) c.shown = []; this.face = { chunks: f.chunks, credits: f.credits, own: new Set(pics ? f.own : []) };      // own: shops whose sign is in a photo
   }
   arrays(format) {                                        // empty array textures; layers are filled one by one
     const { q } = this, sizes = n => { const m = []; for (; n >= 1; n >>= 1) m.push({ width: n, height: n, data: null }); return m; };

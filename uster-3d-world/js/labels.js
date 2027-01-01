@@ -31,7 +31,7 @@ function arrow(w, h, s, inset) {                             // a plate that end
   const a = w / 2 - inset, b = h / 2 - inset, tip = w / 2 + .2 - inset * 4.5, p = [[-a, -b], [a, -b], [tip, 0], [a, b], [-a, b]]; return (s > 0 ? p : p.map(([x, y]) => [-x, y]).reverse()).map(([x, y]) => new THREE.Vector2(x, y));
 }
 
-export function labels(w, ter, aniso, sharp = 1, ways = []) {           // ways: direction signs, see build_details.py. Returns the mesh and where the plates need a post
+export function labels(w, ter, aniso, sharp = 1, ways = [], own = new Set()) {           // ways: direction signs, see build_details.py. own: shops whose sign is on the photo of their facade. Returns the mesh and where the plates need a post
   const at = new Atlas(2048, 53), G = [], posts = [];
   // a board of W x H metres; text is centred, 1 texture pixel = W / 512 m, the front faces +z
   const board = (g, W, H, box, [bg, fg], glow, front, px = 512) => {
@@ -43,7 +43,7 @@ export function labels(w, ter, aniso, sharp = 1, ways = []) {           // ways:
     g.deleteAttribute('uv'); g.setAttribute('aT', new THREE.BufferAttribute(T, 2)); g.setAttribute('aB', new THREE.BufferAttribute(B, 4)); g.setAttribute('aC', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aF', new THREE.BufferAttribute(F, 4, true)); G.push(g.index ? g.toNonIndexed() : g); return g;
   };
   w.signs.forEach((s, i) => {
-    const W = Math.max(s[4] / 100, 2), H = W / 8, x = s[0] / 100, z = s[1] / 100, nx = s[2] / 1000, nz = s[3] / 1000, fam = FAMILY[s[8] ?? s[5].length % 3], style = s[8] === undefined ? STYLE[i % 3] : '700', box = at.add(s[5], px => `${style} ${px}px ${fam}`, 44, 482);
+    if (own.has(s[5])) return; const W = Math.max(s[4] / 100, 2), H = W / 8, x = s[0] / 100, z = s[1] / 100, nx = s[2] / 1000, nz = s[3] / 1000, fam = FAMILY[s[8] ?? s[5].length % 3], style = s[8] === undefined ? STYLE[i % 3] : '700', box = at.add(s[5], px => `${style} ${px}px ${fam}`, 44, 482);
     const g = new THREE.BoxGeometry(W, H, .12); board(g, W, H, box, s[9]?.col || PAL[(s[5].length * 7 + i) % PAL.length], 1, k => k >= 16 && k < 20); G.at(-1).rotateY(Math.atan2(nx, nz)).translate(x + nx * .1, s[9]?.y ?? Math.max(ter.h(x + nx, z + nz), s[7] / 100) + 3.05, z + nz * .1);
   });
   // blue enamel street name plates where differently named streets meet
