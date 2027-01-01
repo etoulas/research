@@ -1,7 +1,7 @@
 """Which walls do street images show, and what stands in front of them? For tools/build_facades.py.
 usage: fetch_facades.py OUTDIR DATA_DIR MODEL_DIR      writes walls.json (every wall seen well, with its best images), thumb/ID.jpg and thumb/ID.png (what every pixel shows)
 MODEL_DIR has frozen_inference_graph.pb of deeplabv3_mnv2_cityscapes_train (Apache 2.0, github.com/tensorflow/models); needs tensorflow. Mapillary token: see fetch_details.py"""
-import sys, os, json, math, time, collections, urllib.parse; import numpy as np, cv2, shapely
+import sys, os, json, math, time, collections, functools, urllib.parse; import numpy as np, cv2, shapely
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F
 from shapely.strtree import STRtree
 from pyproj import Transformer
@@ -12,17 +12,17 @@ def get(path, **k):
     from fetch_details import get as raw
     head = {"Authorization": "OAuth " + os.environ["MAPILLARY_TOKEN"]} if os.environ.get("MAPILLARY_TOKEN") else {}; return json.loads(raw("https://graph.mapillary.com/" + path + "?" + urllib.parse.urlencode(k), head))
 def images(S=256):
-    """id -> camera: R and p (x, z), f, k1, k2 relative to the larger side, w, h, day, by, quality"""
+    """id -> camera: R and p (x, z), f, k1, k2 relative to the larger side, w, h, day, by, quality. The camera data belong to the picture as it was taken; pictures taken upside down are stored upright"""
     def cell(a):
         p = [T.transform(F.E0 + a[0] + i * S, F.N0 - a[1] - j * S) for i in (0, 1) for j in (0, 1)]; box = [f(q[k] for q in p) for f in (min, max) for k in (0, 1)]
-        return get("images", fields="id,computed_geometry,captured_at,computed_rotation,camera_type,camera_parameters,width,height,creator,quality_score", bbox=",".join("%.6f" % v for v in box), limit=2000).get("data", [])
+        return get("images", fields="id,computed_geometry,captured_at,computed_rotation,camera_type,camera_parameters,width,height,creator,quality_score,exif_orientation", bbox=",".join("%.6f" % v for v in box), limit=2000).get("data", [])
     out = {}
     with ThreadPoolExecutor(10) as ex:
         for r in ex.map(cell, [(x, z) for x in range(F.X0, F.X1, S) for z in range(F.Z0, F.Z1, S)]):
             for f in r:
                 if f.get("camera_type") != "perspective" or "computed_rotation" not in f or "computed_geometry" not in f: continue
                 e, n = I.transform(*f["computed_geometry"]["coordinates"]); x, z = e - F.E0, F.N0 - n
-                if F.inside(x, z): out[f["id"]] = dict(R=cv2.Rodrigues(np.array(f["computed_rotation"], float))[0], p=(x, z), f=f["camera_parameters"][0], k=f["camera_parameters"][1:3], w=f["width"], h=f["height"], day=time.strftime("%Y-%m-%d", time.gmtime(f["captured_at"] / 1000)), by=f["creator"].get("username", "?"), q=f.get("quality_score") or 0)
+                if F.inside(x, z): out[f["id"]] = dict(R=np.diag([-1, -1, 1] if f.get("exif_orientation") == 3 else [1, 1, 1]) @ cv2.Rodrigues(np.array(f["computed_rotation"], float))[0], p=(x, z), f=f["camera_parameters"][0], k=f["camera_parameters"][1:3], w=f["width"], h=f["height"], day=time.strftime("%Y-%m-%d", time.gmtime(f["captured_at"] / 1000)), by=f["creator"].get("username", "?"), q=f.get("quality_score") or 0)
     return out
 def project(c, X, Y, Z):
     """metres east, up and south of the camera -> pixels of the picture, and the depth"""
@@ -57,10 +57,22 @@ def seen(M, W, EYE=1.7, far=45, least=.6, px=18):
     return {m: sorted(q, reverse=True) for m, q in best.items()}, L
 def corrected(c, W, m): return np.array([c["p"][0], W[m, 8] + 1.7, c["p"][1]])
 def front(c, seg, W, L, m, step=.25):
-    """shares of the wall hidden by trees, by things that move or stand alone, and by other houses' walls or the edge of the picture (not counted)"""
+    """shares of the wall where the image shows trees, things that move or stand alone, and a house"""
     a, e = W[m, 4:6], W[m, 6:8]; eye = corrected(c, W, m); U, Y = np.meshgrid(np.arange(.2, L[m] - .1, step), np.arange(W[m, 8] + .8, W[m, 9] - .5, step)); u, v, z = project(c, a[0] + (e[0] - a[0]) * U.ravel() / L[m] - eye[0], Y.ravel() - eye[1], a[1] + (e[1] - a[1]) * U.ravel() / L[m] - eye[2])
     h, w = seg.shape; x, y = (u * w / c["w"]).astype(int), (v * h / c["h"]).astype(int); ok = (z > .5) & (x >= 0) & (x < w) & (y >= 0) & (y < h); s = seg[y[ok], x[ok]]
-    return [round(float(np.isin(s, k).mean()), 3) if len(s) else 1. for k in ((8,), (5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18))]
+    return [round(float(np.isin(s, k).mean()), 3) if len(s) else 1. for k in ((8,), (5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18), (2, 3, 4))]
+def upright(c, seg):
+    """is the sky where the camera data put it? (road and sky have to be visible)"""
+    q = [np.argwhere(np.isin(seg, k)) for k in ((10,), (0, 1))]
+    if min(map(len, q)) < .02 * seg.size: return True
+    d = (q[0].mean(0) - q[1].mean(0))[::-1]; up = (c["R"] @ np.array([0, 0, 1.]))[:2]; return d @ up > .6 * np.hypot(*d) * np.hypot(*up)
+def sharp(c, im, W, L, m):
+    """fine against coarse detail of the wall in the image: about .25 is sharp, .1 is blurred by movement"""
+    a, e = W[m, 4:6], W[m, 6:8]; eye = corrected(c, W, m); g = np.linspace(.05, .95, 12); U, Y = np.meshgrid(g, W[m, 8] + (W[m, 9] - W[m, 8]) * np.linspace(.2, .9, 8)); u, v, z = project(c, a[0] + (e[0] - a[0]) * U.ravel() - eye[0], Y.ravel() - eye[1], a[1] + (e[1] - a[1]) * U.ravel() - eye[2]); k = im.shape[1] / c["w"]; u, v = u[z > .5] * k, v[z > .5] * k
+    if len(u) < 9: return 0.
+    b = im[int(max(0, v.min())):int(max(1, v.max())), int(max(0, u.min())):int(max(1, u.max()))]
+    if min(b.shape[:2]) < 24: return 0.
+    b = b.astype("f4"); f, h = [cv2.GaussianBlur(b, (0, 0), s) for s in (1., 4.)]; return round(float(np.abs(b - f).mean() / (np.abs(b - h).mean() + 1.5)), 3)
 def main(out, data, model, per=3):
     os.makedirs(out + "/thumb", exist_ok=True); M = images(); W = walls(data); S, L = seen(M, W); use = sorted({q[4] for v in S.values() for q in v[:per]}); print("images", len(M), "walls", len(S), "houses", len({tuple(W[m, [0, 1, 3]]) for m in S}), "images needed", len(use), flush=True)
     def load(i):
@@ -79,11 +91,11 @@ def main(out, data, model, per=3):
         for i in use:
             if os.path.exists(f"{out}/thumb/{i}.png"): continue
             im = cv2.imread(f"{out}/thumb/{i}.jpg"); k = min(1537 / im.shape[1], 1025 / im.shape[0]); q = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA); cv2.imwrite(f"{out}/thumb/{i}.png", s.run("SemanticPredictions:0", {"ImageTensor:0": q[None, :, :, ::-1]})[0].astype("u1"))
-    R = []
+    seg = functools.lru_cache(60)(lambda i: cv2.imread(f"{out}/thumb/{i}.png", 0)); grey = functools.lru_cache(60)(lambda i: cv2.imread(f"{out}/thumb/{i}.jpg", 0)); off = {i for i in use if not upright(M[i], seg(i))}; print("camera data wrong", len(off), flush=True); R = []
     for m, v in S.items():
         q = []
         for good, share, pm, cos, i in v[:per]:
-            if i in use: q.append([i, good, share, pm, cos, *front(M[i], cv2.imread(f"{out}/thumb/{i}.png", 0), W, L, m)])
+            if i in use and i not in off: q.append([i, good, share, pm, cos, *front(M[i], seg(i), W, L, m), sharp(M[i], grey(i), W, L, m)])
         if q: R.append(dict(w=[int(x) for x in W[m, :3]], house=int(W[m, 3]), at=[round(float(x), 2) for x in W[m, 4:8]], ground=round(float(W[m, 12]), 2), top=round(float(W[m, 9]), 2), s=int(W[m, 11]), images=q))
     used = {q[0] for r in R for q in r["images"]}; json.dump(dict(walls=R, images={i: dict(c, R=c["R"].tolist()) for i, c in M.items() if i in used}), open(out + "/walls.json", "w")); print("written", len(R))
 if __name__ == "__main__": main(*sys.argv[1:4])

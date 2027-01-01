@@ -1,4 +1,4 @@
-"""Small things on roofs and streets, written as details.bin: chimneys, solar panels, gutters, traffic signs, lines, parking bays, islands with kerbs, cabinets, garden plants.
+"""Small things on roofs and streets, written as details.bin: chimneys, solar panels, gutters, traffic signs, lines, parking bays, islands with kerbs, cabinets, garden plants, direction signs and poster boards.
 Runs after build_levels.py and leaves its other files alone. README.md says which of them are real and which are a guess.
 usage: build_details.py DETAILS_DIR SURVEY_DIR OVERTURE_DIR SWISSTOPO_DIR DATA_DIR"""
 import sys, os, json, math, random, collections
@@ -207,12 +207,30 @@ for h in houses:                                              # flower beds: two
             put("bed", q[0], q[1], mrad(math.atan2(d[1], d[0])), c if rnd.random() < .7 else rnd.randint(0, 5)); k += 1; note["metres of flower beds"] += 1
         done += k > 0
 
+# ---------------------------------------------------------------- direction signs and poster boards, read by eye in street images: tools/street_signs.json
+SEEN = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "street_signs.json"))); ways = []; boards = collections.defaultdict(list)
+def near(x, z, az, half, r):                                  # the free place closest to (x, z) for something 2 x half wide, and where it looks. az: direction in which the image looks at it
+    t = math.radians(az); a = math.atan2(math.cos(t), -math.sin(t))
+    for d in np.arange(0, 7.1, .4):
+        for n in range(max(1, int(d * 9))):
+            w = 2 * math.pi * n / max(1, int(d * 9)); u, v = x + d * math.cos(w), z + d * math.sin(w); side = [(u - k * math.sin(a), v + k * math.cos(a)) for k in np.linspace(-half, half, max(1, int(half / .25) * 2 + 1))]
+            if all(free(*q, r) and not road.contains(Point(q)) for q in side): return u, v, a, side
+for x, z, az, img, by, plates in SEEN["signs"]:
+    q = near(x, z, az, .0, .2)
+    if q is None: note["direction sign without room"] += 1; continue
+    ways.append([cm(q[0]), cm(q[1]), mrad(q[2]), plates]); take(q[0], q[1], .3); note["direction signs"] += 1
+for x, z, az, k, img, by in SEEN["boards"]:
+    half = 1.35 if k == "L" else .45; q = near(x, z, az, half, .15)
+    if q is None: note["poster board without room"] += 1; continue
+    i = len(boards[k]); boards[k].append(0); prop("board" if k == "P" else "wide", *q[:3], i * 7 % 10 if k == "P" else 10 + i * 3 % 5)      # numbers of the posters in tools/posters.py
+    for o in q[3]: take(*o, .25)
+
 # ---------------------------------------------------------------- write
 arrays, first = {}, {}; keys = [(i, j) for j in range(NJ) for i in range(NI)]
 for k, d in rows.items():
     n = len(next(iter(d.values()))[0]); first[k] = [n, 0]; L = []
     for q in keys: L += sorted(d.get(q, [])); first[k].append(len(L))
     a = np.array(L, np.int64); assert np.abs(a).max() < 32768, (k, np.abs(a).max(0)); arrays[k] = a.astype("<i2")
-size = F.pack(f"{OUT}/details.bin", dict(first=first, tiles=len(TILES), solar=[[round(KW[k], 1), round(sum(p[4] * p[5] * math.sqrt(1 + p[6] ** 2 + p[7] ** 2) for p in L), 1)] for k, L in R.items()], props={f"{i}_{j}": {k: sorted(v) for k, v in q.items() if v} for (i, j), q in sorted(props.items())}, isles={f"{i}_{j}": v for (i, j), v in sorted(isles.items())}), {k: a.reshape(-1) for k, a in arrays.items()})
+size = F.pack(f"{OUT}/details.bin", dict(first=first, tiles=len(TILES), ways=ways, solar=[[round(KW[k], 1), round(sum(p[4] * p[5] * math.sqrt(1 + p[6] ** 2 + p[7] ** 2) for p in L), 1)] for k, L in R.items()], props={f"{i}_{j}": {k: sorted(v) for k, v in q.items() if v} for (i, j), q in sorted(props.items())}, isles={f"{i}_{j}": v for (i, j), v in sorted(isles.items())}), {k: a.reshape(-1) for k, a in arrays.items()})
 for k, v in sorted(note.items()): print(k, v)
 print("tiles", collections.Counter(TILES[s[3]] for s in signs).most_common()); print({k: v[-1] for k, v in first.items()}, "details.bin", os.path.getsize(f"{OUT}/details.bin") // 1000, "kB of", size // 1000)

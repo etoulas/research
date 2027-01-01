@@ -6,7 +6,7 @@ One line of facades.json is one wall. Everything is in metres, x from the left e
   gr [what (1 windows, 2 shop front), x of the first window or left end, distance, number, width, height, sill]   bal [[x0, x1, y, storeys, distance, depth, colour], ...]   st: drawn like this kind of house   o: letters, a shutters also on the ground floor, b stone frames, c downpipe
   photo {"y": lower edge, "h": height, "panes": [[x0, y0, x1, y1, 1 if it is a shop window], ...], "more": [other images used]}"""
 import sys, os, json, math, subprocess, tempfile, collections; import numpy as np, cv2
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F, posters
 HERE = os.path.dirname(os.path.abspath(__file__)); PX, WIDE, PAD = 40, 2048, 8
 def enc(c):                                             # a colour for the shader, which squares it and lifts the dark reds a little
     L = [min((int(c[i:i + 2], 16) / 255) ** 2.2, 1) for i in (1, 3, 5)]; r = math.sqrt(L[0])
@@ -45,7 +45,8 @@ def main(photos, ktx, out, quality="180"):
     for h, w, k, im in P:
         if x + w + PAD > WIDE: x = PAD; y += high + 2 * PAD; high = 0
         at[k] = (x, y, w, h); x += w + 2 * PAD; high = max(high, h)
-    tall = 1 << max(8, math.ceil(math.log2(max(y + high + PAD, 1)))) if P else 256; A = np.full((tall, WIDE, 3), 128, "u1"); M = np.zeros((tall // 4, WIDE // 4, 2), "u1")
+    sheet, post = posters.strip(WIDE); y += high + PAD * bool(P); base = y = math.ceil(y / 4) * 4; post = [[a, b + y, w, h] for a, b, w, h in post]; tall = math.ceil((y + sheet.size[1]) / 64) * 64      # the posters for the boards lie below the photos
+    A = np.full((tall, WIDE, 3), 128, "u1"); M = np.zeros((tall // 4, WIDE // 4, 2), "u1"); A[base:base + sheet.size[1]] = np.asarray(sheet)[:, :, ::-1]
     for h, w, k, im in P:
         x, y = at[k][:2]; A[y - PAD:y + h + PAD, x - PAD:x + w + PAD] = cv2.copyMakeBorder(im, PAD, h - im.shape[0] + PAD, PAD, w - im.shape[1] + PAD, cv2.BORDER_REPLICATE); p = next(e for e in E if tuple(e["w"]) == k)["photo"]; X, Y = np.meshgrid((np.arange(w // 4) + .5) * .1, p["y"] + p["h"] - (np.arange(h // 4) + .5) * .1); d = [np.maximum(np.maximum(r[0] - X, X - r[2]), np.maximum(r[1] - Y, Y - r[3])) for r in p["panes"]]; assert len(d) < 256, k        # the two nearest panes, counted from 1
         while len(d) < 2: d.append(np.full(X.shape, 99.))
@@ -70,7 +71,7 @@ def main(photos, ktx, out, quality="180"):
         for i, n in [(e["img"], e["by"])] + [tuple(m) for m in (e.get("photo") or {}).get("more", [])]:
             if e.get("photo") and i not in who[n]: who[n].append(i)
             else: who[n]
-    size = F.pack(f"{out}/facades.bin", dict(chunks=C, credits={n: sorted(v) for n, v in sorted(who.items())}), dict(tab=np.array(T, "u1").reshape(-1), mask=M.reshape(-1))); assert len(T) < 65536
+    size = F.pack(f"{out}/facades.bin", dict(chunks=C, posters=post, credits={n: sorted(v) for n, v in sorted(who.items())}), dict(tab=np.array(T, "u1").reshape(-1), mask=M.reshape(-1))); assert len(T) < 65536
     with tempfile.TemporaryDirectory() as t:
         open(t + "/a", "wb").write(np.dstack([A[:, :, ::-1], np.full(A.shape[:2], 255, "u1")]).tobytes()); subprocess.run(["node", f"{HERE}/ktx.mjs", ktx, t + "/a", str(WIDE), str(tall), f"{out}/facades.ktx2", quality], check=True)
     assert os.path.getsize(f"{out}/facades.ktx2") < 2e6, "picture too large"; print(dict(count), "photo picture", WIDE, tall, "facades.bin", os.path.getsize(f"{out}/facades.bin") // 1000, "kB, facades.ktx2", os.path.getsize(f"{out}/facades.ktx2") // 1000, "kB"); return A

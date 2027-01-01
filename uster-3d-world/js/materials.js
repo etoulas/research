@@ -140,7 +140,7 @@ float rings(vec2 p,float t){float s=0.;for(int i=0;i<2;i++){p=p*1.31+vec2(3.7,1.
 }
 
 // Facades measured from street images, see tools/build_facades.py. tFac: 64 numbers per wall, two in a texel, 16 walls in a row; below them which panes of a photo are nearest, every 10 cm; tPic: the photos. uPics: 1 when they are loaded, first row of these numbers, height of the photos in pixels (the texture itself can be smaller)
-export const FAC = { tFac: { value: null }, tPic: { value: null }, uPics: { value: new THREE.Vector3() } };
+export const FAC = { tFac: { value: null }, tPic: { value: null }, uPics: { value: new THREE.Vector3() }, uPost: { value: Array.from({ length: 15 }, () => new THREE.Vector4()) } };      // uPost: where the posters lie on that picture
 const TABLE = `uniform highp usampler2D tFac;uniform sampler2D tPic;uniform vec3 uPics;
 ivec4 fac(int r,int k){ivec2 p=ivec2((r&15)*32+k*2,r>>4);return ivec4(texelFetch(tFac,p,0).rg,texelFetch(tFac,p+ivec2(1,0),0).rg);}
 float two(int a,int b){return float(a+b*256)*.01;}

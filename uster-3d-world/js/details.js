@@ -6,6 +6,7 @@ import { tint, paint } from './town.js';
 import { Pool, stand, pack } from './pool.js';
 import { leafy } from './props.js';
 import { signPictures } from './signs.js';
+import { FAC } from './materials.js';
 
 const B = (x, y, z, w, h, d, c) => tint(new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z), c), C = (x, y, z, r0, r1, h, c, n = 10) => tint(new THREE.CylinderGeometry(r0, r1, h, n).toNonIndexed().translate(x, y, z), c);
 const J = a => mergeGeometries(a.map(g => (g.deleteAttribute('uv'), g))), SCALE = 80, S = 512;
@@ -42,6 +43,16 @@ function signMaterial(map) {                                 // the colour of a 
 function plate() {                                           // a field of the picture on a post; corners with u = -1 belong to the post
   const p = new THREE.PlaneGeometry(.96, .96).rotateY(Math.PI / 2).translate(.045, 2.38, 0).toNonIndexed(), o = new THREE.CylinderGeometry(.03, .03, 2.7, 6, 1, true).translate(0, 1.33, 0).toNonIndexed(); o.attributes.uv.array.fill(-1); return mergeGeometries([p, o]);
 }
+function board(w, h, y, legs) {                              // poster board: frame, a sheet on both sides, legs. Corners with u = -1 belong to the frame
+  const G = [B(0, y, 0, .07, h + .12, w + .12, 0x33383b), ...legs.map(z => B(0, y / 2 - .1, z, .07, y + .2, .07, 0x3b4043))]; for (const g of G) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(-1), 2));
+  for (const s of [1, -1]) { const p = new THREE.PlaneGeometry(w, h).toNonIndexed().rotateY(s * Math.PI / 2).translate(s * .042, y, 0); tint(p, 0xffffff); G.push(p); } return mergeGeometries(G);
+}
+function posters() {                                         // the colour of a copy says which poster hangs there, the pictures lie below the photos of the facades
+  const m = new THREE.MeshStandardMaterial({ roughness: .55, vertexColors: true }); m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, FAC); s.vertexShader = 'uniform vec4 uPost[15];uniform vec3 uPics;varying vec3 vPo;\n' + s.vertexShader.replace('#include <color_vertex>', 'vColor=vec4(color,1.);vec4 po=uPost[int(instanceColor.r*255.+.5)];vPo=vec3((po.xy+vec2(uv.x,1.-uv.y)*po.zw)/vec2(2048.,uPics.z),step(0.,uv.x));');
+    s.fragmentShader = 'uniform sampler2D tPic;varying vec3 vPo;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb=vColor.rgb;if(vPo.z>.5)diffuseColor.rgb=pow(texture2D(tPic,vPo.xy).rgb,vec3(2.2))*.92;');
+  }; return m;
+}
 const gutter = () => { const g = new THREE.CylinderGeometry(.5, .5, 1, 6, 1, true, Math.PI, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).toNonIndexed(); g.deleteAttribute('uv'); return tint(g, 0x858a8b); };
 const stack = () => J([B(0, .47, 0, 1, .94, 1, 0xffffff), B(0, .96, 0, 1.16, .08, 1.16, 0x8f8f8f)]);
 function shrub() {                                           // three clumps grown into each other, open below
@@ -65,6 +76,8 @@ export class Details {
     pool('bed', bed(), flowers(), { tint: true });
     this.grp.add(...Object.values(this.pools).map(p => p.grp)); for (const [n, [geo, far]] of Object.entries(SHAPES)) props.make(n, geo, null, (far || 170) * k);
     props.kind('sign', new Pool([{ to: 190 * k, parts: [{ geo: plate(), mat: signMaterial(signPictures(q.text < 1 ? 64 : q.msaa && q.photos > 8 && q.things >= 1 ? 160 : 96)), cast: true, tint: true }] }]));
+    props.make('way', J([C(0, 1.6, 0, .038, .038, 3.2, 0x8d9296, 7)]), null, 170 * k); props.make('mast', J([C(0, 2.05, 0, .05, .06, 4.2, 0x8d9296, 8)]), null, 170 * k);      // posts of direction signs, the plates are in labels.js
+    if (FAC.uPics.value.x) { const mat = posters(); for (const [n, geo] of [['board', board(.95, 1.35, 1.55, [-.4, .4])], ['wide', board(2.75, 1.32, 1.6, [-1.1, 1.1])]]) props.kind(n, new Pool([{ to: 190 * k, parts: [{ geo, mat, cast: true, tint: true }] }])); }
     this.curb = new THREE.MeshStandardMaterial({ color: 0xa9a69e, roughness: .85 });
   }
   *rows(k, n) { const [w, ...at] = this.d.first[k], a = this.d[k]; for (let i = at[n]; i < at[n + 1]; i++) yield a.subarray(i * w, i * w + w); }

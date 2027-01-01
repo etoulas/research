@@ -33,8 +33,8 @@ class Ground:
     def __call__(s, x, z):
         fx, fz = min(max((x - F.X0) / 2, 0), s.nx - 1.001), min(max((z - F.Z0) / 2, 0), s.nz - 1.001); i, j = int(fx), int(fz); u, v = fx - i, fz - j; a, b, e, f = s.A[j, i], s.A[j, i + 1], s.A[j + 1, i], s.A[j + 1, i + 1]; return a + (b - a) * u + (e - a) * v if u + v <= 1 else f + (e - f) * (1 - u) + (b - f) * (1 - v)
 class Scene:
-    def __init__(s, out, data):
-        q = json.load(open(out + "/walls.json")); s.out = out; s.walls = {tuple(w["w"]): w for w in q["walls"]}; s.cams = q["images"]; s.ground = Ground(data)
+    def __init__(s, out, data, name="walls.json"):
+        q = json.load(open(f"{out}/{name}")); s.out = out; s.walls = {tuple(w["w"]): w for w in q["walls"]}; s.cams = q["images"]; s.ground = Ground(data)
         for c in s.cams.values(): c["R"] = np.array(c["R"])
     def size(s, w): a = w["at"]; return math.hypot(a[2] - a[0], a[3] - a[1])
     def eye(s, c): x, z = c["p"]; return np.array([x, s.ground(x, z) + 1.6, z])
@@ -46,7 +46,7 @@ class Scene:
         m = np.hypot(np.gradient(a.reshape(sh), axis=1), np.gradient(b.reshape(sh), axis=1)).mean()               # shrinking: smooth first
         if m > 1.4 and mode != cv2.INTER_NEAREST: im = cv2.GaussianBlur(im, (0, 0), m * .4)
         return cv2.remap(im, a.reshape(sh).astype("f4"), b.reshape(sh).astype("f4"), mode, borderValue=(60, 60, 60))
-def cell(sc, w, i, name, W=620, H=440, margin=3.):
+def cell(sc, w, i, name, W=620, H=440, margin=4.):
     """one picture of a sheet: the wall with a line every metre. Green: where the surveyed wall should end"""
     l, top = sc.size(w), w["top"] - w["ground"]; gy = sc.ground(*[(w["at"][k] + w["at"][k + 2]) / 2 for k in (0, 1)]) - w["ground"]; x0, x1, y0, y1 = -margin, l + margin, min(gy, 0) - 1.2, top + 1.8; res = min(W / (x1 - x0), (H - 22) / (y1 - y0)); a = sc.flat(w, i, x0, x1, y0, y1, res)
     for v in range(math.ceil(x0), math.floor(x1) + 1):
@@ -56,4 +56,4 @@ def cell(sc, w, i, name, W=620, H=440, margin=3.):
         y = int((y1 - v) * res); cv2.line(a, (0, y), (a.shape[1] if v % 5 == 0 else 6, y), (0, 0, 255) if v % 5 == 0 else (0, 200, 255), 1); cv2.line(a, (a.shape[1] - 7, y), (a.shape[1], y), (0, 200, 255), 1)
         if v % 5 == 0 or res > 26: cv2.putText(a, str(v), (8, y - 2), 0, .36, (0, 0, 255), 1, cv2.LINE_AA)
     for v in (0, l): cv2.line(a, (int((v - x0) * res), int((y1 - top) * res)), (int((v - x0) * res), int((y1 - gy) * res)), (0, 255, 0), 1)
-    q = next(q for q in w["images"] if q[0] == i); b = np.full((H, W, 3), 255, "u1"); b[22:22 + a.shape[0], :a.shape[1]] = a[:H - 22, :W]; cv2.putText(b, f"{name}  {l:.1f}x{top:.1f} gr {gy:.1f} {sc.cams[i]['day'][:7]} tree {q[5]:.0%} car {q[6]:.0%}", (3, 15), 0, .45, (0, 0, 0), 1, cv2.LINE_AA); return b
+    q = next(q for q in w["images"] if q[0] == i); b = np.full((H, W, 3), 255, "u1"); b[22:22 + a.shape[0], :a.shape[1]] = a[:H - 22, :W]; cv2.putText(b, f"{name}  {l:.1f}x{top:.1f} gr {gy:.1f} {sc.cams[i]['day'][:7]} tree {q[5]:.0%} car {q[6]:.0%} {q[3]}px", (3, 15), 0, .45, (0, 0, 0), 1, cv2.LINE_AA); return b
