@@ -63,7 +63,7 @@ game.leave = watch(choice.key, hidden => { if (hidden) return document.addEventL
 function credits(by) {                                       // who took the street images: everybody by name, and a link to each image whose photo is in the game. They were straightened and retouched, which the licence wants to be said
   const link = (to, text) => Object.assign(document.createElement('a'), { href: 'https://www.mapillary.com/app/' + to, target: '_blank', rel: 'noopener', textContent: text }), list = document.createElement('details'), names = Object.keys(by); list.append(Object.assign(document.createElement('summary'), { textContent: 'Names and images' }), ' ');
   for (const n of names.sort((a, b) => by[b].length - by[a].length || (a < b ? -1 : 1))) list.append(link('user/' + encodeURIComponent(n), n), ...by[n].map((k, i) => link('?pKey=' + k, i + 1)));
-  $('#who').replaceChildren('Façades of 372 houses © ' + names.length + ' contributors of Mapillary, straightened and retouched, CC BY-SA 4.0. ', list, ' ');
+  $('#who').replaceChildren('Façades of 372 houses and direction signs © ' + names.length + ' contributors of Mapillary, straightened and retouched, CC BY-SA 4.0. ', list, ' ');
 }
 
 async function boot() {

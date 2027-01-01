@@ -102,6 +102,7 @@ def main(photos, ktx, out, quality="180"):
         for i, n in [(e["img"], e["by"])] + [tuple(m) for m in (e.get("photo") or {}).get("more", [])]:
             if e.get("photo") and i not in who[n]: who[n].append(i)
             else: who[n]
+    SIGNS = json.load(open(f"{HERE}/street_signs.json")); [who[n] for *_, n, _ in SIGNS["signs"]]; [who[q[5]] for q in SIGNS["boards"]]      # read by eye too
     size = F.pack(f"{out}/facades.bin", dict(chunks=C, posters=post, own=[e["photo"]["sign"] for e in E if (e.get("photo") or {}).get("sign")], credits={n: sorted(v) for n, v in sorted(who.items())}), dict(tab=np.array(T, "u1").reshape(-1), mask=M.reshape(-1))); assert len(T) < 65536
     with tempfile.TemporaryDirectory() as t:
         open(t + "/a", "wb").write(np.dstack([A[:, :, ::-1], np.full(A.shape[:2], 255, "u1")]).tobytes()); subprocess.run(["node", f"{HERE}/ktx.mjs", ktx, t + "/a", str(WIDE), str(tall), f"{out}/facades.ktx2", quality], check=True)
