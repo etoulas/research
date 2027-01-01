@@ -1,7 +1,7 @@
 // The map in pieces of 512 m. Shapes of all pieces stay in memory; sharp photos and ground masks only for the nearest ones.
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { G } from './materials.js';
+import { G, FAC } from './materials.js';
 import { Terrain, Town } from './town.js';
 import { OPEN, PLANS } from './interiors.js';
 import { Levels } from './levels.js';
@@ -35,10 +35,14 @@ export class World {
   }
   async open() {
     const { q } = this, pic = async (f, max) => { const t = await again(() => this.ktx.loadAsync(url(f))); while (t.mipmaps[0].width > max) t.mipmaps.shift(); const { width, height } = t.mipmaps[0]; t.image = { width, height }; t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.needsUpdate = true; return t; };
-    const [w, ter, lev, lake, over, far, small] = await Promise.all([again(async () => { const q = await fetch(url('world.json')); if (!q.ok) throw Error('world.json ' + q.status); return q.json(); }), again(() => this.pool.run('terrain', { urls: [url('terrain_0.bin'), url('terrain_1.bin')] })), again(() => this.pool.run('levels', { url: url('levels.bin') })), again(() => this.pool.run('levels', { url: url('lake.bin') })), pic('over.ktx2', q.photoSize * 2), pic('far.ktx2', q.photoSize), q.extras ? again(() => this.pool.run('levels', { url: url('details.bin') })) : null]); this.small = small;
+    const [w, ter, lev, lake, over, far, small, face, pics] = await Promise.all([again(async () => { const q = await fetch(url('world.json')); if (!q.ok) throw Error('world.json ' + q.status); return q.json(); }), again(() => this.pool.run('terrain', { urls: [url('terrain_0.bin'), url('terrain_1.bin')] })), again(() => this.pool.run('levels', { url: url('levels.bin') })), again(() => this.pool.run('levels', { url: url('lake.bin') })), pic('over.ktx2', q.photoSize * 2), pic('far.ktx2', q.photoSize), q.extras ? again(() => this.pool.run('levels', { url: url('details.bin') })) : null, again(() => this.pool.run('levels', { url: url('facades.bin') })), q.extras ? pic('facades.ktx2', q.facades) : null]); this.small = small; this.facades(face, pics);
     this.w = w; w.inside = (x, z, m = 0) => x > w.x0 + m && x < w.x1 - m && z > w.z0 + m && z < w.z1 - m; w.W = w.x1 - w.x0; w.H = w.z1 - w.z0;
     this.c = []; for (let j = 0; j < w.nj; j++) for (let i = 0; i < w.ni; i++) this.c.push({ i, j, x: w.x0 + i * w.chunk, z: w.z0 + j * w.chunk, cx: w.x0 + (i + .5) * w.chunk, cz: w.z0 + (j + .5) * w.chunk, geo: 0, photo: 0, mask: 0 });      // 0 missing, 1 on its way, 2 there, 3 failed
     G.tOver.value = over; G.tFar.value = far; G.uMap.value.set(w.x0, w.z0, w.W, w.H); G.uChunk.value = w.chunk; G.uSoft.value = Math.log2(over.image.width / w.W * 8.8); G.uDetail.value = q.masks > 4 ? 420 : 190; G.uGrain.value = q.grain[0]; this.arrays(over.format); this.more = lev.chunks; lev.fixi.forEach((i, k) => { ter.h[i] = lev.fixh[k] / 100; }); for (const p of PLANS) apron(w, ter, p.corners, new Set(lev.fixi)); this.ter = new Terrain(w, ter, q, new Levels(lev, w), new Passages(lev, q)); this.town = new Town(w, q.fence); this.lake = new Lake(lake, w, this.ter, q); return w;
+  }
+  facades(f, pics) {                                       // walls measured in street images: a table for the shader, and under it where the windows are in the photos
+    const N = 512, top = Math.ceil(f.tab.length / 64 / 16), rows = top + (pics ? f.mask.length / 2 / N : 0), d = new Uint8Array(N * rows * 2); d.set(f.tab); if (pics) d.set(f.mask, top * N * 2);
+    const t = new THREE.DataTexture(d, N, rows, THREE.RGIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RG8UI'; t.unpackAlignment = 1; t.needsUpdate = true; FAC.tFac.value = t; FAC.tPic.value = pics; FAC.uPics.value.set(pics ? 1 : 0, top, (rows - top) * 4); this.face = { chunks: f.chunks, credits: f.credits };
   }
   arrays(format) {                                        // empty array textures; layers are filled one by one
     const { q } = this, sizes = n => { const m = []; for (; n >= 1; n >>= 1) m.push({ width: n, height: n, data: null }); return m; };
@@ -71,7 +75,7 @@ export class World {
     for (const s of this.sets) for (const c of this.wanted(s).filter(c => c[s.key] === 0).slice(0, Math.max(0, 2 - busy(s.key)))) { c[s.key] = 1; this.job(this.texture(c, s)); }
   }
   async geometry(c) {
-    try { const d = await again(() => this.pool.run('geometry', { url: url(`c_${c.i}_${c.j}.bin`), cx: c.cx, cz: c.cz, open: OPEN, more: this.more[c.i + '_' + c.j] })); c.meshes = this.town.add(d, c.cx, c.cz); this.onchunk(c, d); c.geo = 2; this.cull(); } catch (e) { console.error(e); c.geo = 3; this.failed++; }
+    try { const d = await again(() => this.pool.run('geometry', { url: url(`c_${c.i}_${c.j}.bin`), cx: c.cx, cz: c.cz, open: OPEN, more: this.more[c.i + '_' + c.j], face: this.face?.chunks[c.i + '_' + c.j] })); c.meshes = this.town.add(d, c.cx, c.cz); this.onchunk(c, d); c.geo = 2; this.cull(); } catch (e) { console.error(e); c.geo = 3; this.failed++; }
   }
   async texture(c, s) {
     try {
