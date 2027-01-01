@@ -590,4 +590,4 @@ Two runs of the same version differ by up to 5 %, so this is no measurable diffe
   - *bridges*: a car was 45 cm too low once, on the deck of *Pfäffikerstrasse*. It did not happen again in four more runs, and I do not know the reason. The next measured house is 530 m away.
   - I left all three as they are.
 
-All 63 check groups (432 single checks) passed in one complete run on the final code, 17 minutes. Not tested: real devices.
+All 63 check groups (432 single checks) passed in one complete run on the final code, 19 minutes. Not tested: real devices.
