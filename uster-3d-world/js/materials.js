@@ -162,7 +162,7 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     color_fragment: `
     // length and height of the wall and of a storey are the same at every pixel, but arrive with tiny errors. Back to whole centimetres, or the pixels do not agree on the number of windows and the facade flickers
     float U_=vF.x,V_=vF.y,W_=floor(vF.z*100.+.5)/100.,H_=floor(vF.w*100.+.5)/100.;int kind=int(vS.x+.5),st=kind&7,row=int(vS.y+.5)+int(vS.w+.5)*256;float seed=floor(vS.y+.5)/255.,shop=(kind&8)!=0?1.:0.,tone=floor(vS.w+.5)/255.;
-    bool me=(kind&16)!=0;ivec4 f0,f1,f2,f3,f6,f7,f9;float gh=3.32,nc=0.,gu=0.,gw=2.9;vec3 trim=vec3(-1.);      // me: measured. f0 wall and flags, f1 ground floor and its height, f2 shutters and their width, f3 frames and panes; gh: height of a shop front
+    bool me=(kind&16)!=0,low=false;ivec4 f0,f1,f2,f3,f6,f7,f9;float gh=3.32,nc=0.,gu=0.,gw=2.9;vec3 trim=vec3(-1.);      // me: measured. f0 wall and flags, f1 ground floor and its height, f2 shutters and their width, f3 frames and panes, 16 more with thin bars across; gh: height of a shop front
     if(me){f0=fac(row,0);f1=fac(row,1);f2=fac(row,2);f3=fac(row,3);f6=fac(row,6);f7=fac(row,7);f9=fac(row,9);st=f9.y;seed=fract(float(row)*.61803);tone=fract(float(row)*.7549);shop=f7.w==2?1.:0.;gh=f1.w>0&&shop>.5?float(f1.w)*.05:3.32;}
     vec2 aa=vec2(fwidth(U_),fwidth(V_))*.75+.004;
     vec2 tp=vec2(U_,V_);vec2 dx_=dFdx(tp),dy_=dFdy(tp);float dc_=distance(vW,cameraPosition),near_=1.-smoothstep(18.,75.,dc_),wet=uCl[1].w;vec3 tn_=normalize(cross(vec3(0.,1.,0.),vWN)),vd_=normalize(vW-cameraPosition),rd=vec3(dot(vd_,tn_),vd_.y,max(-dot(vd_,vWN),.06)),sd=vec3(dot(uCl[0].xyz,tn_),uCl[0].y,max(dot(uCl[0].xyz,vWN),.02));vec4 n1=texture2D(tNoise,tp*.6+seed),n2=texture2D(tNoise,vec2(U_*.09,V_*.035)+seed*3.);
@@ -190,7 +190,7 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     float r1=h1(vec2(bi+seed*91.,fi+tone*57.));
     if(me){ivec4 f4=fac(row,4),f5=fac(row,5);float y0=two(f5.x,f5.y),dy=two(f5.z,f5.w);pw=float(f6.x)*.02;ph=float(f6.y)*.02;sill=min(max(dy-ph-.35,.1),.95);bw=max(two(f4.z,f4.w),.5);float u0=two(f4.x,f4.y),n=float(f6.w);
       fh=max(dy,2.);fi=floor((V_-y0+sill)/fh);if(fi>=0.){if(((f9.w>>int(min(fi,7.)))&1)!=0)u0+=bw*.5;bi=floor((U_-u0)/bw+.5);x=U_-u0-bi*bw;y=V_-y0+sill-fi*fh;int b=int(mod(bi,16.)),q=int(min(fi,7.));ivec4 mk=fac(row,10+q/2);int w_=(q&1)==0?mk.x+mk.y*256:mk.z+mk.w*256;has=bi>=0.&&bi<n&&fi<float(f6.z)&&((w_>>b)&1)!=0?1.:0.;}
-      else{ivec4 f8=fac(row,8);gu=two(f8.x,f8.y);gw=max(two(f8.z,f8.w),.5);nc=float(f9.x);bw=gw;pw=float(f7.x)*.02;ph=float(f7.y)*.02;sill=float(f7.z)*.02;fh=y0-min(max(dy-float(f6.y)*.02-.35,.1),.95);fi=0.;bi=floor((U_-gu)/gw+.5);x=U_-gu-bi*gw;y=V_;has=f7.w==1&&bi>=0.&&bi<nc&&V_>0.?1.:0.;}
+      else{low=true;ivec4 f8=fac(row,8);gu=two(f8.x,f8.y);gw=max(two(f8.z,f8.w),.5);nc=float(f9.x);bw=gw;pw=float(f7.x)*.02;ph=float(f7.y)*.02;sill=float(f7.z)*.02;fh=y0-min(max(dy-float(f6.y)*.02-.35,.1),.95);fi=0.;bi=floor((U_-gu)/gw+.5);x=U_-gu-bi*gw;y=V_;has=f7.w==1&&bi>=0.&&bi<nc&&V_>0.?1.:0.;}
       r1=h1(vec2(bi+seed*91.,fi+tone*57.));trim=vec3(f3.rgb)/255.;}
     else if(st==0||st==6)has*=step(.06+.2*step(W_,7.),r1);
     // plaster: streaks, stains, base course
@@ -234,14 +234,14 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
       if(st==4)win*=1.-step(ph-hw,yy)*step(hw*hw,x*x+(yy-ph+hw)*(yy-ph+hw));
       float surround=box1(x,-hw-.11,hw+.11,aa.x)*box1(yy,-.13,ph+.11,aa.y)*(1.-win);
       col=mix(col,st==1?wall*.8:vec3(.62,.60,.55)*(.9+.2*n1.g),surround*(me?((f0.w&2)!=0?1.:0.):st==2||st==3?0.:1.));
-      float sb=me?float(f2.w)*.01:st==0&&bw>pw*2.05&&seed<.8?hw*.98:0.;if(sb>0.&&(!me||V_>gh||(f0.w&1)!=0)){
+      float sb=me?float(f2.w)*.01:st==0&&bw>pw*2.05&&seed<.8?hw*.98:0.;if(sb>0.&&(!low||(f0.w&1)!=0)){
         float ax=abs(x)-hw-.13;float sh=box1(ax,0.,sb,aa.x)*box1(yy,-.02,ph+.02,aa.y);
         float slat=mix(.72,.5+.5*smoothstep(.15,.5,fract(yy*13.)),step(aa.y,.03));if(sh>.5&&aa.y<.03)fN=vec2(0.,(fract(yy*13.)-.4)*1.1);float rim=1.-box1(ax,.05,sb-.05,aa.x)*box1(yy,.05,ph-.05,aa.y);
         col=mix(col,(me?vec3(f2.rgb)/255./1.25:accent(fract(seed*7.3)))*mix(slat,1.1,rim)*1.25,sh);col*=1.-.4*box1(ax,sb,sb+.05,aa.x)*box1(yy,-.05,ph,aa.y);
       }
       float fw=st==2?.05:.075;
       float pane=box1(x,-hw+fw,hw-fw,aa.x)*box1(yy,fw,ph-fw,aa.y);
-      if(me){if(f3.w>1){float pc=pw/float(f3.w);pane*=1.-box1(abs(fract(x/pc+(f3.w%2==0?0.:.5)+.5)-.5)*pc,-.045,.045,aa.x);}}else if(st==0||(st==1&&pw>2.3))pane*=1.-box1(x,-.045,.045,aa.x);
+      if(me){int np_=f3.w&15;if(np_>1){float pc=pw/float(np_);pane*=1.-box1(abs(fract(x/pc+(np_%2==0?0.:.5)+.5)-.5)*pc,-.045,.045,aa.x);}if(f3.w>15){float rh=ph/max(2.,floor(ph/.46+.5));pane*=1.-.9*box1(abs(fract(yy/rh+.5)-.5)*rh,-.014,.014,aa.y);}}else if(st==0||(st==1&&pw>2.3))pane*=1.-box1(x,-.045,.045,aa.x);
       if(st==4)pane=win*(1.-.8*step(.88,max(fract(x*3.),fract(yy*2.))));
       vec3 frame=st==0?vec3(.72,.71,.68):st==1?(seed>.6?vec3(.13,.13,.14):vec3(.6)):vec3(.16,.17,.18);if(me)frame=trim;
       // room behind the glass: parallax box, curtains, some lights on

@@ -1,7 +1,7 @@
 """Which walls do street images show, and what stands in front of them? For tools/build_facades.py.
 usage: fetch_facades.py OUTDIR DATA_DIR MODEL_DIR      writes walls.json (every wall seen well, with its best images), thumb/ID.jpg and thumb/ID.png (what every pixel shows)
 MODEL_DIR has frozen_inference_graph.pb of deeplabv3_mnv2_cityscapes_train (Apache 2.0, github.com/tensorflow/models); needs tensorflow. Mapillary token: see fetch_details.py"""
-import sys, os, json, math, time, collections, functools, urllib.parse; import numpy as np, cv2, shapely
+import sys, os, json, math, time, collections, urllib.parse; import numpy as np, cv2, shapely
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F
 from shapely.strtree import STRtree
 from pyproj import Transformer
@@ -73,6 +73,13 @@ def sharp(c, im, W, L, m):
     b = im[int(max(0, v.min())):int(max(1, v.max())), int(max(0, u.min())):int(max(1, u.max()))]
     if min(b.shape[:2]) < 24: return 0.
     b = b.astype("f4"); f, h = [cv2.GaussianBlur(b, (0, 0), s) for s in (1., 4.)]; return round(float(np.abs(b - f).mean() / (np.abs(b - h).mean() + 1.5)), 3)
+def mark(out, model, ids):
+    """what every pixel shows, as a picture of class numbers"""
+    os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"; import tensorflow as tf; g = tf.compat.v1.GraphDef(); g.ParseFromString(open(model + "/frozen_inference_graph.pb", "rb").read()); G = tf.Graph()
+    with G.as_default(): tf.import_graph_def(g, name="")
+    with tf.compat.v1.Session(graph=G, config=tf.compat.v1.ConfigProto(intra_op_parallelism_threads=3, inter_op_parallelism_threads=1)) as s:
+        for i in ids:
+            im = cv2.imread(f"{out}/thumb/{i}.jpg"); k = min(1025 / im.shape[1], 769 / im.shape[0]); q = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA); cv2.imwrite(f"{out}/thumb/{i}.png", s.run("SemanticPredictions:0", {"ImageTensor:0": q[None, :, :, ::-1]})[0].astype("u1"))
 def main(out, data, model, per=3):
     os.makedirs(out + "/thumb", exist_ok=True); M = images(); W = walls(data); S, L = seen(M, W); use = sorted({q[4] for v in S.values() for q in v[:per]}); print("images", len(M), "walls", len(S), "houses", len({tuple(W[m, [0, 1, 3]]) for m in S}), "images needed", len(use), flush=True)
     def load(i):
@@ -85,17 +92,18 @@ def main(out, data, model, per=3):
         if not todo: break
         print("missing", len(todo), flush=True); time.sleep(20)
     use = [i for i in use if os.path.exists(f"{out}/thumb/{i}.jpg")]
-    print("loaded", flush=True); os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"; import tensorflow as tf; g = tf.compat.v1.GraphDef(); g.ParseFromString(open(model + "/frozen_inference_graph.pb", "rb").read()); G = tf.Graph()
-    with G.as_default(): tf.import_graph_def(g, name="")
-    with tf.compat.v1.Session(graph=G, config=tf.compat.v1.ConfigProto(intra_op_parallelism_threads=3, inter_op_parallelism_threads=1)) as s:
-        for i in use:
-            if os.path.exists(f"{out}/thumb/{i}.png"): continue
-            im = cv2.imread(f"{out}/thumb/{i}.jpg"); k = min(1537 / im.shape[1], 1025 / im.shape[0]); q = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA); cv2.imwrite(f"{out}/thumb/{i}.png", s.run("SemanticPredictions:0", {"ImageTensor:0": q[None, :, :, ::-1]})[0].astype("u1"))
-    seg = functools.lru_cache(60)(lambda i: cv2.imread(f"{out}/thumb/{i}.png", 0)); grey = functools.lru_cache(60)(lambda i: cv2.imread(f"{out}/thumb/{i}.jpg", 0)); off = {i for i in use if not upright(M[i], seg(i))}; print("camera data wrong", len(off), flush=True); R = []
+    print("loaded", flush=True); left = [i for i in use if not os.path.exists(f"{out}/thumb/{i}.png")]
+    if left: mark(out, model, left)
+    have = set(use); S = {m: [q for q in v if q[4] in have][:8] for m, v in S.items()}; jobs = collections.defaultdict(list); [jobs[q[4]].append((m, n)) for m, v in S.items() for n, q in enumerate(v)]; found = {}      # what was loaded for other walls helps here too
+    def look(i):                                              # everything about one image at once, so that it is read only once
+        seg, grey = cv2.imread(f"{out}/thumb/{i}.png", 0), cv2.imread(f"{out}/thumb/{i}.jpg", 0)
+        if not upright(M[i], seg): return 1
+        for m, n in jobs[i]: found[m, n] = [i, *S[m][n][:4], *front(M[i], seg, W, L, m), sharp(M[i], grey, W, L, m)]
+        return 0
+    with ThreadPoolExecutor(4) as ex: print("camera data wrong", sum(ex.map(look, use)), flush=True)
+    R = []
     for m, v in S.items():
-        q = []
-        for good, share, pm, cos, i in v[:per]:
-            if i in use and i not in off: q.append([i, good, share, pm, cos, *front(M[i], seg(i), W, L, m), sharp(M[i], grey(i), W, L, m)])
+        q = [found[m, n] for n in range(len(v)) if (m, n) in found]
         if q: R.append(dict(w=[int(x) for x in W[m, :3]], house=int(W[m, 3]), at=[round(float(x), 2) for x in W[m, 4:8]], ground=round(float(W[m, 12]), 2), top=round(float(W[m, 9]), 2), s=int(W[m, 11]), images=q))
     used = {q[0] for r in R for q in r["images"]}; json.dump(dict(walls=R, images={i: dict(c, R=c["R"].tolist()) for i, c in M.items() if i in used}), open(out + "/walls.json", "w")); print("written", len(R))
 if __name__ == "__main__": main(*sys.argv[1:4])
