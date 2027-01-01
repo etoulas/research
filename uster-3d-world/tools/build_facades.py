@@ -4,7 +4,7 @@ One line of facades.json is one wall. Everything is in metres, x from the left e
   w [column, row, wall]   img, by, day: the main image and its photographer   c: colour of the wall   g [colour, height]: another colour at the bottom   s [colour, width]: shutters   f [colour, panes]: frames, 16 more panes stand for thin bars across
   up [x of the first window, distance, number, y of the lowest sill, distance of storeys, storeys, width, height]   no [[storey, window], ...]: windows that are not there   half [storeys moved by half a distance]
   gr [what (1 windows, 2 shop front), x of the first window or left end, distance, number, width, height, sill]   bal [[x0, x1, y, storeys, distance, depth, colour], ...]   st: drawn like this kind of house   o: letters, a shutters also on the ground floor, b stone frames, c downpipe   guess: 1 if only the colours could be read
-  photo {"y": lower edge, "h": height, "panes": [[x0, y0, x1, y1, 1 if it is a shop window], ...], "more": [other images used], "sign": name of a shop whose sign is in the photo already}"""
+  photo {"y": lower edge, "h": height, "panes": [[x0, y0, x1, y1, 1 if it is a shop window], ...], "more": [other images used], "sign": name of a shop whose sign is in the photo already, "trees": share of the wall behind trees in the main image, at most 0.03}"""
 import sys, os, json, math, subprocess, tempfile, collections; import numpy as np, cv2, shapely
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F, posters
 HERE = os.path.dirname(os.path.abspath(__file__)); PX, WIDE, PAD = 40, 2048, 8
@@ -15,7 +15,7 @@ def enc(c):                                             # a colour for the shade
 B2 = lambda v: [max(0, min(65535, round(v * 100))) & 255, max(0, min(65535, round(v * 100))) >> 8]; U8 = lambda v, k: max(0, min(255, round(v / k)))
 def row(e, l, H, pic=None):
     """the 64 numbers of a wall, see TABLE in js/materials.js. u in the game runs from the right end to the left"""
-    o = e.get("o", ""); x0, dx, n, y0, dy, nf, w, h = e.get("up") or (1, 2, 0, 3, 3, 0, 1, 1); k, gx, gd, gn, gw, gh, gs = e.get("gr") or (0, 0, 1, 0, 1, 1, 1); n, nf, gn = int(n), min(int(nf), 8), int(gn); half = sum(1 << s for s in e.get("half", []))
+    o = e.get("o", ""); x0, dx, n, y0, dy, nf, w, h = e.get("up") or (1, 2, 0, 3, 3, 0, 1, 1); k, gx, gd, gn, gw, gh, gs = e.get("gr") or (0, 0, 1, 0, 1, 1, 1); n, nf, gn = int(n), min(int(nf), 8), int(gn); dx = max(dx, w + .3) if n == 1 else dx; gd = max(gd, gw + .3) if k == 1 and gn == 1 else gd; half = sum(1 << s for s in e.get("half", []))
     R = enc(e["c"]) + [("a" in o) + 2 * ("b" in o) + 4 * ("c" in o)]; R += enc(e["g"][0] if e.get("g") else e["c"]) + [U8(gs + gh + .6 if k == 2 else e["g"][1] if e.get("g") else 0, .05)]
     R += (enc(e["s"][0]) + [U8(e["s"][1], .01)]) if e.get("s") else [0] * 4; R += enc(e["f"][0]) + [e["f"][1]]
     u0 = l - (x0 + (n - 1) * dx); R += B2(u0) + B2(dx) + B2(y0) + B2(dy) + [U8(w, .02), U8(h, .02), nf, min(n, 255)] + [U8(gw, .02), U8(gh, .02), U8(gs, .02), k]
@@ -50,13 +50,14 @@ def trim(e, l, P):
     if off: e["no"] = sorted(off)
     g = e.get("gr")
     if g and g[0] == 1:
-        while g[3] and not fit(g[1], g[6], g[4], g[5]): g[1] += g[2]; g[3] -= 1; lost += 1
-        while g[3] and not fit(g[1] + (g[3] - 1) * g[2], g[6], g[4], g[5]): g[3] -= 1; lost += 1
-        if not g[3]: del e["gr"]
+        runs, k = [(0, 0)], 0                              # the longest row of windows that fit
+        for c in range(int(g[3])): k = k + 1 if fit(g[1] + c * g[2], g[6], g[4], g[5]) else 0; runs.append((k, k - 1 - c))
+        k, c = max(runs); lost += g[3] - k; g[1] -= c * g[2]; g[3] = k
+        if not k: del e["gr"]
     return lost
 def rest(e, l, H, shop, bot=0):
     """the other walls of the house: same colour and kind of windows, as many as fit. A guess. bot: where the wall begins, high up for dormers"""
-    x0, dx, n, y0, dy, nf, w, h = e.get("up") or (1, 3, 0, 3, 3, 0, 1, 1.3); q = {k: v for k, v in e.items() if k in ("c", "g", "s", "f", "st", "w")}; q["o"] = e.get("o", "").replace("c", "")
+    x0, dx, n, y0, dy, nf, w, h = e.get("up") or (1, 3, 0, 3, 3, 0, 1, 1.3); q = {k: v for k, v in e.items() if k in ("c", "g", "s", "f", "st", "w")}; dx = max(dx, w + .5); q["o"] = e.get("o", "").replace("c", "")
     m = int((l - .9) / dx) if l > 1.9 else 0; q["up"] = [(l - (m - 1) * dx) / 2 if m else 0, dx, m, y0, dy, max(0, min(nf + 2, int((H - y0 - h - .25) / dy) + 1)) if m and n else 0, w, h]; g = e.get("gr"); gm = int(l / 2.9)
     if bot > 2.5:                                         # a dormer or the wall above a lower roof: one row of smaller windows in the middle
         w, h = min(w, l * .5, 1.1), min(h, (H - bot) * .55, 1.3); m = max(1, int((l - .6) / max(dx, w + .8))) if l > 1.2 and H - bot > 1.3 and n else 0; q["up"] = [(l - (m - 1) * dx) / 2, dx, m, bot + (H - bot - h) * .4, 3, 1 if m else 0, w, h]; return q

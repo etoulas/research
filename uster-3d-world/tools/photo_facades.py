@@ -37,6 +37,12 @@ class Photos:
                 if j[x] not in best or best[j[x]][1] < v[x]: best[j[x]] = (o + x, v[x])
         ia = np.array(list(best)); ib = np.array([best[y][0] for y in ia]); H, ok = cv2.findHomography(pb[ib], pa[ia], cv2.USAC_MAGSAC, 4., maxIters=40000, confidence=.9999); ok = ok.ravel() > 0; off = np.median(np.hypot(*(cv2.perspectiveTransform(pb[ib][ok][None], H)[0] - pa[ia][ok]).T)) / R
         assert ok.sum() > 100 and off < .04, (k, i, int(ok.sum()), off); return cv2.warpPerspective(b, H, (a.shape[1], a.shape[0]), flags=cv2.INTER_CUBIC, borderValue=(GAP,) * 3)
+    def trees(s, k):
+        """share of the wall behind trees in the main image, as the model of fetch_facades.py sees them (class 8)"""
+        e = s.P[k]; l, g, *_ = s.outline(k); y0, y1 = e["cut"]; seg, im = (cv2.imread(f"{s.sc.out}/thumb/{e['img']}.{x}", f) for x, f in (("png", 0), ("jpg", 1))); m = s.sc.flat(s.sc.walls[k], e["img"], 0, l, y0, y1, 20, im=np.dstack([cv2.resize(seg, im.shape[1::-1], interpolation=cv2.INTER_NEAREST)] * 3), fix=s.fix(k), mode=cv2.INTER_NEAREST)[..., 0]; wall = np.zeros(m.shape, "u1")
+        for p in s.parts(k): cv2.fillPoly(wall, [np.int32([[x * 20, (y1 - y) * 20] for x, y in p])], 1)
+        return float((m == 8)[wall > 0].mean())
+    def parts(s, k): e = s.P[k]; l, g, *_ = s.outline(k); return [e["keep"]] if "keep" in e else [[(l - x, y - e.get("roof", 0)) for x, y in q.exterior.coords] for q in getattr(g, "geoms", [g])]
     def clean(s, k):
         im, y1 = s.straight(k); im = im.astype("f4"); h, w = im.shape[:2]; e = s.P[k]; box = lambda x0, y0, x1, y: (max(0, round(x0 * R)), max(0, round((y1 - y) * R)), min(w, round(x1 * R)), min(h, round((y1 - y0) * R)))
         def put(b, src): m = np.zeros((h, w), "f4"); m[b[1]:b[3], b[0]:b[2]] = 1; m = cv2.GaussianBlur(m, (0, 0), 1.6, borderType=cv2.BORDER_REPLICATE)[..., None]; return im * (1 - m) + src * m
@@ -54,10 +60,11 @@ class Photos:
             elif what == "blur": im = put(box(*o[:4]), cv2.GaussianBlur(im, (0, 0), o[4] * R))
             elif what == "unblue": q = np.clip(im[..., 0] - np.maximum(im[..., 1], im[..., 2]), 0, 255); im = im.copy(); im[..., 0] -= q; im[..., 2] += .5 * np.clip(im[..., 0] - im[..., 2], 0, 60)
         if "keep" in e or "roof" in e:
-            m = np.zeros((h, w), "u1"); l, g, *_ = s.outline(k)
-            for p in [e["keep"]] if "keep" in e else [[(l - x, y - e["roof"]) for x, y in q.exterior.coords] for q in getattr(g, "geoms", [g])]: cv2.fillPoly(m, [np.int32([[x * R, (y1 - y) * R] for x, y in p])], 255)
+            m = np.zeros((h, w), "u1")
+            for p in s.parts(k): cv2.fillPoly(m, [np.int32([[x * R, (y1 - y) * R] for x, y in p])], 255)
             m = cv2.GaussianBlur(m.astype("f4") / 255, (0, 0), 1.6, borderType=cv2.BORDER_REPLICATE)[..., None]; im = im * m + plain(e["fill"]) * (1 - m)
         return np.clip(im, 0, 255).astype("u1"), y1
 if __name__ == "__main__":
     images, data, out, *names = sys.argv[1:]; s = Photos(images, data)
-    for k in [tuple(map(int, n.split("_"))) for n in names] or s.P: im, y1 = s.clean(k); e = s.E[k]; cv2.imwrite(f"{out}/{'_'.join(map(str, k))}.png", finish(im, R, y1, *s.P[k]["cut"], e["photo"]["panes"], e["c"], e.get("g")))
+    for k in [tuple(map(int, n.split("_"))) for n in names] or s.P:
+        im, y1 = s.clean(k); e = s.E[k]; t = s.trees(k); print(k, f"trees {t:.1%}"); assert t <= .03 and t <= e["photo"]["trees"] + .001, k; cv2.imwrite(f"{out}/{'_'.join(map(str, k))}.png", finish(im, R, y1, *s.P[k]["cut"], e["photo"]["panes"], e["c"], e.get("g")))

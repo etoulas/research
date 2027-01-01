@@ -189,8 +189,8 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
     if(st==4)has=step(V_,H_-1.5)*step(3.5,W_)*step(fi,.5);
     float r1=h1(vec2(bi+seed*91.,fi+tone*57.));
     if(me){ivec4 f4=fac(row,4),f5=fac(row,5);float y0=two(f5.x,f5.y),dy=two(f5.z,f5.w);pw=float(f6.x)*.02;ph=float(f6.y)*.02;sill=min(max(dy-ph-.35,.1),.95);bw=max(two(f4.z,f4.w),.5);float u0=two(f4.x,f4.y),n=float(f6.w);
-      fh=max(dy,2.);fi=floor((V_-y0+sill)/fh);if(fi>=0.){if(((f9.w>>int(min(fi,7.)))&1)!=0)u0+=bw*.5;bi=floor((U_-u0)/bw+.5);x=U_-u0-bi*bw;y=V_-y0+sill-fi*fh;int b=int(mod(bi,16.)),q=int(min(fi,7.));ivec4 mk=fac(row,10+q/2);int w_=(q&1)==0?mk.x+mk.y*256:mk.z+mk.w*256;has=bi>=0.&&bi<n&&fi<float(f6.z)&&((w_>>b)&1)!=0?1.:0.;}
-      else{low=true;ivec4 f8=fac(row,8);gu=two(f8.x,f8.y);gw=max(two(f8.z,f8.w),.5);nc=float(f9.x);bw=gw;pw=float(f7.x)*.02;ph=float(f7.y)*.02;sill=float(f7.z)*.02;fh=y0-min(max(dy-float(f6.y)*.02-.35,.1),.95);fi=0.;bi=floor((U_-gu)/gw+.5);x=U_-gu-bi*gw;y=V_;has=f7.w==1&&bi>=0.&&bi<nc&&V_>0.?1.:0.;}
+      fh=max(dy,2.);fi=floor((V_-y0+sill)/fh);if(fi>=0.&&f6.z>0){if(((f9.w>>int(min(fi,7.)))&1)!=0)u0+=bw*.5;bi=floor((U_-u0)/bw+.5);x=U_-u0-bi*bw;y=V_-y0+sill-fi*fh;int b=int(mod(bi,16.)),q=int(min(fi,7.));ivec4 mk=fac(row,10+q/2);int w_=(q&1)==0?mk.x+mk.y*256:mk.z+mk.w*256;has=bi>=0.&&bi<n&&fi<float(f6.z)&&((w_>>b)&1)!=0?1.:0.;}
+      else{low=true;ivec4 f8=fac(row,8);gu=two(f8.x,f8.y);gw=max(two(f8.z,f8.w),.5);nc=float(f9.x);bw=gw;pw=float(f7.x)*.02;ph=float(f7.y)*.02;sill=float(f7.z)*.02;fh=max(y0-min(max(dy-float(f6.y)*.02-.35,.1),.95),sill+ph+.3);fi=0.;bi=floor((U_-gu)/gw+.5);x=U_-gu-bi*gw;y=V_;has=f7.w==1&&bi>=0.&&bi<nc&&V_>0.?1.:0.;}
       r1=h1(vec2(bi+seed*91.,fi+tone*57.));trim=vec3(f3.rgb)/255.;}
     else if(st==0||st==6)has*=step(.06+.2*step(W_,7.),r1);
     // plaster: streaks, stains, base course

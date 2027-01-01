@@ -77,5 +77,5 @@ export function labels(w, ter, aniso, sharp = 1, ways = [], own = new Set()) {  
   function hang(i, x, y, z, M, n = 2) {                             // the plate falls with its post
     const q = mesh.geometry.attributes.position, a = starts[i], b = starts[i + n]; if (!first.has(i)) first.set(i, q.array.slice(a * 3, b * 3)); const o = first.get(i); for (let k = a; k < b; k++) { v3.set(o[(k - a) * 3] - x, o[(k - a) * 3 + 1] - y, o[(k - a) * 3 + 2] - z).applyMatrix4(M); q.setXYZ(k, v3.x, v3.y, v3.z); } q.addUpdateRange(a * 3, (b - a) * 3); q.needsUpdate = true;
   }
-  const mesh = new THREE.Mesh(tight(mergeGeometries(G)), m); mesh.userData = { glow, tex }; return { mesh, posts, signs };
+  const mesh = new THREE.Mesh(tight(mergeGeometries(G)), m); mesh.userData = { glow, tex, words: new Set(at.list.map(b => b.text)) }; return { mesh, posts, signs };
 }
