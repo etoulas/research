@@ -10,6 +10,8 @@ An open world game in the browser, set in Uster (canton of Zurich): 4,6 x 3,6 km
 **Play:** https://etoulas.github.io/research/uster-3d-world/index.html
 
 ![The title screen](preview-title.jpg)
+![Zürichstrasse with the real facades](preview-facades.jpg)
+![The same shops at night](preview-facades-night.jpg)
 ![Solar panels and chimneys where they really are](preview-roofs.jpg)
 ![Signs, stop line and island with kerb](preview-signs.jpg)
 ![The harbour at the Greifensee](preview-lake.jpg)
@@ -50,12 +52,14 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 
 | Real | Invented |
 |---|---|
-| Shapes and roofs of 6 408 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facade colours, windows, shutters, balconies |
+| Shapes and roofs of 6 408 buildings and shelters (swissBUILDINGS3D 3.0, gaps filled from the cadastral survey) | Facades of all other houses: colours, windows, shutters, balconies |
+| **Facades of 372 houses** along the main roads, seen in street images from 2015 to 2022: colour, storeys, windows, shutters, shop front, balconies (378 walls). On 27 of these walls the facade is a photo | Walls of these houses that no image shows: they take over colour and kind of windows. Upper rows in gables, and what is behind the glass |
+| 32 direction signs with their text, places of 46 poster boards (street images) | The posters, and the exact place: both were moved to the edge of the road |
 | Storeys of 4 276 buildings and age group (federal building register) | What the doors and windows look like |
 | Edges of streets, pavements, car parks and water; whether people park along or across the street (OpenStreetMap, aerial photos); 3 617 garden and retaining walls; 3 710 entrances (cadastral survey) | Crossings are placed from the map, their bars are generic |
 | 3 970 chimneys and other boxes on 2 535 roofs: place, size and height from the raw laser points | Their shape (a box with a lid) and what they are: an air vent or a lift housing looks the same |
 | Solar panels on 635 houses. The federal register says which houses have some and how powerful they are, the summer photo of 2026 shows where they lie | Height above the roof, tilt on flat roofs. On 48 more registered houses the photo does not show them clearly, so there are none |
-| 727 street signs, cabinets, chargers, bottle banks, dog bag dispensers, ticket machines and wooden poles. Of 538 signs 340 are mapped or were seen in street images (OpenStreetMap, Mapillary) | 198 signs follow from a rule: a crossing on a main street has its sign. All were moved to the edge of the road, by up to about 8 m. Signs with place names and advertising are missing |
+| 727 street signs, cabinets, chargers, bottle banks, dog bag dispensers, ticket machines and wooden poles. Of 538 signs 340 are mapped or were seen in street images (OpenStreetMap, Mapillary) | 198 signs follow from a rule: a crossing on a main street has its sign. All were moved to the edge of the road, by up to about 8 m. |
 | Outlines of 251 paved traffic islands (cadastral survey) | Their kerb is 10 cm high everywhere |
 | Which places are car parks | The painted lines: my own calculation, the same one that places the parked cars |
 | Outlines of the gardens (cadastral survey) | 10 582 shrubs and 6,5 km of flower beds in them |
@@ -67,7 +71,14 @@ No. The terms do not allow downloading the panoramas or building 3D models from 
 | Seerestaurant im Schilf, Strandbad, rowing club and boathouse: place, walls and roof | Their facades and signs, the terrace with its tables, loungers, parasols, volleyball net |
 | Walls, roof and place of the pavilion between station square and platforms | Everything in the kiosk: windows, door, furniture, products, prices, people. The map has its shop sign at the station building; I moved it to the pavilion |
 
-So roofs, volumes, streets and walls match the real town, while **facades are plausible rather than photorealistic**. No open dataset has street-level facade photos that could be used here.
+So roofs, volumes, streets and walls match the real town everywhere. **Facades are real along the main roads and plausible in the side streets**, where nobody has taken pictures.
+
+About the 27 photos:
+
+- Only walls without trees in front got one: in the main image trees hide at most 3 % of the wall. Cars, people and poles were replaced from other images of the same wall or with a plain piece of it. In a few places an identical window was copied to where one was hidden.
+- The photo is flat. Shutters, sills and stairs in it have no depth, balconies were built in front of it as boxes. Windows are glass: they reflect, and at night they light up. Which ones is invented.
+- Faces and number plates stay blurred as Mapillary delivers them.
+- Houses may have been painted since the image was taken. Shops in the photos may have moved.
 
 ## How precise is it?
 
@@ -136,9 +147,9 @@ The older abilities are all still there:
 | | High | Laptop | Phone Pro | Fallback |
 |---|---|---|---|---|
 | Meant for | Graphics card | Computers without one | Recent phones and tablets with plenty of memory | Everything else |
-| Draw calls, at most | 220 | 206 | 172 | 89 |
-| Triangles, at most | 1 853 000 | 1 091 000 | 736 000 | 295 000 |
-| Textures and shapes in graphics memory | 338 MB | 199 MB | 124 MB | 68 MB |
+| Draw calls, at most | 222 | 210 | 171 | 90 |
+| Triangles, at most | 1 855 000 | 1 086 000 | 735 000 | 295 000 |
+| Textures and shapes in graphics memory | 344 MB | 199 MB | 125 MB | 68 MB |
 | People / moving cars | 46 / 26 | 30 / 20 | 18 / 12 | 8 / 6 |
 
 Highest values at the 25 places of the map and at six points in front of and inside the kiosk, by day and night, and from 60, 150, 300 and 600 m above town, wood, harbour and lake (calculated memory, without the screen buffers), in a window more than twice as wide as high.
@@ -153,6 +164,7 @@ Highest values at the 25 places of the map and at six points in front of and ins
 - **Light:** sun, sky and clouds are calculated, and the shadows get their colour from that sky. Clouds throw shadows that move over the town. The picture is drawn with a wide range of brightness and then exposed like a film, with glare, light shafts, contact shadows and haze.
 - **Weather:** seven kinds that follow each other, from clear to thunderstorm and fog. Streets get wet, puddles reflect the lamps (High and Laptop), and it stays dry under roofs. A day takes about 70 minutes.
 - **Surfaces:** asphalt with cracks and patches, plaster, concrete, tiles, metal and grass come from formulas, not from downloaded pictures. Windows have depth, and at night rooms behind them. Grass thins out with distance instead of ending at a line, and it has the colour of the meadow it stands on.
+- **Real facades:** a table says for every measured wall how the shader draws it, in all four modes. Photos, direction signs and poster boards are only in High and Laptop (`tools/build_facades.py`, `js/materials.js`).
 - **Small things** (Laptop and High): chimneys, solar panels that shine in the sun, gutters, traffic signs, give-way triangles, painted parking bays, kerbs, shrubs and flower beds. Signs fall over when a car hits them, chimneys and kerbs are solid (`js/details.js`, `js/signs.js`). Phone Pro and Fallback leave them out. `?extras=0.5` in the address switches them on there as a trial, also for *Test all modes*. In Phone Pro that is about 20 more draw calls and 1 MB.
 - **Trees** are as wide as their place allows: crowns end at the kerb and in front of walls, and only high ones reach a little over the street. Near ones are models. Far ones are cards with photographs that the page takes of these models from many sides while loading, with the same light and the same shadows. Every tree changes at its own distance and little by little, so no edge runs over the wood when you fly.
 - **Cars** come in seven shapes, with working lamps, dirt, a cabin and turning wheels. **People** have faces, clothes, bags and 12 kinds of movement.
@@ -207,6 +219,7 @@ Below each mode, one line says how long a picture takes at the station at night 
 - Underpasses that only OpenStreetMap knows and garage entrances are missing: no open data has their shape or depth. There is no traffic on the motorway.
 - One of the stairs in the eastern station underpass ends at a closed door, because it leads into the station building. A surveyed gallery beside *Bahnweg* is left out.
 - Only the kiosk can be entered. A coffee does not survive a reload.
+- Measured facades were read by eye. In a comparison of 42 random ones the number of storeys, the colour and the shutters fitted in nearly all; the exact place of a window can be off, because the position of the camera is not exact.
 - Signs come from sources of different age: the street images are from 2015 to 2024. A sign may have been removed or replaced since then.
 - Traffic ignores one-way streets, traffic lights and the new signs. In narrow junctions corners of two cars can overlap for a moment (0,02 to 0,15 % of the time). A car whose lane stays blocked after a crash is taken away after 40 seconds at most.
 - About 1 % of the parked cars stand partly in a wall in the source data and hardly move when hit. Which places are taken is made up. Motorbikes are missing, so their places on the station square are empty.
@@ -231,12 +244,15 @@ python tools/parking.py data SURVEY_DIR OVERTURE_DIR       # optional: only puts
 python tools/build_levels.py SURVEY_DIR CACHE_DIR data    # bridges and underpasses; the outlines are in tools/levels_plan.py
 python tools/fetch_details.py DETAILS_DIR data            # laser points (2,3 GB), solar plants, signs, summer photos; needs a free Mapillary token in MAPILLARY_TOKEN
 python tools/build_details.py DETAILS_DIR SURVEY_DIR OVERTURE_DIR SWISSTOPO_DIR data      # chimneys, panels, signs, lines, islands; about 2 minutes
+python tools/fetch_facades.py IMAGE_DIR data MODEL_DIR    # street images of walls, and where trees and cars are in them; needs the Mapillary token too, and tensorflow
+python tools/photo_facades.py IMAGE_DIR data PHOTO_DIR    # the photos, from the readings in tools/photos.json
+python tools/build_facades.py PHOTO_DIR KTX_DIR data      # reads the table tools/facades.json
 ```
 
 Checks, with local copies from npm: three.js in THREE_DIR and `@dimforge/rapier3d-compat` in the same `node_modules`:
 
 ```
-node tools/check.cjs THREE_DIR                     # 59 groups: the whole story, chimneys, panels and signs, the lake, swimming, the new quarters, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 20 minutes
+node tools/check.cjs THREE_DIR                     # 63 groups: the whole story, facades, chimneys, panels and signs, the lake, swimming, the new quarters, races, weather, loading, walls, roofs, climbing, driving, crashes, flying, parachute, traffic, kiosk, underpasses, bridges, load limits, modes ...; about 20 minutes
 python tools/check_precision.py OVERTURE_DIR SURVEY_DIR SWISSTOPO_DIR CACHE_DIR data
 node tools/shots.cjs OUT_DIR THREE_DIR castle:7    # screenshots; Q=high picks the mode, SCALE=2 doubles the pixels
 ```
@@ -252,3 +268,14 @@ Python packages: numpy, scipy, shapely, pyproj, pillow, pyarrow, rasterio, mapbo
 ## Sources
 
 © swisstopo (swissBUILDINGS3D, swissALTI3D, swissSURFACE3D, SWISSIMAGE). Cadastral survey: © Canton of Zurich and municipalities, open data. Federal Register of Buildings and Dwellings: © Federal Statistical Office. © OpenStreetMap contributors (ODbL). Overture Maps Foundation, places CDLA-Permissive 2.0. Positions of some traffic signs: © Mapillary contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), moved to the edge of the road; the same licence applies to these positions in `data/details.bin`. Register of power plants: © Swiss Federal Office of Energy (SFOE). Summer aerial photo 2026, only used to find solar panels: © Canton of Zurich. Distant terrain: Mapzen terrain tiles on AWS.
+
+### Street images
+
+The photo facades are adapted from images on [Mapillary](https://www.mapillary.com) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): straightened, cut, retouched and with even light. The pictures `data/facades.ktx2` and `tools/photos/*.png` stay under the same licence. Photographers and images:
+
+- [u001](https://www.mapillary.com/app/user/u001): [1](https://www.mapillary.com/app/?pKey=1107859526403649), [2](https://www.mapillary.com/app/?pKey=112493704235921), [3](https://www.mapillary.com/app/?pKey=1277392982738351), [4](https://www.mapillary.com/app/?pKey=137944655025250), [5](https://www.mapillary.com/app/?pKey=1902663466558643), [6](https://www.mapillary.com/app/?pKey=228252219399685), [7](https://www.mapillary.com/app/?pKey=3194410107514708), [8](https://www.mapillary.com/app/?pKey=346430253567822), [9](https://www.mapillary.com/app/?pKey=4262429070434075), [10](https://www.mapillary.com/app/?pKey=470435980734514), [11](https://www.mapillary.com/app/?pKey=4763946743661975), [12](https://www.mapillary.com/app/?pKey=479494683371205), [13](https://www.mapillary.com/app/?pKey=490379945717241), [14](https://www.mapillary.com/app/?pKey=507522736947416), [15](https://www.mapillary.com/app/?pKey=544519533377984), [16](https://www.mapillary.com/app/?pKey=580432909592733), [17](https://www.mapillary.com/app/?pKey=588411978799710), [18](https://www.mapillary.com/app/?pKey=703930170843119), [19](https://www.mapillary.com/app/?pKey=736658187029478), [20](https://www.mapillary.com/app/?pKey=805629340362538), [21](https://www.mapillary.com/app/?pKey=830731461208068), [22](https://www.mapillary.com/app/?pKey=840347366836111), [23](https://www.mapillary.com/app/?pKey=848467385741234), [24](https://www.mapillary.com/app/?pKey=867584413829006), [25](https://www.mapillary.com/app/?pKey=954589178636783)
+- [goofy72](https://www.mapillary.com/app/user/goofy72): [1](https://www.mapillary.com/app/?pKey=2515189575291223), [2](https://www.mapillary.com/app/?pKey=300308384868109)
+- [barbe45](https://www.mapillary.com/app/user/barbe45): [1](https://www.mapillary.com/app/?pKey=301796751440811), [2](https://www.mapillary.com/app/?pKey=308868127543180)
+- [voschix](https://www.mapillary.com/app/user/voschix): [1](https://www.mapillary.com/app/?pKey=1117026308794495)
+
+Colours and windows of the other measured houses were read by eye in images by the same people and by [lexart2](https://www.mapillary.com/app/user/lexart2), [pripol](https://www.mapillary.com/app/user/pripol), [svencito](https://www.mapillary.com/app/user/svencito), [till](https://www.mapillary.com/app/user/till), [trac71](https://www.mapillary.com/app/user/trac71) and [widdi](https://www.mapillary.com/app/user/widdi). The image of each wall is named in `tools/facades.json`. Direction signs and places of poster boards were read in images by some of them and by [Yha1](https://www.mapillary.com/app/user/Yha1), see `tools/street_signs.json`.

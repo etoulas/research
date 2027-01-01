@@ -19,14 +19,14 @@ const FLEET = [0, 1, 3, 2, 0, 4, 1, 5, 3, 2, 6, 4, 1, 0, 3, 2, 5, 1];      // ho
 const HARD = {
   bench: [[0, 0, .23, 0, .24, .23, .9], [0, -.33, .73, 0, .04, .27, .9]], hydrant: [[1, 0, .4, 0, .15, .4, 0]], post: [[0, 0, .73, 0, .17, .73, .22]], bollard: [[1, 0, .45, 0, .07, .45, 0]], fountain: [[1, 0, .35, 0, .82, .35, 0], [1, -.5, .85, 0, .17, .85, 0]],
   bikes: [[0, 0, .42, .06, .45, .42, 1.3]], bus: [[1, 0, 1.45, 0, .05, 1.45, 0], [0, -1.9, 1.2, 0, .04, 1.2, 1.6], [0, -1.15, 2.42, 0, .85, .05, 1.75], [0, -1.6, .24, 0, .2, .24, 1.1], [0, -.45, 1.2, -1.6, .04, 1.2, .04], [0, -.45, 1.2, 1.6, .04, 1.2, .04]],
-  plate: [[1, 0, 1.35, 0, .04, 1.35, 0]], lamp: [[1, 0, 3.1, 0, .09, 3.1, 0]], sign: [[1, 0, 1.35, 0, .04, 1.35, 0]], dogbag: [[0, 0, .63, 0, .15, .63, .18]],
+  plate: [[1, 0, 1.35, 0, .04, 1.35, 0]], lamp: [[1, 0, 3.1, 0, .09, 3.1, 0]], sign: [[1, 0, 1.35, 0, .04, 1.35, 0]], dogbag: [[0, 0, .63, 0, .15, .63, .18]], way: [[1, 0, 1.6, 0, .045, 1.6, 0]], mast: [[1, 0, 2, 0, .06, 2, 0]], board: [[0, 0, 1.2, 0, .05, 1.1, .54]], wide: [[0, 0, 1.2, 0, .05, 1.1, 1.44]],
   cabinet: [[0, 0, .59, 0, .2, .59, .51]], glass: [[1, 0, .8, -1.25, .55, .8, 0], [1, 0, .8, 0, .55, .8, 0], [1, 0, .8, 1.25, .55, .8, 0]], charger: [[0, 0, .72, 0, .16, .72, .2]], ticket: [[0, 0, .9, 0, .16, .9, .22]], vending: [[0, 0, .92, 0, .4, .92, .48]], pole: [[1, 0, 4.2, 0, .13, 4.2, 0]]
 };
 // boxes in the green of hedges get leaves, all others a little unevenness
 export const leafy = m => { m.onBeforeCompile = s => { Object.assign(s.uniforms, DET, { uNo: U.noise }); s.vertexShader = 'varying vec3 vB,vBn;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;vBn=normalize(mat3(instanceMatrix)*objectNormal/vec3(1.));');
   s.fragmentShader = 'varying vec3 vB,vBn;uniform sampler2D uNo;vec3 hN;\n' + DETAIL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   {vec3 a=abs(vBn);vec2 q=a.y>.7?vB.xz:a.x>a.z?vB.zy:vB.xy,ax=dFdx(q),ay=dFdy(q);hN=vec3(0.);float gr=step(vColor.r*1.25,vColor.g)*step(vColor.b*1.4,vColor.g);if(gr>.5){vec4 t=det(3.,q,ax,ay,1.05),u=det(3.,q+.37,ax,ay,.47);diffuseColor.rgb*=(.25+1.9*t.a)*(.5+1.1*u.a)*(.7+.6*textureGrad(uNo,q*.12,ax*.12,ay*.12).g);vec2 n=t.xy*.9+u.xy*.7;hN=a.y>.7?vec3(n.x,0.,n.y):a.x>a.z?vec3(0.,n.y,n.x):vec3(n.x,n.y,0.);}else diffuseColor.rgb*=.9+.2*textureGrad(uNo,q*.31,ax*.31,ay*.31).g;}`).replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(hN,0.)).xyz);'); }; m.customProgramCacheKey = () => 'hedge'; return m; };
-const LOOSE = new Set(['lamp', 'plate', 'post', 'hydrant', 'sign', 'dogbag']);      // these can be knocked over, see breaks.js
+const LOOSE = new Set(['lamp', 'plate', 'post', 'hydrant', 'sign', 'dogbag', 'way', 'mast', 'board', 'wide']), PICTURE = new Set(['sign', 'board', 'wide']);      // these can be knocked over, see breaks.js
 const FAR = { lamp: 420, bus: 300 };                        // furniture is drawn up to 170 m unless listed here
 const box = new THREE.BoxGeometry(1, 1, 1); box.deleteAttribute('uv');
 export class Props {
@@ -63,7 +63,7 @@ export class Props {
     this.pools = [...this.things.values(), this.boxes, ...this.cars]; this.grp.add(...this.pools.map(p => p.grp), this.glow.grp, this.beams.grp);
   }
   kind(k, pool) { this.things.set(k, pool); this.pools.push(pool); this.grp.add(pool.grp); }
-  place(k, list) { const m = new Float32Array(list.length * 16); list.forEach(([x, y, z, a], i) => stand(m, i, x, y, z, -a)); const pool = this.things.get(k), n = pool.add(m, k === 'sign' ? Float32Array.from(list.flatMap(o => [o[4] / 255, 1, 1])) : null); if (k === 'lamp') this.glow.add(m); this.solid(k, list); if (LOOSE.has(k)) list.forEach(([x, y, z, a, move], i) => this.loose.push(k === 'sign' ? [k, n + i, x, y, z, a, null, [move / 255, 1, 1]] : [k, n + i, x, y, z, a, move]));
+  place(k, list) { const m = new Float32Array(list.length * 16); list.forEach(([x, y, z, a], i) => stand(m, i, x, y, z, -a)); const pool = this.things.get(k), n = pool.add(m, PICTURE.has(k) ? Float32Array.from(list.flatMap(o => [o[4] / 255, 1, 1])) : null); if (k === 'lamp') this.glow.add(m); this.solid(k, list); if (LOOSE.has(k)) list.forEach(([x, y, z, a, move], i) => this.loose.push(PICTURE.has(k) ? [k, n + i, x, y, z, a, null, [move / 255, 1, 1]] : [k, n + i, x, y, z, a, move]));
     if (k === 'bin') list.forEach(([x, y, z, a], i) => this.bins.push({ bin: true, x, y, z, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a), hide: () => { pool.hide(n + i); this.stale = true; } }));
   }
   solid(k, list) { for (const [x, y, z, a] of list) for (const [t, u, v, w, ...size] of HARD[k] || []) { const c = Math.cos(a), s = Math.sin(a); this.hard(t, x + u * c - w * s, y + v, z + u * s + w * c, -a, ...size); } }

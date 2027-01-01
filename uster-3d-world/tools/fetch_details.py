@@ -5,7 +5,7 @@ import sys, os, io, csv, json, time, zipfile, urllib.request, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frame as F
 from concurrent.futures import ThreadPoolExecutor
 from pyproj import Transformer
-OUT = sys.argv[1]; GEO = "https://data.geo.admin.ch"
+OUT = (sys.argv + [""])[1]; GEO = "https://data.geo.admin.ch"
 def get(u, head={}, n=4):
     for k in range(n):
         try: return urllib.request.urlopen(urllib.request.Request(u, headers=head), timeout=120).read()

@@ -73,8 +73,9 @@ function sort(o) {
   for (const a of ['pos', 'f', 's', 'col']) if (o[a]) { const A = o[a], w = A.length / n, B = new A.constructor(A.length); for (let i = 0; i < n; i++) B.set(A.subarray(order[i] * w, (order[i] + 1) * w), i * w); o[a] = B; }
   o.cuts = Array.from(to, v => v * 3);
 }
-async function geometry({ url, cx, cz, open, more }) {       // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here
-  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0;
+async function geometry({ url, cx, cz, open, more, face }) { // open: points in buildings whose walls are built by interiors.js; more: what levels.bin adds or changes here; face: walls measured in street images { rows: [wall, row in the table, ...], bal: [wall, from, to, height, depth, colour, ...] in cm, shown: walls with a photo down to the ground }
+  const D = await unpack(url), B = D.b; for (const [k, a] of Object.entries(more?.props || {})) D.props[k] = D.props[k].filter((v, i) => !a.includes(i)); if (more?.stops) (D.props.bus ||= []).push(...more.stops); for (const b of B) { b.o = b.p.length > 0 && open.some(([x, z]) => within(b.p[0], x * 100, z * 100)); b.thin = b.p.length > 0 && slim(b.p[0]); } const wl = D.walls, NW = wl.length / 8, NT = D.wt.length / 6, segs = new Float32Array(NW * 5), out = new Out(cx, cz); let ns = 0; const rows = new Map(), known = new Set(), seen = new Map();
+  if (face) { for (let i = 0; i < face.rows.length; i += 2) { rows.set(face.rows[i], face.rows[i + 1]); known.add(wl[face.rows[i] * 8]); } for (let i = 0; i < face.bal.length; i += 6) { const k = face.bal[i]; (seen.get(k) || seen.set(k, []).get(k)).push(face.bal.slice(i + 1, i + 6)); } }
   const w = { pos: new Int16Array(NT * 12), nor: new Int8Array(NT * 12), f: new Int16Array(NT * 12), s: new Uint8Array(NT * 12) }; let v = 0;
   const ends = new Map(), dir = i => Math.atan2(wl[i * 8 + 4] - wl[i * 8 + 2], wl[i * 8 + 3] - wl[i * 8 + 1]); for (let i = 0; i < NW; i++) for (const k of [1, 3]) { const id = wl[i * 8 + k] + ',' + wl[i * 8 + k + 1]; (ends.get(id) || ends.set(id, []).get(id)).push(i); }
   // At a corner two walls of different height meet, and hairline gaps would open and close along the edge as you walk. So a wall reaches 13 mm past its end, unless the next one carries on in the same direction
@@ -82,7 +83,7 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
   for (let i = 0, o = 0; i < NW; i++) {
     const [bi, ax, az, ex, ez, H, bot, nt_] = wl.subarray(i * 8, i * 8 + 8), b = B[bi], shop = nt_ >= 10000, nt = nt_ % 10000, a = [ax / 100, az / 100], e = [ex / 100, ez / 100];
     const W = Math.hypot(e[0] - a[0], e[1] - a[1]) || .01, tx = (e[0] - a[0]) / W, tz = (e[1] - a[1]) / W, nx = tz, nz = -tx, g = b.g / 100, h = H / 100, seed = (bi * .61803 + cx * .001 + cz * .0017) % 1, S = seed < 0 ? seed + 1 : seed, fh = b.k / 100; if (b.o && bot < 200) { o += nt * 6; continue; }
-    const p0 = past(i, 1), p1 = past(i, 3), W1 = W * 100 - .6;
+    const row = rows.get(i) ?? -1, p0 = past(i, 1), p1 = past(i, 3), W1 = W * 100 - .6;
     const C = more?.cut[i]?.map(([u0, u1, y]) => [u0, u1, y - b.g]);                                               // an underpass goes through its foundation
     for (let k = 0; k < nt; k++, o += 6) {
       const q = D.wt, cr = (q[o + 2] - q[o]) * (q[o + 5] - q[o + 1]) - (q[o + 3] - q[o + 1]) * (q[o + 4] - q[o]); let T = [(cr < 0 ? [0, 2, 4] : [0, 4, 2]).map(m => { const y = q[o + m + 1]; return [q[o + m], y <= bot + 3 && bot < 200 ? y - 300 : y]; })];      // walls reach 3 m into the ground, so slopes leave no gap
@@ -91,10 +92,11 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
       for (const [u, y] of T.flat()) {
         const c = v * 4, r = u < .6 ? u - p0 : u > W1 ? u + p1 : u; w.pos[c] = Math.round((a[0] + tx * r / 100 - cx) * SCALE); w.pos[c + 1] = Math.round((g + y / 100) * SCALE); w.pos[c + 2] = Math.round((a[1] + tz * r / 100 - cz) * SCALE);
         w.nor[c] = Math.round(nx * 127); w.nor[c + 2] = Math.round(nz * 127); w.f[c] = u; w.f[c + 1] = y; w.f[c + 2] = Math.min(W * 100, 32767); w.f[c + 3] = H;
-        w.s[c] = (b.s === 7 ? 3 : b.s === 8 ? 7 : b.s) + (shop ? 8 : 0); w.s[c + 1] = S * 255; w.s[c + 2] = Math.min(255, Math.round(fh * 25)); w.s[c + 3] = b.c; v++;
+        w.s[c] = (b.s === 7 ? 3 : b.s === 8 ? 7 : b.s) + (shop ? 8 : 0); w.s[c + 1] = S * 255; w.s[c + 2] = Math.min(255, Math.round(fh * 25)); w.s[c + 3] = b.c; if (row >= 0) { w.s[c] |= 16; w.s[c + 1] = row & 255; w.s[c + 3] = row >> 8; } v++;
       }
     }
-    if (b.s === 1 && bot < 150 && W > 7 && h > 5.6 && (nz > .35 || S > .72)) {                                    // balconies: not in the survey, plausible for these blocks
+    for (const [u0, u1, y, deep, c] of seen.get(i) || []) { const O = [a[0], g, a[1]], t = [tx, tz], n = [nx, nz]; out.box(O, t, n, u0 / 100, u1 / 100, y / 100 - .18, y / 100, 0, deep / 100, rgb(0xb4b1aa), true); out.box(O, t, n, u0 / 100, u1 / 100, y / 100, y / 100 + 1, deep / 100 - .05, deep / 100 - .01, rgb(c), true); }      // balconies seen in a street image
+    if (!known.has(bi) && b.s === 1 && bot < 150 && W > 7 && h > 5.6 && (nz > .35 || S > .72)) {                                    // balconies: not in the survey, plausible for these blocks
       const nb = Math.max(1, Math.floor((W - .5) / 3.3)), bw = W / nb, col = rgb([0x8d9296, 0xb9b6ae, 0x4c5054][bi % 3]), slab = rgb(0xb4b1aa), O = [a[0], g, a[1]], t = [tx, tz], n = [nx, nz];
       for (let f = 1; f < Math.floor((h + .25) / fh); f++) for (let k = 0; k < nb; k++) if ((k + bi % 2) % 3 !== 2) {
         const y = f * fh; if (more?.doors?.some(([x, z, d]) => Math.hypot(a[0] + tx * (k + .5) * bw - x / 100, a[1] + tz * (k + .5) * bw - z / 100) < 3 && Math.abs(g + y - 1 - d / 100) < 2.6)) continue;      // a footbridge leads to the door here
@@ -117,7 +119,9 @@ async function geometry({ url, cx, cz, open, more }) {       // open: points in 
   const post = rgb(0x5d6468); for (const [x, z, y0, y1] of D.posts) if (y1 - y0 > 150 && y1 - y0 < 1500) out.box([x / 100, 0, z / 100], [1, 0], [0, 1], -.08, .08, y0 / 100 - .4, y1 / 100, -.08, .08, post, true);
   // surveyed entrances: position is real, the door itself is not
   const LEAF = [0x4a3526, 0x2f3b34, 0x6b2f28, 0x3c4650, 0x7a6a55, 0x22262a].map(rgb), glass = rgb(0x1a2226), stone = rgb(0x9a968e), white = rgb(0xd6d4cd), metal = rgb(0x6c7377);
+  const shown = (face?.shown || []).map(k => wl.subarray(k * 8 + 1, k * 8 + 5)), onPhoto = (x, z) => shown.some(([ax, az, ex, ez]) => { const l = Math.hypot(ex - ax, ez - az), u = ((x - ax) * (ex - ax) + (z - az) * (ez - az)) / l; return u > 0 && u < l && Math.abs((x - ax) * (ez - az) - (z - az) * (ex - ax)) / l < 80; });
   for (const [x, z, nx, nz, y, bi] of D.doors) {
+    if (onPhoto(x, z)) continue;                                                                                                    // the photo shows the real one
     const n = [nx / 1000, nz / 1000], t = [-n[1], n[0]], O = [x / 100, y / 100, z / 100], s = B[bi].s, big = s === 1 || s === 2, L = LEAF[(bi * 7 + (x & 7)) % 6], W = big ? .95 : .52;
     out.box(O, t, n, -W - .1, W + .1, -.6, 2.24, -.05, .06, big ? metal : white); out.box(O, t, n, -W, W, 0, 2.14, 0, .1, big ? glass : L);
     if (big) { for (const u of [-W, -.03, W - .06]) out.box(O, t, n, u, u + .06, 0, 2.14, 0, .14, metal); out.box(O, t, n, -1.3, 1.3, 2.42, 2.52, 0, 1.3, metal, true); }
