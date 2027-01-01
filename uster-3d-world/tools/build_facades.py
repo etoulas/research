@@ -65,6 +65,13 @@ def rest(e, l, H, shop, bot=0):
     elif g and g[0] == 1 and m: q["gr"] = [1, q["up"][0], dx, m, g[4], g[5], g[6]]
     elif m and y0 > 2.9 and n: q["gr"] = [1, q["up"][0], dx, m, w, h, max(.3, y0 - dy)]
     return q
+def windows(panes, side=.36, up=.14):
+    """which window each pane belongs to: panes with only a bar between them light up together at night. Shop windows are 255"""
+    n = list(range(len(panes))); near = lambda a, b: a[0] - side < b[2] and b[0] - side < a[2] and a[1] - up < b[3] and b[1] - up < a[3]
+    for i, a in enumerate(panes):
+        for j, b in enumerate(panes[:i]):
+            if n[i] != n[j] and not (a[4:] == [1] or b[4:] == [1]) and near(a, b): old = n[i]; n = [n[j] if v == old else v for v in n]
+    o = sorted(set(n)); assert len(o) < 255; return [255 if p[4:] == [1] else o.index(v) for p, v in zip(panes, n)]
 def main(photos, ktx, out, quality="180"):
     E = [json.loads(s) for s in open(f"{HERE}/facades.json") if s.strip()]; by = collections.defaultdict(list); [by[tuple(e["w"][:2])].append(e) for e in E]; P = []
     for e in E:
@@ -81,8 +88,8 @@ def main(photos, ktx, out, quality="180"):
         while len(d) < 2: d.append(np.full(X.shape, 99.))
         o = np.argsort(np.stack(d), axis=0, kind="stable")[:2]; M[y // 4:(y + h) // 4, x // 4:(x + w) // 4] = np.where(np.take_along_axis(np.stack(d), o, 0) < 90, o + 1, 0).transpose(1, 2, 0)
     T, C, count, panes, first = [], {}, collections.Counter(), [], {}
-    for e in E:                                               # the list of panes comes first in the table, 8 in a row: left, lower, right, upper edge in cm, those of shop windows 300 m further right as a mark
-        if e.get("photo"): first[tuple(e["w"])] = len(panes); panes += [[r[0] + 300 * (len(r) > 4 and r[4]), r[1], r[2] + 300 * (len(r) > 4 and r[4]), r[3]] for r in e["photo"]["panes"]]
+    for e in E:                                               # the list of panes comes first in the table, 8 in a row: left, lower, right, upper edge in cm. Left and right edge also carry the number of the window, as 40 m times its two digits with base 16
+        if e.get("photo"): n = windows(e["photo"]["panes"]); assert max(r[2] for r in e["photo"]["panes"]) < 39; first[tuple(e["w"])] = len(panes); panes += [[r[0] + 40 * (k % 16), r[1], r[2] + 40 * (k // 16), r[3]] for k, r in zip(n, e["photo"]["panes"])]
     b = bytes(v for r in panes for q in r for v in B2(q)); T = [list(b[k:k + 64].ljust(64, b"\0")) for k in range(0, len(b), 64)]
     for (i, j), L in sorted(by.items()):
         D = F.unpack(f"{out}/c_{i}_{j}.bin"); q = D["walls"].reshape(-1, 8); ln = np.hypot(q[:, 3] - q[:, 1], q[:, 4] - q[:, 2]) / 100; done, houses, rows, bal = {}, {}, [], []

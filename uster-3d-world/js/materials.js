@@ -144,9 +144,9 @@ export const FAC = { tFac: { value: null }, tPic: { value: null }, uPics: { valu
 const TABLE = `uniform highp usampler2D tFac;uniform sampler2D tPic;uniform vec3 uPics;
 ivec4 fac(int r,int k){ivec2 p=ivec2((r&15)*32+k*2,r>>4);return ivec4(texelFetch(tFac,p,0).rg,texelFetch(tFac,p+ivec2(1,0),0).rg);}
 float two(int a,int b){return float(a+b*256)*.01;}
-float edge(int first,int n,vec2 p,out vec4 r){int i=first+n-1;ivec4 a=fac(i>>3,(i&7)*2),b=fac(i>>3,(i&7)*2+1);r=vec4(two(a.x,a.y),two(a.z,a.w),two(b.x,b.y),two(b.z,b.w));if(r.x>=300.)p.x+=300.;return n>0?min(min(p.x-r.x,r.z-p.x),min(p.y-r.y,r.w-p.y)):-9.;}
-// the pane of a photo nearest to p (metres from the left and from the level of the house): distance to its edge, positive inside, its number and its corners. The picture names the two nearest every 10 cm, where they are exactly follows from the list
-float pane_(int first,ivec4 m,vec2 q,vec2 p,out int id,out vec4 r){ivec2 t=ivec2(texelFetch(tFac,m.xy+clamp(ivec2(floor(q*10.)),ivec2(0),m.zw-1),0).rg);vec4 r2;float a=edge(first,t.x,p,r),b=edge(first,t.y,p,r2);id=t.x;if(b>a){r=r2;id=t.y;a=b;}return a;}
+float edge(int first,int n,vec2 p,out vec4 r,out int w){int i=first+n-1;ivec4 a=fac(i>>3,(i&7)*2),b=fac(i>>3,(i&7)*2+1);int l=a.x+a.y*256,h=b.x+b.y*256;w=l/4000+h/4000*16;r=vec4(float(l%4000)*.01,two(a.z,a.w),float(h%4000)*.01,two(b.z,b.w));return n>0?min(min(p.x-r.x,r.z-p.x),min(p.y-r.y,r.w-p.y)):-9.;}
+// the pane of a photo nearest to p (metres from the left and from the level of the house): distance to its edge, positive inside, its number, its corners and the number of the window it belongs to, 255 for a shop. The picture names the two nearest every 10 cm, where they are exactly follows from the list
+float pane_(int first,ivec4 m,vec2 q,vec2 p,out int id,out vec4 r,out int w){int w2;ivec2 t=ivec2(texelFetch(tFac,m.xy+clamp(ivec2(floor(q*10.)),ivec2(0),m.zw-1),0).rg);vec4 r2;float a=edge(first,t.x,p,r,w),b=edge(first,t.y,p,r2,w2);id=t.x;if(b>a){r=r2;w=w2;id=t.y;a=b;}return a;}
 `;
 
 export function facadeMaterial() {                         // this one and the roofs are for the Town in town.js only: many pieces in one drawing, each with its own batchingMatrix
@@ -194,14 +194,14 @@ vec3 accent(float t){return t<.3?vec3(.09,.17,.11):t<.5?vec3(.22,.12,.07):t<.68?
       r1=h1(vec2(bi+seed*91.,fi+tone*57.));trim=vec3(f3.rgb)/255.;}
     else if(st==0||st==6)has*=step(.06+.2*step(W_,7.),r1);
     // plaster: streaks, stains, base course
-    wall*=(.95+.07*n1.g+.03*n1.r)*(.93+.11*n2.g);wall*=mix(.70,1.,smoothstep(0.,1.1,V_+.5*n2.b));{vec4 n3=texture2D(tNoise,vec2(U_*.55,V_*.022)+seed*7.);wall*=1.-(me?.09:.26)*smoothstep(.52,.85,n3.g)*smoothstep(H_-6.,H_,V_)*step(seed,.7);wall*=1.-.30*wet*smoothstep(.35,.75,n3.b+.4*smoothstep(2.5,0.,V_));}wall*=mix(me?.94:.86,1.,smoothstep(H_,H_-.7,V_));
+    wall*=(.95+.07*n1.g+.03*n1.r)*(.93+.11*n2.g);wall*=mix(.70,1.,smoothstep(0.,1.1,V_+.5*n2.b));{vec4 n3=texture2D(tNoise,vec2(U_*.55,V_*.022)+seed*7.);wall*=1.-(me?.09:.26)*smoothstep(.52,.85,n3.g)*smoothstep(H_-6.,H_,V_)*step(seed,.7);wall*=1.-(me?.12:.30)*wet*smoothstep(.35,.75,n3.b+.4*smoothstep(2.5,0.,V_));}wall*=mix(me?.94:.86,1.,smoothstep(H_,H_-.7,V_));
     if(st<3&&!me)wall=mix(wall,vec3(.36,.35,.33)*(.8+.4*n1.g),1.-smoothstep(.42,.42+aa.y,V_));
     vec3 col=wall;
     // zinc downpipe near one corner
     if(me?(f0.w&4)!=0:(st<2||st==6)&&W_>6.&&H_>4.&&seed<.75){float px_=(U_-W_+.42)/.055;if(abs(px_)<1.){col=vec3(.40,.42,.43)*(.8+.3*n1.g)*(1.-.35*step(.96,fract(V_*.37)));fN=vec2(px_*1.1,0.);fR=.45;}else if(px_>-3.2&&px_<-1.)col*=.8;}
     ivec2 wh=ivec2(0);vec2 q=vec2(0.);if(me&&uPics.x>.5){ivec4 pz=fac(row,15);wh=ivec2(pz.x+pz.y*256,pz.z+pz.w*256);q=vec2(W_-U_,float(wh.y)*.025-V_+float(f9.z)*.05);}
     float pb=float(wh.y)*.025-q.y,foot=step(float(f9.z),40.);if(wh.x>0&&q.y>0.&&pb>-9.*foot){ivec4 po=fac(row,14);ivec2 o=ivec2(po.x+po.y*256,po.z+po.w*256);vec2 sz=vec2(2048.,uPics.z);      // a photo of 40 pixels per metre; gaps in it were filled when it was made. pb: height above its lower edge; where it begins close to the ground (foot), its lowest row goes on down to the street
-      vec3 pic=pow(textureGrad(tPic,(vec2(o)+clamp(q*40.,vec2(1.),vec2(wh)-1.))/sz,vec2(-dx_.x,-dx_.y)*40./sz,vec2(-dy_.x,-dy_.y)*40./sz).rgb,vec3(2.2));int id;vec4 pr;ivec4 pf=fac(row,13);float gl=pane_(pf.x+pf.y*256,ivec4(o/4+ivec2(0,int(uPics.y)),wh/4),q,vec2(q.x,V_),id,pr),shopw=step(300.,pr.x);if(shopw>.5)pr.xz-=300.;gl=smoothstep(-aa.x-.008,aa.x+.008,gl);vec2 wn=floor(vec2((W_-(pr.x+pr.z)*.5-(U_-x-bi*bw))/bw+.5,((pr.y+pr.w)*.5-(V_-y-fi*fh))/fh));float lit=step(.52,h1(wn*vec2(3.1,7.7)+seed*13.));
+      vec3 pic=pow(textureGrad(tPic,(vec2(o)+clamp(q*40.,vec2(1.),vec2(wh)-1.))/sz,vec2(-dx_.x,-dx_.y)*40./sz,vec2(-dy_.x,-dy_.y)*40./sz).rgb,vec3(2.2));int id,win_;vec4 pr;ivec4 pf=fac(row,13);float gl=pane_(pf.x+pf.y*256,ivec4(o/4+ivec2(0,int(uPics.y)),wh/4),q,vec2(q.x,V_),id,pr,win_),shopw=win_==255?1.:0.;gl=smoothstep(-aa.x-.008,aa.x+.008,gl);vec2 wn=vec2(float(win_),floor(seed*97.));float lit=step(.52,h1(wn*vec2(3.1,7.7)+seed*13.));
       pic*=mix(1.,.80+.40*dt.a,near_)*(1.-.28*wet);float in_=smoothstep(0.,.35,q.y)*max(foot,smoothstep(0.,.3,pb));col=mix(wall,sqrt(pic/1.1),in_);fR=mix(fR,.9,in_);
       float ty=((rd.y>0.?fh-.15:0.)-y)/(abs(rd.y)<1e-4?1e-4:rd.y),tz=3.4/rd.z,tm=min(tz,max(ty,0.));vec3 room=mix(vec3(.55,.5,.43),vec3(.42,.46,.5),h1(wn+2.))*(tm==tz?.8:rd.y>0.?1.1:.42)*mix(1.,.35,clamp(tm*rd.z/3.4,0.,1.));
       float rim=smoothstep(0.,.16,pr.w-V_)*smoothstep(0.,.1,q.x-pr.x);vec3 glass=mix(room*.34*(.35+.65*rim),col*.85,shopw)+vec3(.075,.098,.125)*(1.-uNight)*(.6+.8*n2.g)*(1.-.6*shopw);fE=gl*uNight*mix(lit*mix(vec3(1.,.66,.34),vec3(.95,.85,.7),h1(wn+5.))*room*2.,col*vec3(.95,.84,.68)*.8,shopw);
